@@ -1,0 +1,63 @@
+# blood_agent.work — tasks, and what happened in them
+
+# waiting=for a yes or an answer | stopped=by a person or a limit
+TaskState = "queued" | "running" | "waiting" | "done" | "failed" | "stopped"
+
+TaskSource = "person" | "duty" | "flow" | "employee" | "shadow"
+
+# Something a task made or used
+Item = {
+  name:     str
+  kind:     str     # document | mail | page | file | row | text
+  location: str     # <service>.<domain>.<sid>, or https
+  text:     str     # ""=see location; max 64 KiB
+}
+
+# Task [rootobject]
+# One piece of work for one employee.
+Task = {
+  employee_sid: str @index
+  version_sid:  str                    # PersonaVersion it ran with
+  skill:        str @index
+  text:         str @nonblank          # the assignment
+  done_when:    str                    # ""=the checks of the skill
+  inputs:       [Item]
+  answer_shape: str                    # JSON schema; ""=text
+  source:       TaskSource @index
+  source_sid:   str @index             # DutyRun, conversation, run or parent task
+  key:          str @index             # the same key gives the same task; ""=none
+  asked_by:     str @index             # user_key of the person behind it
+  state:        TaskState @index
+  waits_for:    str                    # Proposal sid; ""=nothing
+  trust:        persona:Trust          # the worst it has read
+  answer:       str                    # text, or JSON by answer_shape
+  outputs:      [Item]
+  verdict:      str @index             # "" | pass | fail | doubt
+  steps:        u32
+  max_usd:      f64
+  spent_usd:    f64
+  started_at?:  otime
+  ended_at?:    otime
+  error:        str                    # ""=none
+}
+
+StepKind = "model" | "tool" | "yes" | "check" | "note"
+
+# One thing that happened, in order. Not a stored type on purpose: no method can write one.
+Step = {
+  task_sid:     str
+  nr:           u32                    # 1..
+  at:           otime
+  kind:         StepKind
+  what:         str                    # model alias, or method
+  input:        str                    # max 64 KiB; secrets replaced
+  output:       str                    # max 64 KiB; the rest at `full`
+  full:         str                    # sha256 of the kept whole; ""=all is here
+  decision:     str                    # tool: allowed | asked | refused, and by which rule
+  effect:       persona:Effect
+  trust:        persona:Trust
+  call_id:      str                    # hero_router AiCallRecord; ""=none
+  cost_usd:     f64
+  ms:           u32
+  error:        str
+}

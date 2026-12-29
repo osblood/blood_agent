@@ -1,0 +1,28 @@
+Decision = {
+  proposal_sid: str
+  yes:          bool
+  note:         str
+  args:         str    # changed by the person; ""=as proposed
+}
+
+ProposalReq = {
+  duty_run: str @nonblank
+  title:    str @nonblank
+  why:      str
+  shows:    [work:Item]
+  flow:     str @nonblank  # what starts on yes: <service>/flows/<name>
+  inputs:   str            # JSON
+  hours:    u32 = 48       # to decide
+}
+
+service ApprovalApi {
+  version:     "0.1.0"
+  description: "Questions to people: may I do this? Nothing happens until they say yes."
+
+  proposal_open(req: ProposalReq)       -> Proposal               # from a flow; the run may end, a yes starts the next flow
+  proposal_decide(decision: Decision)   -> Proposal               # only Proposal.ask or the deputy, never an employee
+  proposal_mine()                       -> [Proposal] @readonly   # open ones of the caller, the most urgent first
+  proposal_withdraw(proposal_sid: str)  -> Proposal
+
+  proposal_follow() @sse(emits = ["proposal.new", "proposal.decided", "proposal.done"], done = "proposal.done")
+}

@@ -1,0 +1,28 @@
+AuditSearch = {
+  employee_sid?: str
+  person?:       str
+  effect?:       persona:Effect
+  from?:         otime
+  to?:           otime
+  limit:         u32 = 100  # max 1000
+}
+
+AuditCheck = {
+  good:      bool
+  entries:   u64
+  broken_at: u64   # nr; 0=none
+}
+
+SpendReq = {
+  employee_sid: str   # ""=all that the caller may see
+  days:         u32 = 30
+}
+
+service AuditApi {
+  version:     "0.1.0"
+  description: "The log of what employees did, and what it cost."
+
+  audit_search(req: AuditSearch)  -> [Entry] @readonly   # newest first
+  audit_check()                   -> AuditCheck @readonly # reads the whole chain
+  spend_by_day(req: SpendReq)        -> [Spend] @readonly
+}

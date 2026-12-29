@@ -1,0 +1,41 @@
+# blood_agent.quality — is the work good?
+
+# rule=CEL over the answer | call=a method that says pass or fail | model=a judge with a list | person=somebody looks
+CheckKind = "rule" | "call" | "model" | "person"
+
+# Check [rootobject]
+# One question with yes or no as answer, about one kind of work.
+Check = {
+  name:       str @nonblank @index @unique  # [a-z][a-z0-9_]*
+  kind:       CheckKind
+  text:       str @nonblank                 # the question
+  rule:       str                           # rule: CEL over `task`; call: a method; else ""
+  blocks:     bool                          # true=the work does not go out on a no
+  sample_pct: u32 = 100                     # person: of how many tasks, 1..100
+}
+
+Outcome = "pass" | "fail" | "doubt"
+
+# Verdict [rootobject]
+Verdict = {
+  task_sid:     str @index
+  employee_sid: str @index
+  skill:        str @index
+  check:        str @index
+  outcome:      Outcome @index
+  why:          str
+  by:           str                         # user_key | model alias | rule
+}
+
+# Case [rootobject]
+# An example with a known good result, to try a version before it is hired.
+Case = {
+  persona:   str @index
+  skill:     str @index
+  name:      str @nonblank
+  text:      str @nonblank                  # the assignment
+  inputs:    [work:Item]
+  replies:   {str: str}                     # method → answer it gets; nothing real is called
+  must:      [str]                          # Check.name
+  must_not:  [str]                          # methods that may not be called
+}

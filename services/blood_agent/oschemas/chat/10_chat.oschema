@@ -1,0 +1,23 @@
+# blood_agent.chat — a person talks with employees
+
+# Conversation [rootobject]
+Conversation = {
+  person:       str @nonblank @index  # user_key
+  employee_sid: str @index            # who answers
+  title:        str
+  last_at:      otime
+  archived:     bool @index
+}
+
+Speaker = "person" | "employee" | "note"
+
+# Message [rootobject]
+Message = {
+  conversation_sid: str @index
+  nr:               u32 @index
+  speaker:          Speaker
+  employee_sid:     str               # ""=the person
+  text:             str               # markdown
+  items:            [work:Item]
+  task_sid:         str @index        # the work behind an answer; ""=none
+}

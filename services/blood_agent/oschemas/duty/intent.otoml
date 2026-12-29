@@ -1,0 +1,77 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "duty"
+summary = "Recurring work of employees: when, under which limits, and what came of it"
+keywords = ["duty", "recurring", "schedule", "weekly", "daily", "every"]
+purposes = [
+  "let the researcher write a brief every Monday at 7",
+  "which recurring work do my employees have",
+  "why did the weekly brief not run",
+  "run the morning drafts now",
+  "stop the daily mail drafts",
+  "what will my employees do this week by themselves",
+  "try the new duty without sending anything",
+  "did last night's work go well",
+]
+
+[[not_for]]
+text = "run a flow every hour, without an employee"
+see  = "hero_reflex.schedule"
+
+[[not_for]]
+text = "restart a service every night"
+see  = "hero_proc"
+
+[[not_for]]
+text = "remind me tomorrow"
+see  = "hero_planner.todo"
+
+[[method]]
+name    = "duty_arm"
+summary = "Check a duty and set its clock."
+purposes = [
+  "start writing the weekly brief every Monday",
+  "switch the morning drafts on",
+]
+
+[[method]]
+name    = "duty_disarm"
+summary = "Take the clock of a duty away."
+purposes = [
+  "stop the weekly brief for now",
+  "switch the morning drafts off",
+]
+
+[[method]]
+name    = "duty_fire"
+summary = "Start a duty that is due, if it may run now."
+purposes = [
+  "run the weekly brief now",
+  "the clock says the drafts are due",
+]
+
+[[method]]
+name    = "duty_try"
+summary = "Run a duty where every effect becomes a question."
+purposes = [
+  "try the new duty without sending anything",
+  "rehearse the weekly brief",
+]
+
+[[method]]
+name    = "duty_end"
+summary = "A flow says what came of a duty."
+purposes = [
+  "the brief is sent, close this run",
+  "there was nothing new, end the run",
+]
+
+[[method]]
+name    = "duty_due"
+summary = "What will run by itself in the coming days."
+purposes = [
+  "what will my employees do this week by themselves",
+  "when is the next brief written",
+]

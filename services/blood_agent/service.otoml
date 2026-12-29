@@ -1,0 +1,23 @@
+O:
+format      = "hero.service/1"
+name        = "blood_agent"
+title       = "Blood Agent"
+line        = "Virtual employees: who they are, what they may do, and what they did"
+description = "Keeps personas and the employees made from them, gives them work, asks a person before anything leaves the Hero, and starts recurring work through hero_reflex. Models are called through hero_router."
+status      = "construction"
+tags        = ["ai", "agent"]
+
+[[needs]]
+service = "hero_router"
+
+[[needs]]
+service = "hero_reflex"
+
+[[programs]]
+name = "blood_agent"
+kind = "daemon"
+dir  = "server"
+line = "The server (--server) and the command line."
+
+[run]
+args = ["--server"]

@@ -1,0 +1,40 @@
+O:
+format  = "hero.intent/1"
+level   = "module"
+module  = "blood_agent"
+summary = "Virtual employees: who they are, what they may do, and what they did"
+description = "Keeps personas, hires employees from them, gives them tasks and recurring duties, asks a person before anything leaves the Hero, and keeps a log of every effect. It does not run flows (hero_reflex), does not hold model keys (hero_router) and is not a coding workspace (hero_code)."
+keywords = ["agent", "employee", "persona", "assistant", "task", "duty", "approval", "shadowing", "virtual"]
+purposes = [
+  "hire a virtual employee that follows our market",
+  "what did my virtual employees do last night",
+  "let an assistant write drafts for my mail every morning",
+  "an agent wants to send something, show me what",
+  "stop all virtual employees now",
+  "how much did the market researcher cost this month",
+  "teach an assistant how I answer customers",
+  "which employee may send messages outside",
+  "search the web every Monday and write a brief from it",
+  "why did the bookkeeping assistant not send the reminder",
+  "let the assistant act alone for this kind of work",
+  "what does the assistant remember about me",
+  "try the new version of a persona before we use it",
+  "give the researcher a question and wait for the answer",
+  "who gave the agent permission to send this mail",
+]
+
+[[not_for]]
+text = "run this flow every night"
+see  = "hero_reflex.schedule"
+
+[[not_for]]
+text = "which AI model answers fastest"
+see  = "hero_router.aimodels"
+
+[[not_for]]
+text = "change code in my repository"
+see  = "hero_code"
+
+[[not_for]]
+text = "restart a service every hour"
+see  = "hero_proc"

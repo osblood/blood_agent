@@ -1,0 +1,104 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "staff"
+summary = "Employees: a persona hired by a person, how far it may go, and stopping it"
+keywords = ["employee", "hire", "manager", "stage", "pause", "rights"]
+purposes = [
+  "hire a market researcher that reports to me",
+  "which virtual employees work on this Hero",
+  "stop the mail assistant, something is wrong",
+  "let the researcher send its brief without asking",
+  "who is the manager of the bookkeeping assistant",
+  "may the assistant delete files",
+  "move the researcher to the new version",
+  "the assistant leaves, end all its work",
+]
+
+[[not_for]]
+text = "give the researcher something to do"
+see  = "blood_agent.work"
+
+[[not_for]]
+text = "yes, the assistant may send this mail"
+see  = "blood_agent.approval"
+
+[[not_for]]
+text = "hire a person and make a contract"
+see  = "blood_business.hr"
+
+[[method]]
+name    = "employee_hire"
+summary = "Hire a persona under a name, with a person as manager."
+purposes = [
+  "hire a market researcher that reports to me",
+  "I want a virtual assistant for my mail",
+  "set up a bookkeeping assistant for the company",
+]
+
+[[method]]
+name    = "employee_stage"
+summary = "Say how far an employee may go with one kind of work."
+purposes = [
+  "let the researcher send its brief and tell me after",
+  "the assistant must ask me again before each mail",
+  "trust the bookkeeper with the first reminder",
+]
+
+[[method]]
+name    = "employee_upgrade"
+summary = "Move an employee to another version of its persona."
+purposes = [
+  "put the researcher on the new version",
+  "go back to the old version of the mail assistant",
+]
+
+[[method]]
+name    = "employee_pause"
+summary = "Stop one employee at once, with its running tasks."
+purposes = [
+  "stop the mail assistant now",
+  "the researcher makes mistakes, pause it",
+]
+
+[[method]]
+name    = "employee_resume"
+summary = "Let a paused employee work again."
+purposes = [
+  "the mail assistant may start again",
+  "resume the paused researcher",
+]
+
+[[method]]
+name    = "employee_leave"
+summary = "End the work of an employee; its history stays."
+purposes = [
+  "we no longer need the bookkeeping assistant",
+  "let the researcher go and end its duties",
+]
+
+[[method]]
+name    = "employee_pause_all"
+summary = "Stop every employee on this Hero."
+purposes = [
+  "stop all virtual employees now",
+  "emergency: no agent may do anything",
+]
+
+[[method]]
+name    = "right_ask"
+summary = "Whether an employee may make a call, and who must say yes, without making it."
+purposes = [
+  "may the researcher send a message to a customer",
+  "why does the assistant have to ask before it saves a draft",
+]
+
+[[method]]
+name    = "staff_overview"
+summary = "Each employee with its open tasks, open questions and cost."
+purposes = [
+  "how are my virtual employees doing",
+  "which employee waits for me",
+  "who cost the most this month",
+]

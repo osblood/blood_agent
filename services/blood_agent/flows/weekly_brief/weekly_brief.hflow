@@ -1,0 +1,105 @@
+# Search the web on a few topics. When there is enough that is new and reliable, write a brief,
+# make it a Word document and ask the manager if it may be sent. Else say so and stop.
+flow weekly_brief "Weekly market brief"
+folder blood_agent
+on_failure fail_fast
+limits timeout 45m, parallel 4
+
+# This run of the duty
+input duty_run: string
+# Who does the work
+input employee: string
+# Date of the last good brief, YYYY-MM-DD
+input since: string
+# Today, YYYY-MM-DD, in the zone of the duty
+input today: string
+# What to search, with | between them
+input topics: string
+# Contact who gets the brief after a yes
+input contact: string
+# Folder for the document
+input folder: string
+
+# 1. Look. No model has a say in what is searched, and nothing that is read can start a call.
+found = each topics.split('|') -> search_one(topic=item, since=since)
+    max 6
+    parallel 3
+    mode collect
+hits = found.filter(f, f.ok).map(f, f.?value.?hits.orValue([])).flatten()
+urls = hits.map(h, h.url).distinct().slice(0, math.least(size(hits.map(h, h.url).distinct()), 10))
+pages = each urls -> read_one(url=item)
+    max 10
+    parallel 4
+    mode collect
+texts = pages.filter(p, p.ok).map(p, p.?value.?page.orValue({name='', kind='page', location='', text=''}))
+
+# 2. Good enough? A task without any right, that answers in a fixed form.
+sorted = ask_employee(employee=employee, duty_run=duty_run, name='sort', skill='sort_sources', text='Which of these pages are new since ' + since + ', reliable, and about: ' + topics + '?', items=texts, shape='{"name":"sorted","schema":{"type":"object","properties":{"enough":{"type":"boolean"},"why":{"type":"string"},"use":{"type":"array","items":{"type":"string"}}},"required":["enough","why","use"],"additionalProperties":false}}')
+    timeout 10m
+choice = validate sorted.answer as {enough: bool, why: string, use: [string]}
+way = branch
+    write: choice.enough && size(choice.use) >= 3
+    stop: else
+
+# 3a. Not enough: that is a good end, not a failure.
+stopped = blood_agent.duty.duty_end(req={duty_run=duty_run, nothing=true, why=choice.why, outputs=[], mark=''})
+    when way.stop
+
+# 3b. Enough: write it from the chosen pages only.
+brief = ask_employee(employee=employee, duty_run=duty_run, name='write', skill='weekly_brief', text='Write the brief of ' + today + ' for the period since ' + since + '.', items=texts.filter(t, choice.use.exists(u, u == t.location)), shape='')
+    when way.write
+    timeout 15m
+made = blood_office.document.document_create(request={markdown=brief.answer, path=folder + '/brief_' + today + '.docx'})
+    when way.write
+    no retry
+saved = blood_office.document.document_save(request={document_id=made.document_id, overwrite=true})
+    when way.write
+path = saved.?path.orValue(folder + '/brief_' + today + '.docx')
+    when way.write
+
+# 4. The run ends here. The yes of the manager starts `send_document`.
+asked = blood_agent.approval.proposal_open(req={duty_run=duty_run, title='Send the market brief of ' + today, why=choice.why, shows=[{name='Brief ' + today, kind='document', location=path, text=brief.answer}], flow='blood_agent/flows/send_document', inputs='{"duty_run":"' + duty_run + '","contact":"' + contact + '","path":"' + path + '","today":"' + today + '"}', hours=48u})
+    when way.write
+    no retry
+
+# Search one topic.
+flow search_one "Search"
+input topic: string
+input since: string
+got = hero_router.aimodels.ai_web_search(req={query=topic + ' after ' + since, limit=5u})
+    timeout 40s
+output hits = got.?results.orValue([])
+
+# Read one page as text.
+flow read_one "Read a page"
+input url: string
+got = hero_router.aimodels.ai_web_fetch(req={url=url, max_chars=20000u})
+    timeout 60s
+output page = {name=got.?title.orValue(url), kind='page', location=url, text=got.?text.orValue('')}
+
+# Give an employee a task and wait for it. The key makes a second start of the same step harmless.
+flow ask_employee "Ask an employee"
+input employee: string
+input duty_run: string
+input name: string
+input skill: string
+input text: string
+input items: [{name: string, kind: string, location: string, text: string}]
+input shape: string
+task = blood_agent.work.task_start(req={employee=employee, skill=skill, text=text, done_when='', inputs=items, answer_shape=shape, key=duty_run + '/' + name, max_usd=0.0, source='duty', source_sid=duty_run})
+    no retry
+sid = validate task.sid as string
+ended = false
+loop
+    max 60
+    delay 1s
+now = blood_agent.work.task_wait(req={task_sid=sid, wait_ms=20000u})
+    timeout 25s
+ended = now.?ended.orValue(false)
+until ended
+result = blood_agent.work.task_wait(req={task_sid=sid, wait_ms=0u})
+    after ended
+    no retry
+good = validate (result.?ok.orValue(false) ? 'yes' : 'no: ' + result.?error.orValue('')) as 'yes'
+output answer = result.?answer.orValue('')
+output good

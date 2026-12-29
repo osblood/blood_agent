@@ -1,0 +1,51 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "audit"
+summary = "The log of every effect, and what it cost"
+keywords = ["audit", "log", "who", "cost", "spend"]
+purposes = [
+  "who allowed the agent to send this message",
+  "what did the employees change yesterday",
+  "is the log of the agents complete",
+  "how much did each employee cost this month",
+  "show everything that was sent outside this week",
+  "what did the assistant do in my name",
+]
+
+[[not_for]]
+text = "show the steps of one task"
+see  = "blood_agent.work.task_steps"
+
+[[not_for]]
+text = "logs of a service that crashed"
+see  = "hero_proc"
+
+[[not_for]]
+text = "what did all model calls cost"
+see  = "hero_router.aimodels.ai_call_totals"
+
+[[method]]
+name    = "audit_search"
+summary = "Find who did what, for whom and by which right."
+purposes = [
+  "who allowed the agent to send this message",
+  "show everything that was sent outside this week",
+]
+
+[[method]]
+name    = "audit_check"
+summary = "Check that no line of the log is missing or changed."
+purposes = [
+  "is the log of the agents complete",
+  "did somebody change the audit log",
+]
+
+[[method]]
+name    = "spend_by_day"
+summary = "Cost of the models per employee and day."
+purposes = [
+  "how much did each employee cost this month",
+  "on which day did the researcher spend so much",
+]

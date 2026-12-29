@@ -1,0 +1,36 @@
+# blood_agent.staff — a persona at work on this Hero
+
+EmployeeState = "working" | "paused" | "left"
+
+# Employee [rootobject]
+# One persona, hired by one person, with what that person gave it.
+Employee = {
+  name:         str @nonblank @index @unique(fold)  # what people call it
+  persona_sid:  str @index
+  version_sid:  str @index                          # changes only by employee_upgrade
+  state:        EmployeeState @index
+  reports_to:   str @nonblank @index                # user_key of the manager, always a person
+  deputy:       str                                 # user_key, when the manager does not answer; ""=nobody
+  works_for:    [str]                               # user_keys that may give it work; []=the manager
+  service_key:  str                                 # its own user_key at hero_router; ""=not made yet
+  stages:       {str: persona:Stage}                # skill → stage; a missing skill=observe
+  rights:       [persona:Right]                     # subset of the profile
+  limits:       persona:Limits                      # none above the profile
+  hours:        persona:Hours
+  vault:        u32                                 # X-VID it works in
+  paused_why:   str                                 # ""=not paused
+  hired_at:     otime
+  left_at?:     otime
+}
+
+# StageChange [rootobject]
+# Why an employee may do more or less than before. Never changed.
+StageChange = {
+  employee_sid: str @index
+  skill:        str @index
+  old:          persona:Stage
+  new:          persona:Stage
+  by:           str            # user_key | rule: a fall after a mistake
+  why:          str @nonblank
+  shadow_sid:   str            # the evidence; ""=none
+}

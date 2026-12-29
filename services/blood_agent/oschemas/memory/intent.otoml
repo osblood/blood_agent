@@ -1,0 +1,71 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "memory"
+summary = "What employees remember, with where it came from"
+keywords = ["memory", "remember", "note", "forget", "facts"]
+purposes = [
+  "what does the assistant remember about me",
+  "forget everything about me",
+  "remember that I sign with my first name",
+  "the researcher has a wrong fact, correct it",
+  "where did the assistant learn this",
+  "which new notes wait for my yes",
+]
+
+[[not_for]]
+text = "search my documents"
+see  = "hero_indexer"
+
+[[not_for]]
+text = "what did the agent do yesterday"
+see  = "blood_agent.work"
+
+[[method]]
+name    = "note_add"
+summary = "Tell an employee something to remember."
+purposes = [
+  "remember that I sign with my first name",
+  "the assistant must know that we close on Friday",
+]
+
+[[method]]
+name    = "note_search"
+summary = "Find what an employee remembers about a subject."
+purposes = [
+  "what does the researcher know about this supplier",
+  "does the assistant remember my way of writing",
+]
+
+[[method]]
+name    = "note_accept"
+summary = "Let an employee keep a note that waits."
+purposes = [
+  "yes, that is right, keep that note",
+  "accept what the researcher learned",
+]
+
+[[method]]
+name    = "note_refuse"
+summary = "Throw away a note that waits."
+purposes = [
+  "that is wrong, do not remember it",
+  "refuse the note about the supplier",
+]
+
+[[method]]
+name    = "notes_about_me"
+summary = "All that employees remember about the caller."
+purposes = [
+  "what do the virtual employees know about me",
+  "show the notes with my name",
+]
+
+[[method]]
+name    = "notes_forget"
+summary = "Delete all notes about a person."
+purposes = [
+  "forget everything about me",
+  "delete what the agents remember about a colleague who left",
+]

@@ -1,0 +1,55 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "chat"
+summary = "Conversations of a person with virtual employees"
+keywords = ["chat", "conversation", "message", "talk"]
+purposes = [
+  "talk with my assistant",
+  "ask the researcher something in our chat",
+  "open the conversation about the brief again",
+  "what did I say to the assistant last week",
+  "start a new chat with the bookkeeper",
+  "put this finished conversation away",
+]
+
+[[not_for]]
+text = "send a message to a colleague"
+see  = "blood_communicator.messages"
+
+[[not_for]]
+text = "start a task from a flow"
+see  = "blood_agent.work.task_start"
+
+[[method]]
+name    = "chat_say"
+summary = "Say something to an employee and get an answer."
+purposes = [
+  "ask my assistant something",
+  "start a new chat with the researcher",
+]
+
+[[method]]
+name    = "chat_read"
+summary = "The messages of one conversation."
+purposes = [
+  "show our last conversation",
+  "what did the assistant answer yesterday",
+]
+
+[[method]]
+name    = "chat_mine"
+summary = "The conversations of the caller."
+purposes = [
+  "list my chats with virtual employees",
+  "which conversations did I archive",
+]
+
+[[method]]
+name    = "chat_archive"
+summary = "Put a conversation away without deleting it."
+purposes = [
+  "archive this chat",
+  "put the finished conversation away",
+]

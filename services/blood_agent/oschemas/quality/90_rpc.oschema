@@ -1,0 +1,55 @@
+VerdictNew = {
+  task_sid: str
+  check:    str      # ""=the work as a whole
+  outcome:  Outcome
+  why:      str
+}
+
+TrialReq = {
+  version_sid: str
+  skill:       str        # ""=all
+  repeats:     u32 = 3    # each case so many times
+  max_usd:     f64
+}
+
+CaseResult = {
+  case_sid: str
+  passed:   u32
+  repeats:  u32
+  why:      str           # of the first that failed
+}
+
+TrialResult = {
+  trial_sid: str
+  ended:     bool
+  all_pass:  f64          # share of cases that passed every time
+  any_pass:  f64          # share that passed at least once
+  cost_usd:  f64
+  cases:     [CaseResult]
+}
+
+ScoreReq = {
+  employee_sid: str
+  skill:        str       # ""=all
+  days:         u32 = 30
+}
+
+Score = {
+  tasks:       u32
+  pass:        u32
+  fail:        u32
+  doubt:       u32
+  corrected:   u32        # a person changed it before it went out
+  cost_usd:    f64
+  usd_each:    f64        # per task that passed
+}
+
+service QualityApi {
+  version:     "0.1.0"
+  description: "Checks on work, trials of a version, and the score of an employee."
+
+  verdict_give(verdict: VerdictNew)  -> Verdict               # a person
+  trial_start(req: TrialReq)         -> str                   # ASYNC→trial_get; admin
+  trial_get(trial_sid: str)          -> TrialResult @readonly
+  score_get(req: ScoreReq)           -> Score @readonly
+}

@@ -1,0 +1,31 @@
+NoteSearch = {
+  employee_sid: str
+  text:         str          # ""=newest
+  kind?:        NoteKind
+  limit:        u32 = 20
+}
+
+NoteHit = {
+  note:  Note
+  score: f64
+}
+
+NoteNew = {
+  employee_sid: str
+  kind:         NoteKind
+  about:        str
+  text:         str @nonblank
+  replaces:     str
+}
+
+service MemoryApi {
+  version:     "0.1.0"
+  description: "Notes of employees. People can read, correct and delete all of it."
+
+  note_add(note: NoteNew)          -> Note
+  note_search(req: NoteSearch)     -> [NoteHit] @readonly
+  note_accept(note_sid: str)       -> Note                 # manager
+  note_refuse(note_sid: str)       -> Note                 # manager
+  notes_about_me()                 -> [Note] @readonly     # what employees remember about the caller
+  notes_forget(about: str)         -> u32                  # the caller about itself, or admin; also out of the index
+}

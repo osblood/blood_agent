@@ -1,0 +1,66 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "approval"
+summary = "Questions of employees to a person: may I do this?"
+keywords = ["approval", "yes", "permission", "proposal", "confirm"]
+purposes = [
+  "what waits for my yes",
+  "yes, send that brief",
+  "no, do not send this mail",
+  "show me exactly what the assistant wants to send",
+  "change the text and then send it",
+  "always allow the researcher to message this contact",
+  "which permissions did I give in advance",
+  "take back a permission I gave",
+]
+
+[[not_for]]
+text = "let the assistant always act alone for this work"
+see  = "blood_agent.staff.employee_stage"
+
+[[not_for]]
+text = "approve an invoice"
+see  = "blood_business.finance"
+
+[[method]]
+name    = "proposal_open"
+summary = "Ask a person for a yes from inside a flow; a yes starts the next flow."
+purposes = [
+  "ask the manager if the brief may be sent",
+  "let somebody approve before the flow goes on",
+]
+
+[[method]]
+name    = "proposal_decide"
+summary = "Say yes or no, or change it first."
+purposes = [
+  "yes, send that brief",
+  "no, do not send this mail",
+  "send it, but with my change",
+]
+
+[[method]]
+name    = "proposal_mine"
+summary = "The open questions for the caller."
+purposes = [
+  "what waits for my yes",
+  "does an agent need my permission",
+]
+
+[[method]]
+name    = "proposal_withdraw"
+summary = "Take a question back."
+purposes = [
+  "the question is no longer needed",
+  "withdraw the request to send the old brief",
+]
+
+[[method]]
+name    = "proposal_follow"
+summary = "New questions and decisions, live."
+purposes = [
+  "tell me when an agent needs my yes",
+  "watch for new permission questions",
+]

@@ -1,0 +1,5 @@
+O:
+format = "hero.flow/1"
+name   = "send_document"
+title  = "Send a Document"
+line   = "Tell a contact where a document is, after a yes"

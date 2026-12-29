@@ -1,0 +1,53 @@
+# blood_agent.duty — work that comes back: when, under which limits, and what happened
+
+# skip=drop the new one | queue=one waits | replace=stop the old one
+Overlap = "skip" | "queue" | "replace"
+
+# after the Hero was off: none=forget | last=one run | all=each missed one
+CatchUp = "none" | "last" | "all"
+
+StartKind = "clock" | "event" | "hand"
+
+# Duty [rootobject]
+# Standing work of one employee: a flow of hero_reflex, and the frame around it.
+Duty = {
+  name:         str @nonblank @index @unique  # [a-z][a-z0-9_]*
+  employee_sid: str @index
+  skill:        str @nonblank
+  line:         str                           # in words, for people
+  flow:         str @nonblank                 # <service>/flows/<name>, or the sid of a stored flow
+  inputs:       {str: str}                    # added to what DutyFrame gives
+  start:        StartKind
+  cron:         str                           # clock: 5 fields, in `zone`; ""=not by clock
+  zone:         str                           # IANA
+  event_prefix: str                           # event: src of hero_reflex.eventmgt; ""=none
+  overlap:      Overlap = "skip"
+  catch_up:     CatchUp = "last"
+  max_minutes:  u32 = 60
+  max_usd:      f64
+  tell:         str                           # user_key; ""=the manager
+  tell_good:    bool                          # false=tells only when a person is needed
+  give_up:      u32 = 3                       # pauses itself after so many failures in a row
+  enabled:      bool @index
+  schedule_sid: str                           # its row in hero_reflex; ""=not armed
+  failures:     u32                           # in a row, now
+  mark:         str                           # what the last good run left for the next, e.g. a date
+}
+
+RunState = "running" | "waiting" | "good" | "nothing" | "failed" | "skipped" | "refused"
+
+# DutyRun [rootobject]
+# One time that a duty was due.
+DutyRun = {
+  duty_sid:     str @index
+  key:          str @index @unique  # <duty>/<due time>; a second start of the same does nothing
+  due_at:       otime
+  state:        RunState @index
+  reflex_run:   str @index          # ""=not started
+  why:          str                 # skipped, refused, nothing, failed: in words
+  outputs:      [work:Item]
+  proposal_sid: str                 # waiting: for this
+  mark:         str                 # becomes Duty.mark when good or nothing
+  cost_usd:     f64
+  ended_at?:    otime
+}

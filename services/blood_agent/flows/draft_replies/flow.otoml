@@ -1,0 +1,5 @@
+O:
+format = "hero.flow/1"
+name   = "draft_replies"
+title  = "Draft Answers to Mail"
+line   = "A draft answer for each unread thread. Nothing leaves"

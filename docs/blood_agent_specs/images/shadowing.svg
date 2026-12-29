@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560">
+<rect width="960" height="560" fill="#FFFFFF"/>
+<defs><marker id="m2563EB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/></marker><marker id="m0F766E" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/></marker><marker id="mB45309" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B45309"/></marker><marker id="mB91C1C" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C"/></marker><marker id="m475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker></defs>
+<text x="480" y="34" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="700" fill="#1E293B">Three Ways to Shadow</text>
+<text x="480" y="58" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#475569">First the employee learns, then it is compared, then a person lets go bit by bit</text>
+<rect x="30" y="90" width="110" height="104" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+<text x="85.0" y="147" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#475569">watch</text>
+<rect x="170" y="90" width="370" height="104" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+<text x="355.0" y="134" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">The person works. The employee sees the calls</text>
+<text x="355.0" y="155" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">that the person agreed to, and writes down how.</text>
+<rect x="610" y="90" width="320" height="104" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+<text x="770.0" y="137" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#475569">A procedure, and questions</text>
+<text x="770.0" y="158" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">The person corrects it: now it is a skill</text>
+<path d="M 540 142 L 608 142" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#m475569)"/>
+<path d="M 85 194 L 85 228" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#m475569)"/>
+<rect x="30" y="230" width="110" height="104" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="85.0" y="287" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#2563EB">beside</text>
+<rect x="170" y="230" width="370" height="104" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="355.0" y="274" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">The person works. The employee does the same</text>
+<text x="355.0" y="295" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">work without effect, before it sees the answer.</text>
+<rect x="610" y="230" width="320" height="104" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="770.0" y="277" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#2563EB">Pairs: theirs and ours</text>
+<text x="770.0" y="298" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">same, better, worse or harmful</text>
+<path d="M 540 282 L 608 282" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#m2563EB)"/>
+<path d="M 85 334 L 85 368" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#m475569)"/>
+<rect x="30" y="370" width="110" height="104" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+<text x="85.0" y="427" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#0F766E">propose</text>
+<rect x="170" y="370" width="370" height="104" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+<text x="355.0" y="414" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">The employee works. The person changes</text>
+<text x="355.0" y="435" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">the draft and sends it.</text>
+<rect x="610" y="370" width="320" height="104" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+<text x="770.0" y="417" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#0F766E">The changes that were needed</text>
+<text x="770.0" y="438" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">Counted for the next stage</text>
+<path d="M 540 422 L 608 422" fill="none" stroke="#0F766E" stroke-width="2" marker-end="url(#m0F766E)"/>
+<text x="480" y="528" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="700" fill="#1E293B">Nothing is recorded before the followed person says yes. They can stop it at once, and nobody else can start it again.</text>
+</svg>

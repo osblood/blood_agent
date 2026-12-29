@@ -1,0 +1,32 @@
+# hero_repo.toml — blood_agent
+#
+# There is no program yet, only the specification and its schemas in services/blood_agent.
+# The [[services]] entry comes with phase 1 of the plan, see docs/blood_agent_specs.
+
+name        = "blood_agent"
+display     = "Blood Agent"
+description = "Virtual employees for a Hero, in the language Blood: specification and schemas."
+status      = "construction"
+forge_org   = "blood_code"
+forge_repo  = "blood_agent"
+forge_repo_branch = "development"
+
+services = []
+
+[[content]]
+name         = "blood_agent_docs"
+path         = "docs"
+display      = "blood_agent Docs"
+description  = "Collection marker over the blood_agent books."
+status       = "ok"
+content_type = "hero_collection"
+dependencies = []
+
+[[content]]
+name         = "blood_agent_specs"
+path         = "docs/blood_agent_specs"
+display      = "Blood Agent: Specification"
+description  = "What of hero_agent we port, what a virtual employee is, and how it works with hero_reflex."
+status       = "ok"
+content_type = "hero_doc"
+dependencies = []

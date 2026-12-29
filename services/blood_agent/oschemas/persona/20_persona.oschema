@@ -1,0 +1,48 @@
+# blood_agent.persona — a persona and its versions
+
+# The whole profile, as in persona.otoml
+Profile = {
+  name:         str @nonblank          # [a-z][a-z0-9_]*, the folder
+  title:        str @nonblank          # e.g. Market Researcher
+  line:         str @nonblank          # what it does, max 100
+  mission:      str @nonblank          # why the job exists
+  version:      str @nonblank          # semver; major=goals or rights grew
+  status:       PersonaStatus
+  owner:        str                    # user_key, who answers for the profile; ""=the repo
+  goals:        [Goal] @min_items(1)
+  skills:       [Skill] @min_items(1)
+  sources:      [Source]
+  rights:       [Right]                # []=can only talk
+  hands_to:     [str]                  # persona names it may give work to; []=none
+  voice:        Voice
+  model:        ModelNeed
+  limits:       Limits                 # ceiling for every employee
+  hours:        Hours                  # default for an employee
+  escalations:  [Escalation]
+  not_my_job:   [str] @min_items(1)    # said in the prompt, and tested
+  memory_days:  u32                    # notes not used for so long are dropped; 0=kept
+  starters:     [str]                  # what a person may ask first
+}
+
+# Persona [rootobject]
+# The name, and which version is current. The text is in PersonaVersion.
+Persona = {
+  name:        str @nonblank @index @unique
+  status:      PersonaStatus @index
+  version_sid: str @index               # current; ""=none loaded
+  collection:  str                      # .collection_persona it came from; ""=made here
+}
+
+# PersonaVersion [rootobject]
+# Written once, never changed. A task names the version it ran with.
+PersonaVersion = {
+  persona_sid:  str @index
+  version:      str @nonblank @index
+  profile:      Profile
+  instructions: str                     # instructions.md
+  procedures:   {str: str}              # path → text of skills/*.md and knowledge/*.md
+  avatar_svg:   str
+  hash:         str @index              # sha256 of all files, hex
+  commit:       str                     # ""=not from Git
+  loaded_by:    str                     # user_key | box
+}

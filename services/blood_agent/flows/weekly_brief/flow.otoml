@@ -1,0 +1,5 @@
+O:
+format = "hero.flow/1"
+name   = "weekly_brief"
+title  = "Weekly Market Brief"
+line   = "Search the web, write a brief when there is enough, and ask if it may be sent"

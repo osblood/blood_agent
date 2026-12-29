@@ -1,0 +1,17 @@
+# What the clock of hero_reflex starts for every duty. One call: blood_agent decides if the
+# duty may run now, and starts its own flow with the rights of the employee.
+flow duty_start "Start a duty"
+folder blood_agent
+on_failure fail_fast
+
+# Name of the duty
+input duty: string
+# When it was due, seconds since 1970. blood_agent writes it when it sets the clock
+input due_at: int
+
+run = blood_agent.duty.duty_fire(req={duty=duty, due_at=due_at, event=''})
+    no retry
+    timeout 25s
+
+output state = run.state
+output why = run.?why.orValue('')

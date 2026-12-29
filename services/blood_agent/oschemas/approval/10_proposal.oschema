@@ -1,0 +1,45 @@
+# blood_agent.approval — what needs the yes of a person
+
+ProposalKind = "call" | "flow" | "answer" | "memory" | "stage"
+
+ProposalState = "open" | "yes" | "no" | "changed" | "expired" | "withdrawn"
+
+# Proposal [rootobject]
+# One question to one person, with everything needed to decide.
+Proposal = {
+  kind:         ProposalKind @index
+  employee_sid: str @index
+  skill:        str @index
+  task_sid:     str @index         # ""=from a flow
+  duty_run:     str @index         # ""=none
+  ask:          str @nonblank @index # user_key who decides
+  title:        str @nonblank      # what happens on yes, max 80
+  why:          str                # the reason, in words of the employee
+  shows:        [work:Item]        # the exact thing: the mail, the document
+  method:       str                # call: <service>.<domain>.<method>
+  args:         str                # call: JSON, exactly what will be sent
+  args_hash:    str                # sha256; checked again at the call
+  flow:         str                # flow: started on yes
+  flow_inputs:  str                # JSON
+  effect:       persona:Effect
+  trust:        persona:Trust      # outside=say so in red
+  cost_usd:     f64                # expected; 0=none
+  state:        ProposalState @index
+  due_at:       otime              # after this: expired, which is a no
+  decided_by:   str
+  decided_at?:  otime
+  note:         str                # of the person; goes to the employee
+  result:       str                # what the call or the flow gave
+}
+
+# Rule [rootobject]
+# A yes in advance. Always narrow, always ends. Never for destroy, nor after outside text.
+Rule = {
+  employee_sid: str @index
+  skill:        str @index
+  method:       str @nonblank      # no *
+  only_if:      str @nonblank      # CEL over `args`
+  given_by:     str
+  until:        otime              # max 90 days ahead
+  uses_left:    u32
+}

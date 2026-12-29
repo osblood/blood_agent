@@ -1,0 +1,33 @@
+DutyFire = {
+  duty:   str @nonblank  # name or sid
+  due_at: otime          # 0=now, by hand
+  event:  str            # sid of the event; ""=none
+}
+
+# What a flow of a duty gets as inputs, next to Duty.inputs
+DutyFrame = {
+  duty_run: str
+  employee: str          # sid
+  since:    str          # Duty.mark
+  today:    str          # YYYY-MM-DD in the zone of the duty
+}
+
+DutyEnd = {
+  duty_run: str @nonblank
+  nothing:  bool         # true=looked, and there was nothing to do
+  why:      str
+  outputs:  [work:Item]
+  mark:     str          # ""=keep the old one
+}
+
+service DutyApi {
+  version:     "0.1.0"
+  description: "Recurring work of employees. hero_reflex has the clock and runs the flow; this says if, as whom, and what came of it."
+
+  duty_arm(duty_sid: str)          -> Duty                  # checks the flow against the rights, then makes the schedule
+  duty_disarm(duty_sid: str)       -> Duty
+  duty_fire(req: DutyFire)         -> DutyRun               # called by blood_agent/flows/duty_start; ASYNC→duty_run_get
+  duty_try(duty_sid: str)          -> DutyRun               # manager; every effect above read becomes a proposal
+  duty_end(req: DutyEnd)           -> DutyRun               # called by the flow
+  duty_due(days: u32)              -> [DutyRun] @readonly   # what will come, not stored
+}

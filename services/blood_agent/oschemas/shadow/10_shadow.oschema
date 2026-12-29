@@ -1,0 +1,50 @@
+# blood_agent.shadow — follow somebody at work, and compare, before acting alone
+
+# watch=sees the work of the person, writes how it is done | beside=does the same in secret, compared | propose=a person sends it
+ShadowMode = "watch" | "beside" | "propose"
+
+ShadowState = "running" | "ready" | "accepted" | "ended"
+
+# Shadow [rootobject]
+# One employee learns one skill from one person or employee.
+Shadow = {
+  employee_sid:  str @index
+  skill:         str @index
+  mode:          ShadowMode
+  follows:       str @nonblank @index  # user_key, or Employee sid
+  consent_at?:   otime                 # ?=not given: nothing is recorded
+  sees:          [str] @min_items(1)   # <service>.<domain>.<method>, methods of which it sees the calls
+  only_if:       str                   # CEL over `args`; ""=all
+  state:         ShadowState @index
+  needs_cases:   u32 = 20              # before it can be ready
+  needs_match:   f64 = 0.9             # share of cases that are the same or better
+  cases:         u32
+  matched:       u32
+  harmful:       u32                   # one is enough to not be ready
+  ends_at:       otime
+}
+
+Match = "open" | "same" | "better" | "worse" | "harmful"
+
+# ShadowCase [rootobject]
+# The same work done twice.
+ShadowCase = {
+  shadow_sid:  str @index
+  task_sid:    str                 # what the employee did; ""=mode watch
+  situation:   str                 # what both saw first
+  theirs:      str                 # what the person did
+  ours:        str                 # what the employee would have done, written before it saw `theirs`
+  match:       Match @index
+  judged_by:   str                 # user_key | check
+  why:         str
+}
+
+# ShadowDraft [rootobject]
+# The procedure that the employee wrote from what it saw. A person makes it a skill.
+ShadowDraft = {
+  shadow_sid: str @index
+  procedure:  str                  # markdown for skills/<skill>.md
+  from_cases: [str]
+  questions:  [str]                # what it did not understand
+  accepted:   bool
+}

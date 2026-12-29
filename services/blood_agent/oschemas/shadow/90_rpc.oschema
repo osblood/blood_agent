@@ -1,0 +1,47 @@
+ShadowReq = {
+  employee_sid: str
+  skill:        str @nonblank
+  mode:         ShadowMode
+  follows:      str @nonblank
+  sees:         [str] @min_items(1)
+  only_if:      str
+  days:         u32 = 30
+}
+
+CaseVerdict = {
+  case_sid: str
+  match:    Match
+  why:      str
+}
+
+# One observed call of the person who is followed
+Seen = {
+  shadow_sid: str
+  method:     str
+  args:       str    # JSON
+  answer:     str    # JSON; ""=not seen
+  at:         otime
+}
+
+ShadowReport = {
+  shadow_sid: str
+  ready:      bool
+  cases:      u32
+  match:      f64    # 0..1
+  low:        f64    # lower end of the 95% interval
+  harmful:    u32
+  missing:    str    # what is needed to be ready; ""=nothing
+}
+
+service ShadowApi {
+  version:     "0.1.0"
+  description: "Shadowing: an employee follows somebody, then works beside them, and the difference is counted."
+
+  shadow_start(req: ShadowReq)          -> Shadow                  # manager; records nothing before consent
+  shadow_consent(shadow_sid: str)       -> Shadow                  # only who is followed
+  shadow_stop(shadow_sid: str)          -> Shadow                  # who is followed, or the manager; at once
+  shadow_seen(seen: Seen)               -> ShadowCase              # box only
+  case_judge(verdict: CaseVerdict)      -> ShadowCase              # who is followed, or the manager
+  shadow_report(shadow_sid: str)        -> ShadowReport @readonly
+  draft_write(shadow_sid: str)          -> ShadowDraft             # SLOW
+}

@@ -1,0 +1,74 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "persona"
+summary = "Personas: profiles of virtual employees, checked and kept per version"
+keywords = ["persona", "profile", "role", "version", "instructions"]
+purposes = [
+  "which personas can I hire",
+  "load the personas from our repository",
+  "is this persona file correct",
+  "what changed between two versions of the researcher persona",
+  "show the exact prompt the mail assistant gets",
+  "which rights does the bookkeeper persona ask for",
+  "retire the old persona of the support assistant",
+  "make a new job profile for a virtual employee",
+]
+
+[[not_for]]
+text = "which employees work here now"
+see  = "blood_agent.staff"
+
+[[not_for]]
+text = "which AI model does this role use"
+see  = "hero_router.aimodels"
+
+[[method]]
+name    = "persona_check"
+summary = "Look for mistakes in the files of a persona, without keeping them."
+purposes = [
+  "is my new persona file correct",
+  "why is this persona refused",
+  "check the persona before I push it",
+]
+
+[[method]]
+name    = "persona_load"
+summary = "Keep one version of a persona from its files."
+purposes = [
+  "add this persona to the Hero",
+  "put version 1.1 of the researcher persona on this Hero",
+]
+
+[[method]]
+name    = "persona_load_folder"
+summary = "Load all personas of a collection folder, all or none."
+purposes = [
+  "load all personas of our repository",
+  "reread the persona folder after my edit",
+]
+
+[[method]]
+name    = "persona_current"
+summary = "The version of a persona that new employees get."
+purposes = [
+  "show the current profile of the market researcher",
+  "which version of the bookkeeper persona is in use",
+]
+
+[[method]]
+name    = "persona_diff"
+summary = "What changed between two versions, with new rights and limits apart."
+purposes = [
+  "what may the new version of the persona do that the old one could not",
+  "compare version 1.0 and 1.1 of the mail assistant persona",
+]
+
+[[method]]
+name    = "persona_prompt"
+summary = "The system prompt that a model gets for a version, letter by letter."
+purposes = [
+  "show the exact prompt of the mail assistant",
+  "what does the model really read for this persona",
+]

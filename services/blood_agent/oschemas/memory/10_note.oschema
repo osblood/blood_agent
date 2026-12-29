@@ -1,0 +1,24 @@
+# blood_agent.memory — what an employee remembers
+
+# task=how work went | fact=about the world | person=about how somebody wants it | how=a better way of working
+NoteKind = "task" | "fact" | "person" | "how"
+
+# asked=waits for a person: from outside, or a change of how it works
+NoteState = "asked" | "kept" | "refused" | "replaced"
+
+# Note [rootobject]
+# One thing, in one or two sentences, with where it came from.
+Note = {
+  employee_sid: str @index
+  kind:         NoteKind @index
+  about:        str @index           # person: user_key; else a short subject
+  text:         str @nonblank        # max 500
+  state:        NoteState @index
+  trust:        persona:Trust
+  from_task:    str @index           # ""=told by a person
+  source:       str                  # https, or <service>.<domain>.<sid>
+  replaces:     str                  # Note sid; ""=none
+  used:         u32
+  used_at?:     otime
+  until?:       otime                # ?=by Profile.memory_days
+}

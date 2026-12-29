@@ -1,0 +1,18 @@
+# Tell a contact where a document is. Only ever started by the yes of a person.
+flow send_document "Send a document"
+folder blood_agent
+on_failure fail_fast
+
+input duty_run: string
+# Contact in blood_communicator
+input contact: string
+# The document, as it was shown to the person who said yes
+input path: string
+input today: string
+
+sent = blood_communicator.messages.message_send(req={contact_sid=contact, conversation_sid='', text='The market brief of ' + today + ' is ready: ' + path})
+    no retry
+sid = validate sent.sid as string
+done = blood_agent.duty.duty_end(req={duty_run=duty_run, nothing=false, why='sent', outputs=[{name='Message', kind='mail', location='blood_communicator.messages.' + sid, text=''}], mark=today})
+    after sent
+output message = sid

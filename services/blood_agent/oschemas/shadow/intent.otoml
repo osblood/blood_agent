@@ -1,0 +1,79 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "shadow"
+summary = "Shadowing: an employee follows somebody at work before it acts alone"
+keywords = ["shadow", "learn", "follow", "observe", "compare"]
+purposes = [
+  "let the assistant learn how I answer mail",
+  "would the assistant have written the same as I did",
+  "stop recording what I do",
+  "is the assistant ready to work alone",
+  "write down how I do this work",
+  "which answers of the assistant were worse than mine",
+]
+
+[[not_for]]
+text = "let the assistant act alone"
+see  = "blood_agent.staff.employee_stage"
+
+[[not_for]]
+text = "test a persona on examples"
+see  = "blood_agent.quality"
+
+[[method]]
+name    = "shadow_start"
+summary = "Let an employee follow somebody for one kind of work."
+purposes = [
+  "let the assistant learn how I answer mail",
+  "the new bookkeeper must follow the old one for a month",
+]
+
+[[method]]
+name    = "shadow_consent"
+summary = "The person who is followed says that it is all right."
+purposes = [
+  "yes, the assistant may watch my mail work",
+  "I agree to be followed",
+]
+
+[[method]]
+name    = "shadow_stop"
+summary = "End the following at once."
+purposes = [
+  "stop recording what I do",
+  "the shadowing is over",
+]
+
+[[method]]
+name    = "shadow_seen"
+summary = "One observed action of the person who is followed."
+purposes = [
+  "the person just sent an answer, record it",
+  "a followed action came in from the router",
+]
+
+[[method]]
+name    = "case_judge"
+summary = "Say whether the employee's version was as good as the person's."
+purposes = [
+  "this draft was as good as mine",
+  "the assistant would have made a bad mistake here",
+]
+
+[[method]]
+name    = "shadow_report"
+summary = "How often the employee did the same or better, and what is missing."
+purposes = [
+  "is the assistant ready to work alone",
+  "how many answers were as good as mine",
+]
+
+[[method]]
+name    = "draft_write"
+summary = "Write the procedure from what was seen."
+purposes = [
+  "write down how I do this work",
+  "make a procedure from the examples",
+]

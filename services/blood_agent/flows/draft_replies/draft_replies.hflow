@@ -1,0 +1,49 @@
+# Write a draft answer to each new mail. Nothing leaves: a person sends the drafts, or not.
+flow draft_replies "Draft answers to new mail"
+folder blood_agent
+on_failure fail_fast
+limits timeout 30m
+
+input duty_run: string
+input employee: string
+input today: string
+
+box = blood_communicator.mail.mail_box(req={box='inbox', label_sid='', limit=50u, offset=0u, query=''})
+new = box.?lines.orValue([]).filter(m, m.?unread.orValue(false) && !has(m.draft_sid))
+drafts = each new -> draft_one(thread=item.thread_key, employee=employee, duty_run=duty_run)
+    max 20
+    parallel 2
+    mode collect
+good = drafts.filter(d, d.ok)
+done = blood_agent.duty.duty_end(req={duty_run=duty_run, nothing=size(new) == 0, why=string(size(good)) + ' of ' + string(size(new)) + ' threads have a draft', outputs=good.map(d, {name='Draft', kind='mail', location=d.?value.?place.orValue(''), text=''}), mark=today})
+
+# One thread: an answer to its last mail.
+flow draft_one "Draft one answer"
+input thread: string
+input employee: string
+input duty_run: string
+all = blood_communicator.mail.mail_thread(thread_key=thread)
+got = all.filter(m, !m.?draft.orValue(false) && !m.?mine.orValue(false))
+mail = validate got[?size(got) - 1] as blood_communicator/mail/Mail
+sid = validate mail.sid as string
+task = blood_agent.work.task_start(req={employee=employee, skill='answer_mail', text='Write the answer to this mail. Only the text.', done_when='', inputs=[{name=mail.?subject.orValue(''), kind='mail', location='blood_communicator.mail.' + sid, text=mail.?text.orValue('')}], answer_shape='', key=duty_run + '/' + sid, max_usd=0.0, source='duty', source_sid=duty_run})
+    no retry
+task_sid = validate task.sid as string
+ended = false
+loop
+    max 30
+    delay 1s
+now = blood_agent.work.task_wait(req={task_sid=task_sid, wait_ms=20000u})
+    timeout 25s
+ended = now.?ended.orValue(false)
+until ended
+result = blood_agent.work.task_wait(req={task_sid=task_sid, wait_ms=0u})
+    after ended
+    no retry
+good = validate (result.?ok.orValue(false) ? 'yes' : 'no: ' + result.?error.orValue('')) as 'yes'
+draft = blood_communicator.mail.mail_draft_save(req={answer_to_sid=sid, subject='Re: ' + mail.?subject.orValue(''), text=result.?answer.orValue(''), to=[mail.author]})
+    after good
+    no retry
+dsid = validate draft.sid as string
+output good
+output place = 'blood_communicator.mail.' + dsid

@@ -1,0 +1,5 @@
+O:
+format = "hero.flow/1"
+name   = "duty_start"
+title  = "Start a Duty"
+line   = "What the clock of hero_reflex starts for every duty"

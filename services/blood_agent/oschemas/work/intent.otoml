@@ -1,0 +1,95 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "work"
+summary = "Tasks for employees: start one, follow it, and read exactly what was done"
+keywords = ["task", "assignment", "answer", "steps", "result"]
+purposes = [
+  "ask the researcher a question",
+  "what is the mail assistant doing now",
+  "show each step of the task that failed",
+  "stop the task that takes too long",
+  "do that task again",
+  "which tasks failed this week",
+  "tell the researcher to leave out one topic while it works",
+  "wait until the brief is written",
+]
+
+[[not_for]]
+text = "do this every Monday"
+see  = "blood_agent.duty"
+
+[[not_for]]
+text = "tasks and deadlines of my team"
+see  = "hero_planner.todo"
+
+[[not_for]]
+text = "was the work good"
+see  = "blood_agent.quality"
+
+[[method]]
+name    = "task_start"
+summary = "Give an employee one piece of work."
+purposes = [
+  "ask the researcher what changed in our market",
+  "let the assistant write an answer to this mail",
+  "give the bookkeeper the list of open invoices",
+]
+
+[[method]]
+name    = "task_wait"
+summary = "Wait for a task and get its answer."
+purposes = [
+  "is the brief ready",
+  "wait for the answer of the researcher",
+]
+
+[[method]]
+name    = "task_say"
+summary = "Tell an employee something while it works."
+purposes = [
+  "leave out the American market",
+  "tell the researcher that the deadline is today",
+]
+
+[[method]]
+name    = "task_stop"
+summary = "Stop one running task."
+purposes = [
+  "stop this task, it takes too long",
+  "cancel what the researcher is doing",
+]
+
+[[method]]
+name    = "task_again"
+summary = "Do the same assignment once more as a new task."
+purposes = [
+  "try that task again",
+  "write the brief again from the start",
+]
+
+[[method]]
+name    = "task_search"
+summary = "Find tasks of an employee, by state or source."
+purposes = [
+  "which tasks failed this week",
+  "what did the mail assistant do yesterday",
+]
+
+[[method]]
+name    = "task_steps"
+summary = "Each model call, tool call and check of a task in order."
+purposes = [
+  "show me step by step what the agent did",
+  "which pages did the researcher read for this brief",
+  "why did this task fail",
+]
+
+[[method]]
+name    = "task_follow"
+summary = "The live text and steps of a running task."
+purposes = [
+  "watch the researcher work",
+  "show the answer while it is written",
+]

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560">
+<rect width="960" height="560" fill="#FFFFFF"/>
+<defs><marker id="m2563EB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/></marker><marker id="m0F766E" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/></marker><marker id="mB45309" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B45309"/></marker><marker id="mB91C1C" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C"/></marker><marker id="m475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker></defs>
+<text x="480" y="34" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="700" fill="#1E293B">Who Does What</text>
+<text x="480" y="58" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#475569">blood_agent decides and remembers. It runs no flow, holds no model key and stores no document</text>
+<rect x="30" y="90" width="200" height="90" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+<text x="130.0" y="120" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#475569">People</text>
+<text x="130.0" y="141" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">Navigator, chat,</text>
+<text x="130.0" y="161" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">Mail, command line</text>
+<rect x="380" y="90" width="200" height="90" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+<text x="480.0" y="120" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#0F766E">hero_router</text>
+<text x="480.0" y="141" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">who calls, live streams,</text>
+<text x="480.0" y="161" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">models, web search</text>
+<rect x="730" y="90" width="200" height="90" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+<text x="830.0" y="130" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#475569">Model providers</text>
+<text x="830.0" y="151" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">keys stay in hero_router</text>
+<path d="M 230 135 L 378 135" fill="none" stroke="#0F766E" stroke-width="2" marker-end="url(#m0F766E)" marker-start="url(#m0F766E)"/>
+<path d="M 580 135 L 728 135" fill="none" stroke="#0F766E" stroke-width="2" marker-end="url(#m0F766E)" marker-start="url(#m0F766E)"/>
+<rect x="270" y="240" width="420" height="190" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="480" y="266" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="18" font-weight="700" fill="#2563EB">blood_agent</text>
+<rect x="284" y="280" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="330.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">persona</text>
+<text x="330.0" y="319" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">who</text>
+<rect x="383" y="280" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="429.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">staff</text>
+<text x="429.0" y="319" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">may it</text>
+<rect x="482" y="280" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="528.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">work</text>
+<text x="528.0" y="319" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">does it</text>
+<rect x="581" y="280" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="627.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">approval</text>
+<text x="627.0" y="319" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">asks</text>
+<rect x="284" y="346" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="330.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">duty</text>
+<text x="330.0" y="385" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">when</text>
+<rect x="383" y="346" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="429.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">memory</text>
+<text x="429.0" y="385" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">knows</text>
+<rect x="482" y="346" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="528.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">quality</text>
+<text x="528.0" y="385" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">good?</text>
+<rect x="581" y="346" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="627.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">audit</text>
+<text x="627.0" y="385" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">proof</text>
+<text x="480" y="421" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#475569">one SQLite file, one program</text>
+<path d="M 480 180 L 480 238" fill="none" stroke="#0F766E" stroke-width="2" marker-end="url(#m0F766E)" marker-start="url(#m0F766E)"/>
+<text x="490" y="214" text-anchor="start" font-family="JetBrains Mono, Menlo, monospace" font-size="13" font-weight="400" fill="#475569">rpc_bin.sock</text>
+<rect x="30" y="280" width="170" height="110" rx="8" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5"/>
+<text x="115.0" y="320" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#B45309">hero_reflex</text>
+<text x="115.0" y="341" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">the clock,</text>
+<text x="115.0" y="361" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">runs the flows</text>
+<path d="M 268 315 L 202 315" fill="none" stroke="#B45309" stroke-width="2" marker-end="url(#mB45309)"/>
+<text x="235" y="306" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#B45309">start</text>
+<path d="M 200 360 L 268 360" fill="none" stroke="#B45309" stroke-width="2" marker-end="url(#mB45309)"/>
+<text x="235" y="378" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#B45309">due, end</text>
+<rect x="760" y="280" width="170" height="110" rx="8" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.5"/>
+<text x="845.0" y="320" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#B91C1C">Its gate</text>
+<text x="845.0" y="341" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">each call that a model</text>
+<text x="845.0" y="361" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">asks for passes here</text>
+<path d="M 690 335 L 758 335" fill="none" stroke="#B91C1C" stroke-width="2" marker-end="url(#mB91C1C)"/>
+<rect x="130" y="470" width="700" height="60" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+<text x="480.0" y="502" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="400" fill="#1E293B">Services: blood_office, blood_communicator, blood_business, hero_indexer ...</text>
+<path d="M 845 390 L 845 500 L 832 500" fill="none" stroke="#B91C1C" stroke-width="2" marker-end="url(#mB91C1C)"/>
+<path d="M 115 390 L 115 500 L 128 500" fill="none" stroke="#B45309" stroke-width="2" marker-end="url(#mB45309)"/>
+</svg>

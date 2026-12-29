@@ -1,0 +1,71 @@
+HireReq = {
+  name:       str @nonblank
+  persona:    str @nonblank         # Persona.name
+  reports_to: str                   # ""=the caller
+  rights:     [persona:Right]       # []=all rights with effect read, none else
+  limits?:    persona:Limits        # ?=of the profile
+  hours?:     persona:Hours         # ?=of the profile
+  vault:      u32
+}
+
+StageReq = {
+  employee_sid: str
+  skill:        str
+  stage:        persona:Stage
+  why:          str @nonblank
+  shadow_sid:   str                 # needed to go to act_report or act
+}
+
+UpgradeReq = {
+  employee_sid: str
+  version_sid:  str
+  accept:       bool                # true=accepts new rights and limits, see persona_diff
+}
+
+PauseReq = {
+  employee_sid: str
+  why:          str @nonblank
+}
+
+# What an employee may do now, and why not
+RightAnswer = {
+  allowed: bool
+  yes_by:  str                      # ""=nobody needed; user_key who must say yes
+  why:     str
+}
+
+RightQuestion = {
+  employee_sid: str
+  skill:        str
+  method:       str                 # <service>.<domain>.<method>
+  args:         str                 # JSON; ""=not known yet
+  trust:        persona:Trust       # the worst that is in the context
+}
+
+# One employee at a glance
+EmployeeCard = {
+  employee_sid:  str
+  name:          str
+  title:         str
+  state:         EmployeeState
+  open_tasks:    u32
+  waiting_yes:   u32
+  spent_day:     f64                # USD
+  spent_month:   f64                # USD
+  last_task_at?: otime
+}
+
+service StaffApi {
+  version:     "0.1.0"
+  description: "Employees: hire a persona, say how far it may go, stop it, let it go."
+
+  employee_hire(req: HireReq)               -> Employee                 # admin, or a person for itself; starts at observe
+  employee_stage(req: StageReq)             -> Employee                 # manager only
+  employee_upgrade(req: UpgradeReq)         -> Employee                 # manager only
+  employee_pause(req: PauseReq)             -> Employee                 # manager or admin; stops running tasks at once
+  employee_resume(employee_sid: str)        -> Employee                 # manager only
+  employee_leave(employee_sid: str)         -> Employee                 # ends duties and the key; rows stay
+  employee_pause_all(why: str)              -> u32                      # admin; everybody stops
+  right_ask(question: RightQuestion)        -> RightAnswer @readonly    # the same decision as in a turn, without the call
+  staff_overview()                          -> [EmployeeCard] @readonly # those the caller may see
+}

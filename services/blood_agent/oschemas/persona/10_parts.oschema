@@ -1,0 +1,75 @@
+# blood_agent.persona — the parts of a persona
+
+# One thing this persona is hired for
+Goal = {
+  name:    str @nonblank  # [a-z][a-z0-9_]*
+  text:    str @nonblank  # what is true when it goes well
+  measure: str            # how a person sees it; ""=not measured
+}
+
+# One kind of work. Stages, checks and shadow cases are per skill
+Skill = {
+  name:        str @nonblank  # [a-z][a-z0-9_]*
+  text:        str @nonblank  # what it makes, one line
+  procedure:   str            # rel: persona folder, e.g. skills/weekly_brief.md; ""=in instructions
+  flow:        str            # <service>/flows/<name>; ""=a turn of the model
+  stage_max:   Stage          # no employee gets past this
+  checks:      [str]          # Check.name; all must pass
+  max_steps:   u32            # model calls per task
+  max_minutes: u32
+}
+
+# Something this persona reads before it works
+Source = {
+  name:     str @nonblank
+  kind:     str @nonblank  # file | book | index | service | web
+  location: str            # rel: persona folder | collection.book | index name | svc.domain | https prefix
+  always:   bool           # true=in every prompt, else found when needed
+  trust:    Trust
+}
+
+# A right to call. Anything that no right names is refused
+Right = {
+  method:  str @nonblank  # <service>.<domain>.<method>, the last part may end in *
+  effect:  Effect         # what it does here; never lower than the catalog says
+  only_if: str            # CEL over `args`; ""=always, e.g. args.req.folder == 'briefs'
+  per_day: u32            # 0=no limit
+}
+
+# How this persona writes and speaks
+Voice = {
+  languages: [str] @min_items(1)  # ISO 639-1, first=default
+  tone:      str                  # one or two sentences
+  never:     [str]                # words and habits to avoid
+  signature: str                  # under what it sends; must say that it is a virtual employee
+}
+
+# What the persona needs from a model; the Hero decides which model that is
+ModelNeed = {
+  work:   str @nonblank  # router alias for turns
+  small:  str            # titles, sorting, summaries; ""=work
+  judge:  str            # checks; must not be the same as work; ""=no model checks
+  vision: str            # ""=cannot see pictures
+}
+
+# What it costs at most. USD, as hero_router reports
+Limits = {
+  task_usd:  f64
+  day_usd:   f64
+  month_usd: f64
+  parallel:  u32  # tasks at the same time
+}
+
+# When it may start work by itself. A person can always ask
+Hours = {
+  zone:  str     # IANA; ""=that of the manager
+  days:  [str]   # mon..sun; []=every day
+  from:  str     # HH:MM; ""=the whole day
+  until: str     # HH:MM, may be past midnight
+}
+
+# When it must stop and ask
+Escalation = {
+  when: str @nonblank  # in words, part of the prompt
+  to:   str            # manager | owner | persona name
+}

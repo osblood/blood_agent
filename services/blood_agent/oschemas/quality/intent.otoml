@@ -1,0 +1,56 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "quality"
+summary = "Checks on the work, trials of a persona, and scores"
+keywords = ["quality", "check", "test", "score", "judge"]
+purposes = [
+  "how good is the work of the researcher",
+  "this brief was wrong, note it",
+  "try the new version of the persona on our examples",
+  "which checks did the brief not pass",
+  "is the assistant getting better or worse",
+  "what does one good brief cost",
+]
+
+[[not_for]]
+text = "compare the assistant with me at work"
+see  = "blood_agent.shadow"
+
+[[not_for]]
+text = "which model is fastest"
+see  = "hero_router.aimodels.ai_model_test"
+
+[[method]]
+name    = "verdict_give"
+summary = "A person says if a task was done well."
+purposes = [
+  "this brief was wrong",
+  "good answer, keep doing it so",
+]
+
+[[method]]
+name    = "trial_start"
+summary = "Try a version on its examples, with nothing real called."
+purposes = [
+  "test the new version of the mail assistant",
+  "does the researcher still pass our examples with the new model",
+]
+
+[[method]]
+name    = "trial_get"
+summary = "The result of a trial."
+purposes = [
+  "did the new persona pass its examples",
+  "which example failed",
+]
+
+[[method]]
+name    = "score_get"
+summary = "Passes, failures, corrections and cost of an employee over time."
+purposes = [
+  "how good is the work of the researcher",
+  "what does one good brief cost",
+  "is the mail assistant getting better",
+]

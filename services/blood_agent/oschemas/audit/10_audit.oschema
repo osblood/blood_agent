@@ -1,0 +1,36 @@
+# blood_agent.audit — who did what, for whom, by which right
+
+# unknown=the answer never came: a person must look
+Outcome = "sent" | "ok" | "error" | "unknown" | "refused"
+
+# Written before a call with an effect. Its outcome is a second entry.
+# Not a stored type on purpose: no method can write, change or remove one.
+Entry = {
+  nr:           u64
+  at:           otime
+  employee_sid: str               # ""=not an employee
+  version_sid:  str
+  person:       str               # user_key on whose behalf
+  task_sid:     str               # ""=none
+  duty_run:     str               # ""=none
+  what:         str               # <service>.<domain>.<method>, or hire, stage, pause, decide
+  effect:       persona:Effect
+  args_hash:    str               # sha256; ""=no arguments
+  by_right:     str               # the right, rule or proposal that allowed or refused it
+  outcome:      Outcome
+  of:           u64               # nr of the entry `sent` that this one ends; 0=none
+  before:       str               # hash of the entry before
+  hash:         str
+}
+
+# Spend [rootobject]
+# One row per employee, day and model alias.
+Spend = {
+  employee_sid: str @index
+  day:          str @index          # YYYY-MM-DD, zone of the employee
+  alias:        str
+  calls:        u32
+  tokens_in:    u64
+  tokens_out:   u64
+  cost_usd:     f64
+}

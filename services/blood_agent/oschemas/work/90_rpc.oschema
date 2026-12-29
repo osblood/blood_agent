@@ -1,0 +1,65 @@
+TaskReq = {
+  employee:     str @nonblank   # name or sid
+  skill:        str             # ""=chosen from the text
+  text:         str @nonblank
+  done_when:    str
+  inputs:       [Item]
+  answer_shape: str             # JSON schema; ""=text
+  key:          str             # ""=always a new task
+  max_usd:      f64             # 0=of the skill; never more
+  source:       TaskSource = "person"
+  source_sid:   str
+}
+
+TaskWaitReq = {
+  task_sid: str
+  wait_ms:  u32   # max 25000
+}
+
+# What a flow reads. Flat on purpose
+TaskResult = {
+  task_sid: str
+  state:    TaskState
+  ended:    bool     # done, failed or stopped
+  ok:       bool     # done, and no check failed
+  answer:   str
+  json:     bool     # answer is JSON by answer_shape
+  outputs:  [Item]
+  verdict:  str
+  error:    str
+  cost_usd: f64
+}
+
+TaskSay = {
+  task_sid: str
+  text:     str @nonblank
+}
+
+TaskSearch = {
+  employee_sid?: str
+  state?:        TaskState
+  source_sid?:   str
+  limit:         u32 = 50  # max 200
+}
+
+StepsReq = {
+  task_sid: str
+  after:    u32   # nr; 0=from the start
+  limit:    u32 = 100
+}
+
+service WorkApi {
+  version:     "0.1.0"
+  description: "Give an employee work, follow it, read exactly what it did."
+
+  task_start(req: TaskReq)           -> Task                  # ASYNC→task_wait; the same key gives the same task
+  task_wait(req: TaskWaitReq)        -> TaskResult @readonly  # long-poll
+  task_say(req: TaskSay)             -> Task                  # read before the next model call
+  task_stop(task_sid: str)           -> Task                  # calls that are out are not undone
+  task_again(task_sid: str)          -> Task                  # the same assignment, a new task
+  task_search(req: TaskSearch)       -> [Task] @readonly      # newest first
+  task_steps(req: StepsReq)          -> [Step] @readonly
+
+  # steps are kept: after a gap read task_steps
+  task_follow(task_sid: str) @sse(emits = ["task.text", "task.step", "task.state", "task.done"], filter = "task_sid", done = "task.done")
+}

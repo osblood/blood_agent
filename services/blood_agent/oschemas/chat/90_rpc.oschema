@@ -1,0 +1,27 @@
+SayReq = {
+  conversation_sid: str           # ""=a new one
+  employee:         str           # new one: name; ""=the assistant of the person
+  text:             str @nonblank
+  items:            [work:Item]
+}
+
+SayResult = {
+  message:  Message
+  task_sid: str                  # follow it with work.task_follow
+}
+
+ReadReq = {
+  conversation_sid: str
+  before:           u32           # nr; 0=newest
+  limit:            u32 = 50
+}
+
+service ChatApi {
+  version:     "0.1.0"
+  description: "Conversations of a person with employees. Every answer is a task."
+
+  chat_say(req: SayReq)                -> SayResult
+  chat_read(req: ReadReq)              -> [Message] @readonly       # oldest first
+  chat_mine(archived: bool)            -> [Conversation] @readonly  # newest first
+  chat_archive(conversation_sid: str)  -> Conversation
+}

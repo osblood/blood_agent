@@ -1,0 +1,39 @@
+PersonaProblem = {
+  file:  str
+  field: str   # ""=the whole file
+  text:  str
+  fatal: bool  # false=a warning
+}
+
+PersonaFiles = {
+  files:  {str: str}  # path → text: persona.otoml, instructions.md, skills/*.md, knowledge/*.md, avatar.svg
+  commit: str         # ""=not from Git
+}
+
+VersionPair = {
+  old_sid: str
+  new_sid: str
+}
+
+# What a change of version means for an employee
+VersionDiff = {
+  rights_added:   [Right]
+  rights_removed: [Right]
+  skills_added:   [str]
+  skills_changed: [str]
+  limits_grew:    bool
+  needs_yes:      bool    # true=the manager must accept it again
+  text:           str     # unified diff of the files
+}
+
+service PersonaApi {
+  version:     "0.1.0"
+  description: "Personas: profiles of virtual employees, checked and kept per version."
+
+  persona_check(files: PersonaFiles)   -> [PersonaProblem] @readonly  # []=good
+  persona_load(files: PersonaFiles)    -> PersonaVersion              # admin; the same hash gives back the same row
+  persona_load_folder(path: str)       -> [PersonaVersion]            # admin; a .collection_persona; all or none
+  persona_current(name: str)           -> PersonaVersion @readonly
+  persona_diff(pair: VersionPair)      -> VersionDiff @readonly
+  persona_prompt(version_sid: str)     -> str @readonly               # the system prompt exactly as a model gets it
+}

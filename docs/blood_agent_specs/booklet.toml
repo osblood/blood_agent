@@ -1,5 +1,5 @@
 title    = "Blood Agent: Specification"
-subtitle = "Virtual employees for a Hero: what we port of hero_agent, what we leave out, and how"
+subtitle = "One agent for all work, coding included: what we port of hero_agent and hero_agent_coder, and how"
 author   = "OurWorld Engineering"
 date     = "December 2026"
 template = "clean-eu"

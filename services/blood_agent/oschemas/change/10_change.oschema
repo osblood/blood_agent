@@ -1,0 +1,39 @@
+# blood_agent.change — what a coding task made, with its proof
+
+# made=on the work branch | proving=its commands run on a clean copy | proven=all were good | failed=one was not | asked=waits for a yes | published=pushed, with a pull request | dropped
+ChangeState = "made" | "proving" | "proven" | "failed" | "asked" | "published" | "dropped"
+
+# A command that ran on exactly this commit, in a fresh room. Written by blood_agent, never by a model.
+Proof = {
+  line:      str
+  own:       bool  # true=must be bad before; false=only `after` counts
+  commit:    str
+  before:    i32   # exit code on base_commit; -1=did not run. `own` ran there with its test files
+  after:     i32   # exit code on this commit
+  output:    str   # tail, max 8 KiB
+  at:        otime
+  ms:        u32
+}
+
+# Change [rootobject]
+Change = {
+  workspace_sid: str @index
+  task_sid:      str @index
+  employee_sid:  str @index
+  repo:          str @index
+  about:         str @index        # link or <service>.<domain>.<sid> of the issue; ""=none
+  title:         str @nonblank     # first line of the commit, max 72
+  text:          str               # why, and what a reader must look at
+  branch:        str
+  base_commit:   str
+  commit:        str
+  files:         u32
+  added:         u32
+  removed:       u32
+  guarded:       [str]             # guarded paths that it touches; shown first
+  proofs:        [Proof]
+  proven:        bool              # true=all are good on this commit, and `own` was bad before
+  trust:         persona:Trust     # the worst that the work has read
+  state:         ChangeState @index
+  link:          str               # of the pull request; ""=not published
+}

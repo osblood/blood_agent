@@ -19,6 +19,8 @@ An employee is never the manager of another one. It may give it work, when `hand
 
 A duty that is due outside the hours waits until they start, and is then late by a known time.
 
+**With you beside it** the hours do not count, and you answer the questions. The budget does count: see [Live or Alone](../06_live_or_alone.md).
+
 ## Budget
 
 | Limit | Where | What happens |

@@ -53,3 +53,19 @@ purposes = [
   "archive this chat",
   "put the finished conversation away",
 ]
+
+[[method]]
+name    = "chat_open"
+summary = "Start or continue a session with an employee, in a folder or only to talk."
+purposes = [
+  "work with the coder in this folder",
+  "go on with the session of yesterday in this repository",
+]
+
+[[method]]
+name    = "chat_posture"
+summary = "Say what goes on without a question in this session."
+purposes = [
+  "let it only look, not change anything",
+  "ask me before each edit",
+]

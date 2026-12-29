@@ -1,0 +1,53 @@
+# blood_agent.workspace — the files that a task works on, and the commands in it
+
+# copy=an own clone, made and removed by blood_agent | checkout=the folder of the person who is there
+WorkspaceKind = "copy" | "checkout"
+
+# lost=the folder is gone or was changed from outside in a way that cannot be followed
+WorkspaceState = "making" | "ready" | "closed" | "lost"
+
+# Workspace [rootobject]
+Workspace = {
+  kind:         WorkspaceKind
+  state:        WorkspaceState @index
+  repo:         str @index           # <org>/<repo>; ""=not in Git
+  path:         str                  # abs
+  base:         str                  # branch it starts from and goes back to
+  base_commit:  str                  # 40-hex; ""=not in Git
+  branch:       str                  # copy: agent/<employee>/<task>; checkout: that of the person
+  employee_sid: str @index
+  person:       str @index           # user_key on whose behalf
+  held_by:      str @index           # Task that may change it now, one at a time; ""=free
+  room:         persona:Room         # as it was given when this was made
+  test:         str                  # the command that must be good; from a person or a duty, never from the files; ""=not known
+  trust:        persona:Trust        # of what is in the files: inside=our own repo, else outside
+  error:        str                  # ""=none
+  closes_at?:   otime                # copy: removed then, when nothing is waiting; ?=stays
+}
+
+CommandState = "running" | "ended" | "stopped" | "timeout"
+
+# One command in the room. Not a stored type on purpose: no method can write one.
+Command = {
+  workspace_sid: str
+  nr:            u32                 # 1..
+  task_sid:      str                 # ""=a person or a flow
+  line:          str                 # given to `sh -c` inside the room
+  background:    bool
+  state:         CommandState
+  exit_code:     i32                 # -1=has none
+  output:        str                 # head and tail, max 64 KiB; secrets replaced
+  full:          str                 # sha256 of the kept whole; ""=all is here
+  ms:            u32
+  started_at:    otime
+}
+
+# A moment to go back to: the files as they were before a step. Not a stored type.
+UndoPoint = {
+  nr:       u32
+  at:       otime
+  task_sid: str
+  step:     u32                      # nr of the step after it
+  snapshot: str                      # kept outside the workspace
+  files:    u32                      # how many differ from now
+}

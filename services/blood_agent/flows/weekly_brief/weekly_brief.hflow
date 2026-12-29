@@ -58,7 +58,7 @@ path = saved.?path.orValue(folder + '/brief_' + today + '.docx')
     when way.write
 
 # 4. The run ends here. The yes of the manager starts `send_document`.
-asked = blood_agent.approval.proposal_open(req={duty_run=duty_run, title='Send the market brief of ' + today, why=choice.why, shows=[{name='Brief ' + today, kind='document', location=path, text=brief.answer}], flow='blood_agent/flows/send_document', inputs='{"duty_run":"' + duty_run + '","contact":"' + contact + '","path":"' + path + '","today":"' + today + '"}', hours=48u})
+asked = blood_agent.approval.proposal_open(req={duty_run=duty_run, title='Send the market brief of ' + today, why=choice.why, shows=[{name='Brief ' + today, kind='document', location=path, text=brief.answer}], change_sid='', flow='blood_agent/flows/send_document', inputs='{"duty_run":"' + duty_run + '","contact":"' + contact + '","path":"' + path + '","today":"' + today + '"}', hours=48u})
     when way.write
     no retry
 
@@ -86,7 +86,7 @@ input skill: string
 input text: string
 input items: [{name: string, kind: string, location: string, text: string}]
 input shape: string
-task = blood_agent.work.task_start(req={employee=employee, skill=skill, text=text, done_when='', inputs=items, answer_shape=shape, key=duty_run + '/' + name, max_usd=0.0, source='duty', source_sid=duty_run})
+task = blood_agent.work.task_start(req={employee=employee, skill=skill, text=text, done_when='', inputs=items, answer_shape=shape, key=duty_run + '/' + name, max_usd=0.0, workspace_sid='', repo='', source='duty', source_sid=duty_run})
     no retry
 sid = validate task.sid as string
 ended = false

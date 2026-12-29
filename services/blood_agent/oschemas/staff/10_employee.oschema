@@ -15,6 +15,7 @@ Employee = {
   service_key:  str                                 # its own user_key at hero_router; ""=not made yet
   stages:       {str: persona:Stage}                # skill → stage; a missing skill=observe
   rights:       [persona:Right]                     # subset of the profile
+  room?:        persona:Room                        # none wider than the profile; ?=no files
   limits:       persona:Limits                      # none above the profile
   hours:        persona:Hours
   vault:        u32                                 # X-VID it works in

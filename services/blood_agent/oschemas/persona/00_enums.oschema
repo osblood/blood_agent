@@ -10,5 +10,13 @@ Effect = "read" | "write_own" | "write_shared" | "send_out" | "spend" | "destroy
 # observe=looks, says nothing | propose=a person does it or says yes to each | act_report=acts, tells after | act=acts, in the log only
 Stage = "observe" | "propose" | "act_report" | "act"
 
+# Where a kind of work happens
+# none=no files | copy=an own copy of a repository, made for the task | beside=the folder of the person who is there, live only
+Place = "none" | "copy" | "beside"
+
+# What a right does when the task has read something from outside
+# ask=a person says yes | go=it goes on; whoever loads the persona must accept it by name
+AfterOutside = "ask" | "go"
+
 # Where a value came from, worst first. outside=web, mail, files of others
 Trust = "outside" | "inside" | "person"

@@ -13,6 +13,7 @@ Profile = {
   skills:       [Skill] @min_items(1)
   sources:      [Source]
   rights:       [Right]                # []=can only talk
+  room?:        Room                   # ?=no skill has a place
   hands_to:     [str]                  # persona names it may give work to; []=none
   voice:        Voice
   model:        ModelNeed

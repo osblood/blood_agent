@@ -1,10 +1,18 @@
 # blood_agent.chat — a person talks with employees
 
+# What the person who is there lets go on without a question, for this conversation
+# look=read only | ask=each edit and command | work=all that stays in the workspace and its room
+# There is no fourth: what leaves always follows the gate.
+Posture = "look" | "ask" | "work"
+
 # Conversation [rootobject]
 Conversation = {
   person:       str @nonblank @index  # user_key
   employee_sid: str @index            # who answers
   title:        str
+  workspace_sid: str @index           # ""=only talk
+  posture:      Posture = "work"
+  client:       str                   # navigator | terminal | acp:<editor>
   last_at:      otime
   archived:     bool @index
 }

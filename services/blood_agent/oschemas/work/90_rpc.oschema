@@ -7,6 +7,8 @@ TaskReq = {
   answer_shape: str             # JSON schema; ""=text
   key:          str             # ""=always a new task
   max_usd:      f64             # 0=of the skill; never more
+  workspace_sid: str            # ""=none, or made by the skill from `repo`
+  repo:         str             # place copy: <org>/<repo>; else ""
   source:       TaskSource = "person"
   source_sid:   str
 }
@@ -20,6 +22,7 @@ TaskWaitReq = {
 TaskResult = {
   task_sid: str
   state:    TaskState
+  workspace_sid: str
   ended:    bool     # done, failed or stopped
   ok:       bool     # done, and no check failed
   answer:   str

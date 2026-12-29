@@ -2,8 +2,8 @@ O:
 format      = "hero.service/1"
 name        = "blood_agent"
 title       = "Blood Agent"
-line        = "Virtual employees: who they are, what they may do, and what they did"
-description = "Keeps personas and the employees made from them, gives them work, asks a person before anything leaves the Hero, and starts recurring work through hero_reflex. Models are called through hero_router."
+line        = "The one agent of a Hero, for all work, coding included"
+description = "Keeps personas and the employees made from them, gives them work, lets them run commands in a closed room, asks a person before anything leaves the Hero, and starts recurring work through hero_reflex. Models are called through hero_router."
 status      = "construction"
 tags        = ["ai", "agent"]
 
@@ -12,6 +12,9 @@ service = "hero_router"
 
 [[needs]]
 service = "hero_reflex"
+
+[[needs]]
+service = "hero_system_sal"
 
 [[programs]]
 name = "blood_agent"

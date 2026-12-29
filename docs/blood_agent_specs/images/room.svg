@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560">
+<rect width="960" height="560" fill="#FFFFFF"/>
+<defs><marker id="m2563EB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/></marker><marker id="m0F766E" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/></marker><marker id="mB45309" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B45309"/></marker><marker id="mB91C1C" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C"/></marker><marker id="m475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker></defs>
+<text x="480" y="34" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="700" fill="#1E293B">The Room</text>
+<text x="480" y="58" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#475569">Every command runs in it. What is not named in the room does not exist there</text>
+<rect x="30" y="90" width="250" height="170" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+<text x="155.0" y="140" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#475569">Can be read</text>
+<text x="155.0" y="161" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">the system: /usr</text>
+<text x="155.0" y="181" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">toolchains: blood, rust</text>
+<text x="155.0" y="201" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">packages of the lock file</text>
+<text x="155.0" y="221" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">the .git of the workspace</text>
+<rect x="30" y="300" width="250" height="150" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+<text x="155.0" y="350" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#0F766E">Can be written</text>
+<text x="155.0" y="371" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">the workspace</text>
+<text x="155.0" y="391" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">an empty home and /tmp</text>
+<text x="155.0" y="411" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">an own cache</text>
+<rect x="350" y="90" width="260" height="360" rx="14" fill="#EFF6FF" stroke="#2563EB" stroke-width="4"/>
+<text x="480" y="122" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="18" font-weight="700" fill="#2563EB">The room</text>
+<text x="480" y="146" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#475569">bubblewrap, for each command</text>
+<rect x="380" y="180" width="200" height="66" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="480.0" y="205" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">cargo, blood, scripts,</text>
+<text x="480.0" y="225" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">tests, hooks of the repo</text>
+<rect x="380" y="280" width="200" height="66" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="480.0" y="305" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">any command line:</text>
+<text x="480.0" y="325" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">nobody judges the text</text>
+<text x="480" y="390" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#475569">limits: processor, memory,</text>
+<text x="480" y="408" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#475569">disk, time</text>
+<path d="M 280 175 L 346 175" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#m475569)"/>
+<path d="M 280 375 L 346 375" fill="none" stroke="#0F766E" stroke-width="2" marker-end="url(#m0F766E)" marker-start="url(#m0F766E)"/>
+<rect x="690" y="90" width="240" height="170" rx="8" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.5"/>
+<text x="810.0" y="140" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#B91C1C">Does not exist here</text>
+<text x="810.0" y="161" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">home, keys of ssh</text>
+<text x="810.0" y="181" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">sockets of the services</text>
+<text x="810.0" y="201" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">network</text>
+<text x="810.0" y="221" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">other projects</text>
+<rect x="690" y="300" width="240" height="150" rx="8" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5"/>
+<text x="810.0" y="350" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#B45309">Done outside, by code</text>
+<text x="810.0" y="371" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">fetch packages, before</text>
+<text x="810.0" y="391" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">commit, without hooks</text>
+<text x="810.0" y="411" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">push, after a yes</text>
+<path d="M 614 375 L 688 375" fill="none" stroke="#B45309" stroke-width="2" marker-end="url(#mB45309)"/>
+<path d="M 625 160 L 675 190 M 675 160 L 625 190" stroke="#B91C1C" stroke-width="4" fill="none"/>
+<text x="480" y="500" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#1E293B">The edge of the room is the line between &quot;goes&quot; and &quot;asks&quot;.</text>
+<text x="480" y="526" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#475569">Inside, the coder works without a question. What crosses the edge passes the gate.</text>
+</svg>

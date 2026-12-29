@@ -1,0 +1,117 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "workspace"
+summary = "Working copies for employees, the closed room for their commands, and the way back"
+keywords = ["workspace", "checkout", "command", "sandbox", "undo"]
+purposes = [
+  "give the coder its own copy of this repository",
+  "run the tests in the copy of the agent",
+  "what can a command of the agent reach",
+  "put my files back as they were before the agent",
+  "which working copies are still there",
+  "stop the build that the agent started",
+  "remove the copy, the work is done",
+  "can the agent get out of its sandbox on this machine",
+]
+
+[[not_for]]
+text = "browse and edit files myself"
+see  = "hero_code.file"
+
+[[not_for]]
+text = "build a repository on the farm"
+see  = "hero_build_master"
+
+[[not_for]]
+text = "show the change that the agent made"
+see  = "blood_agent.change"
+
+[[method]]
+name    = "workspace_open"
+summary = "Make an own copy of a repository for an employee."
+purposes = [
+  "open a copy of blood_planner for the coder",
+  "the agent needs a fresh checkout to try a fix",
+]
+
+[[method]]
+name    = "workspace_close"
+summary = "Remove a copy that is no longer needed."
+purposes = [
+  "clean up the copy of the finished task",
+  "close this workspace",
+]
+
+[[method]]
+name    = "workspace_mine"
+summary = "The workspaces of the caller."
+purposes = [
+  "which copies does my coder have",
+  "list open workspaces",
+]
+
+[[method]]
+name    = "room_show"
+summary = "What a command in this workspace can reach."
+purposes = [
+  "which folders can the agent write to",
+  "does the agent have network in there",
+]
+
+[[method]]
+name    = "room_try"
+summary = "Try every known way out of a room on this Hero."
+purposes = [
+  "is the sandbox good on this machine",
+  "test that the agent cannot get out",
+]
+
+[[method]]
+name    = "command_run"
+summary = "Run one command in the room of a workspace."
+purposes = [
+  "run the tests in the copy of the agent",
+  "build the workspace of this task",
+]
+
+[[method]]
+name    = "command_read"
+summary = "State and output of one command."
+purposes = [
+  "what did the build say",
+  "is the test run ready",
+]
+
+[[method]]
+name    = "command_list"
+summary = "The commands that ran in a workspace."
+purposes = [
+  "which commands did the coder run",
+  "is something still running in the background",
+]
+
+[[method]]
+name    = "command_stop"
+summary = "Stop a running command."
+purposes = [
+  "stop the server that the agent started",
+  "kill that long test",
+]
+
+[[method]]
+name    = "undo_list"
+summary = "The moments that one can go back to."
+purposes = [
+  "what did the files look like before each step",
+  "show the restore points of this session",
+]
+
+[[method]]
+name    = "undo_to"
+summary = "Put the files back as they were at a moment."
+purposes = [
+  "undo the last edit of the agent",
+  "go back to before it changed the parser",
+]

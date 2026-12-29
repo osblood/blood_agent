@@ -15,6 +15,8 @@ Skill = {
   flow:        str            # <service>/flows/<name>; ""=a turn of the model
   stage_max:   Stage          # no employee gets past this
   checks:      [str]          # Check.name; all must pass
+  place:       Place = "none" # copy and beside need Profile.room
+  tools:       [str]          # built-in tools, see staff.tool_list; []=none
   max_steps:   u32            # model calls per task
   max_minutes: u32
 }
@@ -34,6 +36,20 @@ Right = {
   effect:  Effect         # what it does here; never lower than the catalog says
   only_if: str            # CEL over `args`; ""=always, e.g. args.req.folder == 'briefs'
   per_day: u32            # 0=no limit
+  after_outside: AfterOutside = "ask"  # only matters above write_own
+}
+
+# The room in which commands run: a closed part of this machine. What is not named here does not exist inside.
+# No folder of a person, no socket, no key and no network, whatever is written here.
+Room = {
+  repos:     [str] @min_items(1)  # <org>/<repo>, the last part may be *
+  toolchain: [str]                # names that this Hero knows, read only: rust, blood, node; []=the system only
+  packages:  [str]                # hosts that a fetch before the work may reach, e.g. index.crates.io; []=none
+  guarded:   [str]                # paths in the workspace that need a yes, beside the fixed ones, e.g. .forgejo/**
+  cpus:      u32 = 2
+  memory_mb: u32 = 4096
+  disk_mb:   u32 = 8192
+  command_s: u32 = 600            # longest that one command may take
 }
 
 # How this persona writes and speaks

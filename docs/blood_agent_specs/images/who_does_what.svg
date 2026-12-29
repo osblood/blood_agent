@@ -2,7 +2,7 @@
 <rect width="960" height="560" fill="#FFFFFF"/>
 <defs><marker id="m2563EB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/></marker><marker id="m0F766E" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/></marker><marker id="mB45309" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B45309"/></marker><marker id="mB91C1C" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C"/></marker><marker id="m475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker></defs>
 <text x="480" y="34" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="700" fill="#1E293B">Who Does What</text>
-<text x="480" y="58" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#475569">blood_agent decides and remembers. It runs no flow, holds no model key and stores no document</text>
+<text x="480" y="58" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#475569">One agent for all work. It runs no flow, holds no model key and stores no document</text>
 <rect x="30" y="90" width="200" height="90" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
 <text x="130.0" y="120" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#475569">People</text>
 <text x="130.0" y="141" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">Navigator, chat,</text>
@@ -18,31 +18,37 @@
 <path d="M 580 135 L 728 135" fill="none" stroke="#0F766E" stroke-width="2" marker-end="url(#m0F766E)" marker-start="url(#m0F766E)"/>
 <rect x="270" y="240" width="420" height="190" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
 <text x="480" y="266" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="18" font-weight="700" fill="#2563EB">blood_agent</text>
-<rect x="284" y="280" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="330.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">persona</text>
-<text x="330.0" y="319" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">who</text>
-<rect x="383" y="280" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="429.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">staff</text>
-<text x="429.0" y="319" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">may it</text>
-<rect x="482" y="280" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="528.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">work</text>
-<text x="528.0" y="319" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">does it</text>
-<rect x="581" y="280" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="627.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">approval</text>
-<text x="627.0" y="319" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">asks</text>
-<rect x="284" y="346" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="330.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">duty</text>
-<text x="330.0" y="385" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">when</text>
-<rect x="383" y="346" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="429.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">memory</text>
-<text x="429.0" y="385" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">knows</text>
-<rect x="482" y="346" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="528.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">quality</text>
-<text x="528.0" y="385" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">good?</text>
-<rect x="581" y="346" width="92" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="627.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">audit</text>
-<text x="627.0" y="385" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#1E293B">proof</text>
-<text x="480" y="421" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#475569">one SQLite file, one program</text>
+<rect x="278" y="280" width="78" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="317.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">persona</text>
+<text x="317.0" y="318" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">who</text>
+<rect x="359" y="280" width="78" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="398.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">staff</text>
+<text x="398.0" y="318" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">may it</text>
+<rect x="440" y="280" width="78" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="479.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">work</text>
+<text x="479.0" y="318" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">does it</text>
+<rect x="521" y="280" width="78" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="560.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">chat</text>
+<text x="560.0" y="318" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">talks</text>
+<rect x="602" y="280" width="78" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="641.0" y="300" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">approval</text>
+<text x="641.0" y="318" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">asks</text>
+<rect x="278" y="346" width="78" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="317.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">duty</text>
+<text x="317.0" y="384" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">when</text>
+<rect x="359" y="346" width="78" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="398.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">workspace</text>
+<text x="398.0" y="384" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">where</text>
+<rect x="440" y="346" width="78" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="479.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">change</text>
+<text x="479.0" y="384" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">proven?</text>
+<rect x="521" y="346" width="78" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="560.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">quality</text>
+<text x="560.0" y="384" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">good?</text>
+<rect x="602" y="346" width="78" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="641.0" y="366" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">audit</text>
+<text x="641.0" y="384" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#1E293B">proof</text>
+<text x="480" y="421" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#475569">also memory and shadow. One program</text>
 <path d="M 480 180 L 480 238" fill="none" stroke="#0F766E" stroke-width="2" marker-end="url(#m0F766E)" marker-start="url(#m0F766E)"/>
 <text x="490" y="214" text-anchor="start" font-family="JetBrains Mono, Menlo, monospace" font-size="13" font-weight="400" fill="#475569">rpc_bin.sock</text>
 <rect x="30" y="280" width="170" height="110" rx="8" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5"/>

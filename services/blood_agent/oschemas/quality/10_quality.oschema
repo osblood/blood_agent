@@ -1,7 +1,8 @@
 # blood_agent.quality — is the work good?
 
+# command=runs in the room, good on exit 0; a fact, not an opinion
 # rule=CEL over the answer | call=a method that says pass or fail | model=a judge with a list | person=somebody looks
-CheckKind = "rule" | "call" | "model" | "person"
+CheckKind = "command" | "rule" | "call" | "model" | "person"
 
 # Check [rootobject]
 # One question with yes or no as answer, about one kind of work.
@@ -9,7 +10,7 @@ Check = {
   name:       str @nonblank @index @unique  # [a-z][a-z0-9_]*
   kind:       CheckKind
   text:       str @nonblank                 # the question
-  rule:       str                           # rule: CEL over `task`; call: a method; else ""
+  rule:       str                           # command: a command line, {test}=Workspace.test; rule: CEL over `task`; call: a method; else ""
   blocks:     bool                          # true=the work does not go out on a no
   sample_pct: u32 = 100                     # person: of how many tasks, 1..100
 }

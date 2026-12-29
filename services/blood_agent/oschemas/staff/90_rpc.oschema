@@ -3,6 +3,7 @@ HireReq = {
   persona:    str @nonblank         # Persona.name
   reports_to: str                   # ""=the caller
   rights:     [persona:Right]       # []=all rights with effect read, none else
+  room?:      persona:Room          # ?=of the profile
   limits?:    persona:Limits        # ?=of the profile
   hours?:     persona:Hours         # ?=of the profile
   vault:      u32
@@ -42,6 +43,20 @@ RightQuestion = {
   trust:        persona:Trust       # the worst that is in the context
 }
 
+ToolReq = {
+  employee_sid: str
+  skill:        str
+}
+
+# One thing that a model may ask for, exactly as the model gets it
+Tool = {
+  name:   str              # built in: edit_file; a method: <service>.<domain>.<method>
+  text:   str
+  input:  str              # JSON schema
+  effect: persona:Effect
+  asks:   bool             # true=a person must say yes first, at the stage of now
+}
+
 # One employee at a glance
 EmployeeCard = {
   employee_sid:  str
@@ -67,5 +82,6 @@ service StaffApi {
   employee_leave(employee_sid: str)         -> Employee                 # ends duties and the key; rows stay
   employee_pause_all(why: str)              -> u32                      # admin; everybody stops
   right_ask(question: RightQuestion)        -> RightAnswer @readonly    # the same decision as in a turn, without the call
+  tool_list(req: ToolReq)                   -> [Tool] @readonly         # built-in tools and rights of one skill
   staff_overview()                          -> [EmployeeCard] @readonly # those the caller may see
 }

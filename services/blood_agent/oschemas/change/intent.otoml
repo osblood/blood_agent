@@ -1,0 +1,76 @@
+O:
+format  = "hero.intent/1"
+level   = "domain"
+module  = "blood_agent"
+domain  = "change"
+summary = "Changes to code made by an employee: proven, shown, and published after a yes"
+keywords = ["change", "diff", "commit", "pull request", "tests"]
+purposes = [
+  "show me what the coder changed",
+  "did the tests pass on this change",
+  "open a pull request for the fix of the agent",
+  "throw away the change of the agent",
+  "which changes wait for my yes",
+  "does this change touch the build files",
+  "turn the work in this copy into a commit",
+]
+
+[[not_for]]
+text = "see the history of a repository"
+see  = "hero_system_sal.git"
+
+[[not_for]]
+text = "review a pull request of a colleague"
+see  = "hero_forge_api.pull"
+
+[[not_for]]
+text = "let an agent fix a bug"
+see  = "blood_agent.work.task_start"
+
+[[method]]
+name    = "change_make"
+summary = "Commit the work in a workspace on its own branch."
+purposes = [
+  "make a commit of what the coder did",
+  "keep this work as a change",
+]
+
+[[method]]
+name    = "change_prove"
+summary = "Run commands on a clean copy of the commit, and of what was there before."
+purposes = [
+  "prove that the fix works",
+  "did this test fail before the change",
+]
+
+[[method]]
+name    = "change_files"
+summary = "The files of a change."
+purposes = [
+  "which files did the agent touch",
+  "does the change contain something that looks like a key",
+]
+
+[[method]]
+name    = "change_diff"
+summary = "The difference as text."
+purposes = [
+  "show the diff of the fix",
+  "what did it change in main.blood",
+]
+
+[[method]]
+name    = "change_publish"
+summary = "Push the work branch and open a pull request, after a yes."
+purposes = [
+  "publish the fix as a pull request",
+  "send the change of the coder to the forge",
+]
+
+[[method]]
+name    = "change_drop"
+summary = "Throw a change away."
+purposes = [
+  "drop this change",
+  "I do not want this fix",
+]

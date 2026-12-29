@@ -1,6 +1,6 @@
 # blood_agent.approval — what needs the yes of a person
 
-ProposalKind = "call" | "flow" | "answer" | "memory" | "stage"
+ProposalKind = "call" | "flow" | "change" | "edit" | "answer" | "memory" | "stage"
 
 ProposalState = "open" | "yes" | "no" | "changed" | "expired" | "withdrawn"
 
@@ -12,6 +12,8 @@ Proposal = {
   skill:        str @index
   task_sid:     str @index         # ""=from a flow
   duty_run:     str @index         # ""=none
+  conversation_sid: str @index     # live: asked there, and only there; ""=in the list of the person
+  change_sid:   str @index         # change: what is published on yes; ""=none
   ask:          str @nonblank @index # user_key who decides
   title:        str @nonblank      # what happens on yes, max 80
   why:          str                # the reason, in words of the employee

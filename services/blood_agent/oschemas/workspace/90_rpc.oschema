@@ -1,0 +1,52 @@
+WorkspaceReq = {
+  employee: str @nonblank  # name or sid
+  repo:     str @nonblank  # <org>/<repo>, must be in the room of the employee
+  base:     str            # ""=the default branch
+  test:     str            # the command that must be good; ""=not known
+  key:      str            # the same key gives the same workspace; ""=always a new one
+}
+
+RunReq = {
+  workspace_sid: str @nonblank
+  line:          str @nonblank
+  background:    bool
+  timeout_s:     u32       # 0=that of the room; never more
+}
+
+CommandReq = {
+  workspace_sid: str
+  nr:            u32
+}
+
+# What a command in the room can reach. Made by the same code that makes the room.
+RoomFacts = {
+  kind:      str           # bubblewrap
+  writable:  [str]
+  readable:  [str]
+  network:   bool          # always false
+  sockets:   [str]         # always []
+  variables: [str]         # names only
+  argv:      [str]         # the exact words before the command
+}
+
+UndoReq = {
+  workspace_sid: str
+  nr:            u32
+}
+
+service WorkspaceApi {
+  version:     "0.1.0"
+  description: "Working copies for employees, the closed room in which their commands run, and the way back."
+
+  workspace_open(req: WorkspaceReq)          -> Workspace               # an own copy; ASYNC→workspace_get
+  workspace_close(workspace_sid: str)        -> Workspace               # refused while a change waits for a yes; a checkout of a person stays as it is
+  workspace_mine()                           -> [Workspace] @readonly
+  room_show(workspace_sid: str)              -> RoomFacts @readonly
+  room_try()                                 -> [str] @readonly         # tries to get out of a room in every way we know; []=none worked
+  command_run(req: RunReq)                   -> Command                 # a person or a flow; waits at most 25 s, then ASYNC→command_read
+  command_read(req: CommandReq)              -> Command @readonly
+  command_list(workspace_sid: str)           -> [Command] @readonly
+  command_stop(req: CommandReq)              -> Command
+  undo_list(workspace_sid: str)              -> [UndoPoint] @readonly   # newest first
+  undo_to(req: UndoReq)                      -> [str]                   # paths put back; only what the employee changed
+}

@@ -17,7 +17,7 @@ personas/
     └── avatar.svg
 ```
 
-`persona.otoml` holds exactly the type `Profile`, see [The Schemas](../09_the_schemas.md). An unknown field, a missing file, or a flow that calls something without a right is an error, and nothing is loaded.
+`persona.otoml` holds exactly the type `Profile`, see [The Schemas](../11_the_schemas.md). An unknown field, a missing file, or a flow that calls something without a right is an error, and nothing is loaded.
 
 ## Job, goals and limits of the job
 
@@ -41,6 +41,7 @@ personas/
 | `stage_max` | the furthest that any employee may go with it |
 | `checks` | questions that the result must pass |
 | `max_steps`, `max_minutes` | limits for one task |
+| `place`, `tools` | where files are, and the built-in tools for them. None for most skills, see [Coding](../07_coding/01_what_a_coder_needs.md) |
 
 A persona has one to about five skills. More than that is two personas.
 
@@ -57,11 +58,12 @@ The model gets, in this order: the title and mission, `instructions.md`, `not_my
 | `id`, `name`, `tagline`, `description` | `name`, `title`, `line`, `mission` |
 | `kind`: coordinator or specialist | gone: a coordinator is a persona with `hands_to` |
 | `specialties`, "How the work is done" in the instructions | `skills`, each with its own file |
-| `allow_tools`, `exclude_tools` | gone: there are only methods |
+| `allow_tools`, `exclude_tools` | `tools` per skill, only for files and commands; all else is a method with a right |
 | `[services.x] methods` | `rights`, with an effect, a condition and a number per day |
-| `system_access` | gone: there is no shell |
+| `system_access` | `room` and `place`: a command runs in a closed room, or not at all |
 | `aiconfigs` | `model`: names of roles |
 | `limits`: steps and seconds | per skill, and money per task, day and month |
+| agent files of hero_agent_coder (Markdown) | a persona. The text goes to `instructions.md`, the tools to the skill |
 | nothing | goals, manager, hours, voice, sources, checks, stages, escalations, `not_my_job` |
 | `[runs]` | not in a persona |
 | `symbol`, `order`, `status` | the avatar, the alphabet, `draft`, `ready`, `retired` |

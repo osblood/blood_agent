@@ -10,6 +10,7 @@ ProposalReq = {
   title:    str @nonblank
   why:      str
   shows:    [work:Item]
+  change_sid: str          # ""=none
   flow:     str @nonblank  # what starts on yes: <service>/flows/<name>
   inputs:   str            # JSON
   hours:    u32 = 48       # to decide

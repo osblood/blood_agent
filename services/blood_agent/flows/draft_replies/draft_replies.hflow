@@ -26,7 +26,7 @@ all = blood_communicator.mail.mail_thread(thread_key=thread)
 got = all.filter(m, !m.?draft.orValue(false) && !m.?mine.orValue(false))
 mail = validate got[?size(got) - 1] as blood_communicator/mail/Mail
 sid = validate mail.sid as string
-task = blood_agent.work.task_start(req={employee=employee, skill='answer_mail', text='Write the answer to this mail. Only the text.', done_when='', inputs=[{name=mail.?subject.orValue(''), kind='mail', location='blood_communicator.mail.' + sid, text=mail.?text.orValue('')}], answer_shape='', key=duty_run + '/' + sid, max_usd=0.0, source='duty', source_sid=duty_run})
+task = blood_agent.work.task_start(req={employee=employee, skill='answer_mail', text='Write the answer to this mail. Only the text.', done_when='', inputs=[{name=mail.?subject.orValue(''), kind='mail', location='blood_communicator.mail.' + sid, text=mail.?text.orValue('')}], answer_shape='', key=duty_run + '/' + sid, max_usd=0.0, workspace_sid='', repo='', source='duty', source_sid=duty_run})
     no retry
 task_sid = validate task.sid as string
 ended = false

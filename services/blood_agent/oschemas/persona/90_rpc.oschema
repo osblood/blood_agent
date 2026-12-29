@@ -22,6 +22,7 @@ VersionDiff = {
   skills_added:   [str]
   skills_changed: [str]
   limits_grew:    bool
+  room_grew:      bool    # more repositories, hosts or tools
   needs_yes:      bool    # true=the manager must accept it again
   text:           str     # unified diff of the files
 }

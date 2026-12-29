@@ -1,6 +1,6 @@
 # How Others Do It
 
-What we read, and what it changes in our design. The sources are in [the list](12_sources.md), with what we could not read ourselves. Numbers about models get old within months: each has its date.
+What we read, and what it changes in our design. The sources are in [the list](15_sources.md), with what we could not read ourselves. Numbers about models get old within months: each has its date.
 
 ## The loop
 
@@ -30,6 +30,19 @@ We have a natural limit: an employee sees only the methods it has a right to. A 
 - Three things together are dangerous: private data, text from outside, and a way to send something out [11]. Meta's rule is to give a session at most two of the three, and a person for the third [12]. Our gate does this.
 - Plan first, read later: when the steps are fixed before anything from outside is read, that text cannot add a step [13]. A flow is just that.
 - People accept 93% of the questions for permission (Anthropic, March 2026) [14]. A question at each step protects nobody. So we ask little, about whole things, and show the exact mail or document.
+
+## Coding agents
+
+| Finding | What we do with it |
+|---|---|
+| A wall for files **and** for the network, or neither helps. Git keys stay outside, and a program outside checks the branch. 84% fewer questions (Anthropic, October 2025, own numbers) [31] | [The Room](07_coding/02_the_room.md). The push is a method outside it |
+| Network off by default; `.git` and the folders of agents cannot be written; secrets only before the agent starts (OpenAI Codex) [32] | the same, and guarded paths |
+| Text in the rule files of a repository made two known coding editors run commands in up to 84% of the tries (paper, September 2025) [33] | files in a repository tell how, and never give a right |
+| A sandbox was left by files: a Git folder with another name, whose settings a program outside then ran (Pillar Security, on Cursor) [34] | our own programs outside never run what stands in a workspace: Git by a library, no hooks, no links |
+| For fixing an issue, a fixed order of three steps did as well as open agents of that time, for less money (paper, July 2024) [35] | the steps around the coder are a flow; only the fix itself is an open loop |
+| 59% of 138 checked hard tasks of a much used coding test had faults, and models remembered the answers (OpenAI, February 2026) [37] | we measure on our own old bugs, not on a public list |
+
+The sandbox of Claude Code had such ways out as well, by what it says in the lists of known holes (CVE-2026-55607 and CVE-2026-25725; we read only the summary of them). **Each of these was not a hole in the wall, but something outside that trusted what lay inside.** That is the lesson for our design.
 
 ## Judging
 

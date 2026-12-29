@@ -1,0 +1,5 @@
+O:
+format = "hero.flow/1"
+name   = "solve_issue"
+title  = "Solve an Issue"
+line   = "Fix an issue in an own copy, prove it, let somebody look, and ask if it may be published"

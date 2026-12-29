@@ -1,16 +1,16 @@
-# Three Complete Examples
+# Complete Examples
 
-They are in `examples/personas`, with their procedures. `scripts/check_personas.py` checks them: each field against the schema, each file, each call of their flows against the rights, and each right against the methods that hero_router knows.
+Four are in `examples/personas`, with their procedures. Three are here; the fourth, the coder, has [its own page](../07_coding/09_the_coder.md). `scripts/check_personas.py` checks them: each field against the schema, each file, each call of their flows against the rights, and each right against the methods that hero_router knows.
 
-| | Market Researcher | Mail Assistant | Bookkeeping Assistant |
-|---|---|---|---|
-| Reads from outside | yes, the whole day | yes, mail | no |
-| Private data | little | much | much |
-| Sends out | a message, after a yes | never | a reminder, after a yes |
-| Furthest stage | `propose` | `propose` | `propose` |
-| Learns by | trials and corrections | watching and working beside | cases, because the right answer is known |
-| Budget in a month | $20 | $25 | $15 |
-| Shows | work that comes back | shadowing | strict rights and checks |
+| | Market Researcher | Mail Assistant | Bookkeeping Assistant | Coder |
+|---|---|---|---|---|
+| Reads from outside | yes, the whole day | yes, mail | no | yes: issues, web, packages |
+| Private data | little | much | much | the code |
+| Sends out | a message, after a yes | never | a reminder, after a yes | a change, after a yes |
+| Furthest stage | `propose` | `propose` | `propose` | `propose`; beside you `act_report` |
+| Learns by | trials and corrections | watching and working beside | cases, because the right answer is known | cases from our old bugs, and working beside you |
+| Budget in a month | $20 | $25 | $15 | $200 |
+| Shows | work that comes back | shadowing | strict rights and checks | files, commands, live work |
 
 The budgets are limits that we chose, not measured cost.
 
@@ -92,5 +92,5 @@ It reads invoices and proposes reminders, one by one. It cannot change the ledge
 | Support, first answer | yes, like the mail assistant |
 | Release writer: what changed in our repos this week | yes, and safe: only inside data |
 | Coordinator, "chief of staff" | yes: skills to divide and to join, with `hands_to`. Later |
-| Coder | no. A coding agent needs a sandbox, a shell and a checkout |
+| Reviewer of changes | yes: the skill `review_change`, as an employee of its own with another model |
 | Buyer | not now: `spend` always asks, so it saves little |

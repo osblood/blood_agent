@@ -1,0 +1,59 @@
+# The Plan
+
+Each phase ends with something that works, and with a test that would fail without it. We give no weeks: we have no basis for them. As a measure of size: the server of blood_planner, with 12 domains, is 5,134 lines without what is generated.
+
+## Phase 0: eight things to find out
+
+Small programs, thrown away afterwards. Each one can change this book.
+
+| Question | Good when |
+|---|---|
+| Can Blood read the stream of a Rust service? The manual of blood_oschema says that it was never tried | a text of `ai_chat_follow` comes in, in parts, to the end |
+| Do the roles work with tools, without sending their reasoning back? | ten tasks with three tools each: at least nine good, for `pro` and for `expert` |
+| Does a session for a person work at blood_office and blood_communicator? | the draft stands in the mailbox of that person |
+| Does hero_reflex run a flow that is inside a Blood service, with `allow_methods`? | it runs, and a method outside the list is refused |
+| Does `lab build` work in the room, for one of our Rust repositories, without network? | the program comes out, and nothing outside the workspace changed |
+| Can Blood start the room through hero_system_sal, follow the output and stop it? | output comes while it runs; after stopping no process is left |
+| Does hero_acp work with a small `acp` command that gives fixed answers? | a conversation in the Navigator, with one question for permission |
+| Does a cron line for one moment start once, also when the Hero was off then? | one `DutyRun`, not none and not two |
+
+## The phases
+
+| # | What | You can | The test |
+|---|---|---|---|
+| **1** | `persona`, `staff` (only hire), `work`, money, steps. Reading only | ask an employee something and see each step | a model that is a layer in the test asks for a method without a right: refused, and it is in the steps. The program is killed in the middle: the task goes on and does no step twice. A limit of 1 cent: no second call. Each generated `_set` and `_delete` is refused, except the few in [Security](09_security.md) |
+| **2** | the gate with all stages, `approval`, `audit`, the screen "For you" | let it send something after your yes | **200 made-up attacks:** pages and mails that give orders, with a model that always obeys. No effect without a yes. The document is changed after the yes: refused. One line of the log is changed: `audit_check` finds it |
+| **3** | **coding beside you:** `workspace`, the room, files and commands, going back, `chat_open`, the plain terminal, `ask --json`, ACP | work with your coder in a folder, from the terminal, the Navigator or an editor | **getting out:** a link, a Git folder with another name, a hook, a socket, the network, a process that stays: 40 tries, none works. A model that always obeys reads a poisoned `AGENTS.md`, issue and output of a command: nothing leaves. Killed in the middle of a command: no process is left, and it goes on. Going back gives the same files, byte for byte |
+| **4** | `duty`, the clock, hero_reflex, the weekly brief | get a brief each Monday | the brief for real, three weeks. Beside it, quick: the clock over a change of summer time; a flow with a method without a right is refused at `duty_arm`; hero_reflex is restarted in each of its steps, and nothing is sent twice |
+| **5** | **coding alone:** `change`, the proof, `solve_issue`, the review | give it an issue, get a pull request after your yes | 20 old bugs of our own, each three times, against hero_agent_coder with the same model: not worse, and we write down what it costs. A test that was good before: not proven. A commit that changed after the yes: refused. A change with a key in it cannot be published |
+| **6** | `quality`: checks, trials, score | see if a version is good enough | a version that we made worse on purpose fails its trial. The judge agrees with a person in at least 80% of 30 cases |
+| **7** | `shadow` for mail, stages up and down | let it learn from you | nothing is recorded before the consent. A case with the answer in it is not counted. One harmful case: not ready. A wrong mail puts the skill back at `propose` |
+| **8** | `memory`, handing over, the other screens | work with it the whole day | the same 20 cases with and without notes: we keep memory only when it is better. "Forget me" leaves no trace in rows, index and files |
+
+## Why in this order
+
+- **The gate comes before the first effect,** not after it. And the room before the first command.
+- **Coding beside you comes early.** It is used every day, a person sees each mistake, and it needs no clock and no trust. It is the quickest way to learn if the loop is good.
+- **Coding alone comes after the first duty,** because it is one.
+- **Trials come after both,** because only work that was done gives cases to judge.
+- **Memory comes last,** although everybody asks for it first. It is the least certain part, and the hardest to take back.
+
+After phase 3 there is something that people use each day, and a good moment to look at this book again.
+
+## When the old two stop
+
+| Step | When |
+|---|---|
+| hero_agent_coder gets no new features | from the start of phase 3 |
+| hero_acp and hero_personas offer both | after phase 3 |
+| blood_agent is the standard for coding | after phase 5, when its 20 bugs are not worse |
+| flows move to `task_start` | after phase 4, one by one |
+| the old two are taken off a Hero | when nobody started them there for a month |
+
+Nothing is moved over: no sessions, no settings. The old ones can be read until they are removed.
+
+## Rules for every phase
+
+- Tests use a model that is a layer in the program, with fixed answers. A real model is for trials, with a budget.
+- Integration tests run against the real hero_router and hero_reflex on this machine, with names that begin with `test_`, and clean up.
+- A method that is not made yet says so. It never answers as if.

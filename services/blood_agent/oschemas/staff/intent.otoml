@@ -102,3 +102,11 @@ purposes = [
   "which employee waits for me",
   "who cost the most this month",
 ]
+
+[[method]]
+name    = "tool_list"
+summary = "What a model may ask for in one skill, exactly as it gets it."
+purposes = [
+  "which tools does the coder have",
+  "can this employee push a branch",
+]

@@ -5,7 +5,7 @@
 
 name        = "blood_agent"
 display     = "Blood Agent"
-description = "Virtual employees for a Hero, in the language Blood: specification and schemas."
+description = "The one agent of a Hero, for all work, coding included, in the language Blood: specification and schemas."
 status      = "construction"
 forge_org   = "blood_code"
 forge_repo  = "blood_agent"
@@ -26,7 +26,7 @@ dependencies = []
 name         = "blood_agent_specs"
 path         = "docs/blood_agent_specs"
 display      = "Blood Agent: Specification"
-description  = "What of hero_agent we port, what a virtual employee is, and how it works with hero_reflex."
+description  = "What of hero_agent and hero_agent_coder we port, what a virtual employee is, and how it works with hero_reflex."
 status       = "ok"
 content_type = "hero_doc"
 dependencies = []

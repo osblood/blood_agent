@@ -2,9 +2,9 @@ O:
 format  = "hero.intent/1"
 level   = "module"
 module  = "blood_agent"
-summary = "Virtual employees: who they are, what they may do, and what they did"
-description = "Keeps personas, hires employees from them, gives them tasks and recurring duties, asks a person before anything leaves the Hero, and keeps a log of every effect. It does not run flows (hero_reflex), does not hold model keys (hero_router) and is not a coding workspace (hero_code)."
-keywords = ["agent", "employee", "persona", "assistant", "task", "duty", "approval", "shadowing", "virtual"]
+summary = "The one agent of a Hero: virtual employees for all work, live or alone, coding included"
+description = "The one agent of a Hero, for all work, coding included. Keeps personas, hires employees from them, works live with a person or alone, gives them a closed room for their commands, asks a person before anything leaves the Hero, and keeps a log of every effect. It does not run flows (hero_reflex), does not hold model keys (hero_router) and is not an editor for people (hero_code)."
+keywords = ["agent", "employee", "persona", "assistant", "task", "duty", "approval", "shadowing", "virtual", "coder", "coding"]
 purposes = [
   "hire a virtual employee that follows our market",
   "what did my virtual employees do last night",
@@ -21,6 +21,10 @@ purposes = [
   "try the new version of a persona before we use it",
   "give the researcher a question and wait for the answer",
   "who gave the agent permission to send this mail",
+  "fix this bug, test it and propose the change",
+  "work with me on the code in this folder",
+  "run the tests in the copy of the agent",
+  "show me what the coder changed before it is published",
 ]
 
 [[not_for]]
@@ -32,7 +36,7 @@ text = "which AI model answers fastest"
 see  = "hero_router.aimodels"
 
 [[not_for]]
-text = "change code in my repository"
+text = "open a file and edit it myself"
 see  = "hero_code"
 
 [[not_for]]

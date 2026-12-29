@@ -25,6 +25,9 @@ Task = {
   answer_shape: str                    # JSON schema; ""=text
   source:       TaskSource @index
   source_sid:   str @index             # DutyRun, conversation, run or parent task
+  workspace_sid: str @index            # ""=no files
+  live:         bool                   # true=the person who asked is there and answers at once
+  todo:         [Todo]                 # what it plans, for who watches and for itself after a restart
   key:          str @index             # the same key gives the same task; ""=none
   asked_by:     str @index             # user_key of the person behind it
   state:        TaskState @index
@@ -39,6 +42,13 @@ Task = {
   started_at?:  otime
   ended_at?:    otime
   error:        str                    # ""=none
+}
+
+TodoState = "open" | "now" | "done"
+
+Todo = {
+  text:  str
+  state: TodoState
 }
 
 StepKind = "model" | "tool" | "yes" | "check" | "note"

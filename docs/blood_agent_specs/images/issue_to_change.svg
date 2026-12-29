@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520">
+<rect width="960" height="520" fill="#FFFFFF"/>
+<defs><marker id="m2563EB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/></marker><marker id="m0F766E" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/></marker><marker id="mB45309" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B45309"/></marker><marker id="mB91C1C" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C"/></marker><marker id="m475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker></defs>
+<text x="480" y="34" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="700" fill="#1E293B">From Issue to Pull Request</text>
+<text x="480" y="58" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#475569">The coder is one step of seven. The rest is ordinary code, another model and a person</text>
+<rect x="30" y="95" width="190" height="100" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+<text x="125.0" y="140" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#475569">1  Issue</text>
+<text x="125.0" y="161" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">text from outside</text>
+<path d="M 220 145 L 265 145" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#m2563EB)"/>
+<rect x="267" y="95" width="190" height="100" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="362.0" y="130" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#2563EB">2  Own copy</text>
+<text x="362.0" y="151" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">a fresh clone</text>
+<text x="362.0" y="171" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">and its room</text>
+<path d="M 457 145 L 502 145" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#m2563EB)"/>
+<rect x="504" y="95" width="190" height="100" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="599.0" y="130" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#2563EB">3  Coder</text>
+<text x="599.0" y="151" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">failing test, fix,</text>
+<text x="599.0" y="171" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">all tests</text>
+<path d="M 694 145 L 739 145" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#m2563EB)"/>
+<rect x="741" y="95" width="190" height="100" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="836.0" y="130" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#2563EB">4  Change</text>
+<text x="836.0" y="151" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">a commit on</text>
+<text x="836.0" y="171" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">its own branch</text>
+<rect x="30" y="280" width="190" height="100" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+<text x="125.0" y="315" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#0F766E">7  Publish</text>
+<text x="125.0" y="336" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">push the branch,</text>
+<text x="125.0" y="356" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">open the request</text>
+<path d="M 267 330 L 222 330" fill="none" stroke="#B45309" stroke-width="2" marker-end="url(#mB45309)"/>
+<rect x="267" y="280" width="190" height="100" rx="8" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5"/>
+<text x="362.0" y="315" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#B45309">Your yes</text>
+<text x="362.0" y="336" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">for exactly</text>
+<text x="362.0" y="356" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">this commit</text>
+<path d="M 504 330 L 459 330" fill="none" stroke="#B45309" stroke-width="2" marker-end="url(#mB45309)"/>
+<rect x="504" y="280" width="190" height="100" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="599.0" y="315" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#2563EB">6  Review</text>
+<text x="599.0" y="336" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">another employee,</text>
+<text x="599.0" y="356" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">another model</text>
+<path d="M 741 330 L 696 330" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#m2563EB)"/>
+<rect x="741" y="280" width="190" height="100" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+<text x="836.0" y="315" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#0F766E">5  Proof</text>
+<text x="836.0" y="336" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">clean copy: before</text>
+<text x="836.0" y="356" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#1E293B">bad, after good</text>
+<path d="M 836 195 L 836 278" fill="none" stroke="#0F766E" stroke-width="2" marker-end="url(#m0F766E)"/>
+<path d="M 599 195 L 599 235 L 125 235 L 125 197" fill="none" stroke="#B91C1C" stroke-width="2" marker-end="url(#mB91C1C)" stroke-dasharray="6 4"/>
+<text x="362" y="228" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="400" fill="#B91C1C">not solved: it says why, and the run ends</text>
+<text x="480" y="430" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="700" fill="#1E293B">Up to the yes, nothing has left this Hero.</text>
+<text x="480" y="456" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="400" fill="#475569">After it a person merges, not the agent.</text>
+</svg>

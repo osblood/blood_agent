@@ -1,0 +1,5 @@
+O:
+format = "hero.flow/1"
+name   = "publish_change"
+title  = "Publish a Change"
+line   = "Push the work branch and open a pull request, after a yes"

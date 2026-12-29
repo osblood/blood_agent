@@ -1,5 +1,6 @@
 # What We Port
 
+This is about both programs, hero_agent and hero_agent_coder. The three tables of coding say it in short; [Coding](07_coding/01_what_a_coder_needs.md) says how.
 **Port** means: the same behaviour, written new in Blood. **Redesign** means: the need is real, the form changes. **Leave out** means: not in blood_agent, now or as planned.
 
 ## Port
@@ -14,6 +15,20 @@
 | Calling models by role through hero_router | the client that is made from its schema | No keys in our program |
 | Search and read the web | rights on `ai_web_search` and `ai_web_fetch` of hero_router | hero_router has it: no own tool needed |
 
+**For coding:**
+
+| What | In blood_agent | Why |
+|---|---|---|
+| Edits as a patch, whole files, and refusing a file that changed | `edit_file`, `write_file` | Proven, and a wrong place is the most common mistake |
+| Search in text and for names; a map of the repository | `search_text`, `find_symbol`; the map later | Works without an index |
+| Commands, also in the background, with output that is cut and can be read back | `run_command`, `read_command`, `stop_command` | Building and testing is half of the work |
+| Snapshots and going back | `undo_list`, `undo_to` | Lets a person be generous |
+| Checks that compute facts | the check `command`, and `change_prove` | The one kind that was kept there |
+| A list of what is to be done | `Task.todo` | Helps long tasks, and people see it |
+| One question from a script, with JSON and exit codes | `blood_agent ask --json` | hero_reflex, `lab` and scripts need it |
+| ACP | `blood_agent acp` | hero_acp, the Navigator and editors work at once |
+| Skills in the format `SKILL.md` | read as a procedure | Our 100 skills are written that way |
+
 ## Redesign
 
 | What | hero_agent | blood_agent | Why |
@@ -24,21 +39,37 @@
 | Approval | a card in an open chat, 30 minutes | a proposal that is stored, with a deadline of days | Employees work when people sleep |
 | Goals, plans, cron | 5 engines, 2 schedulers | a duty: a flow of hero_reflex with a frame around it | hero_reflex checks, runs and shows flows already |
 | Memory | 4 stores, runs by itself | one list of notes, each with its source | People must be able to read and correct it |
-| Conversation | 70 methods | 4 methods; each answer is a task | One kind of work, one log |
+| Talking | 70 methods | 6 methods; each answer is a task | One kind of work, one log |
 | Checks when done | 9 gates, made for code | checks per skill, named in the profile | What "done" means differs per job |
 | Delegation | a coordinator with 17 specialists | `hands_to` in the profile; the coordinator is an ordinary persona | No special kind needed |
 | Transcript | 3 copies | the steps of a task, and one log of effects | One truth |
 | Tools for services | search, describe, call over MCP | the methods of the rights, as tools with their schema | At most some tens, known beforehand |
 | Screens | 5 | one happ in hview | It is in the program, and the Navigator shows it |
 
+**For coding:**
+
+| What | hero_agent_coder | blood_agent | Why |
+|---|---|---|---|
+| What needs a yes | four modes, rules on the text of commands, trust per folder | the same gate, and a room | The text of a command says little about what it does |
+| Sessions with a person | an own table and 38 methods | a conversation with a workspace | One kind of work, one log |
+| Files that describe an agent | Markdown in four folders | a persona | A file in a repository cannot give rights |
+| Hooks of a repository | programs at seven moments, with the rights of the user | commands as a check, in the room | A hook that comes with a repository is code of others |
+| A separate place to work | a worktree, in the same `.git` | an own clone | A worktree shares `.git`, and what is written there is run later by others |
+| Helpers of the agent | an own kind of agent | a task, handed over | It has the rights, the budget and the log already |
+| Sandbox for commands | home readable, network open | nothing that is not named | See [The Room](07_coding/02_the_room.md) |
+| When you are away | allows everything | the question goes to the list, the work waits | Freedom must not grow when nobody looks |
+
 ## Leave out
 
 | What | Lines or methods | Why, and where it is instead |
 |---|---|---|
-| Editing code, code search, LSP, checkpoints, test baseline | much of the engine | hero_agent_coder and other coding agents. An employee can start one through hero_code |
-| Shell and scripts | tools | There is no sandbox in Blood, and a shell goes around every right. A method is missing? Add it to a service |
-| Files, preview, terminal, git in `workspace` | 36 methods | hero_code, blood_office, blood_foundry |
-| Telephone | 42,000 lines | A product of its own. It can give an employee a task like everybody else |
+| Shell outside the room | a mode and a setting | There is no such mode. What a room cannot do becomes a method, or a person does it |
+| Most of the terminal interface: vim keys, themes, pictures, own pager | most of 34,800 lines | First a plain terminal, and the windows that speak ACP. More when we have counted that people want it |
+| The mode that allows everything, `/afk` | 2 modes | The room gives the speed, without the risk |
+| Phone gateway and app | 2,100 and 12,000 lines | Later. The list "For you" on a phone comes first, through hero_router. We keep the idea of the four levels |
+| Language servers | 3,800 lines | Later. The compiler in the room says the same, slower |
+| Files, preview, terminal, git for people in `workspace` | 36 methods | hero_code, blood_office, blood_foundry |
+| Telephone calls | 42,000 lines | A product of its own. It can give an employee a task like everybody else |
 | Telegram | 2,300 and 11,000 lines in the server | blood_communicator is our channel |
 | Council, advisor, dream, evolve | no callers | Not used. A second opinion is a check with another model |
 | Speech, pictures, video | several tools | Methods of hero_router. A right on them is enough |
@@ -49,6 +80,15 @@
 | Moving old folders and old settings | 2,000 lines | Nothing old is kept working |
 | `[runs]` in a persona: what a Hero installs | hero_personas | That is a recipe for a machine, not a person. It should have a file of its own |
 
-## What this means for who uses hero_agent today
+## What this means for who uses the two today
 
-Nothing changes for them. blood_agent has its own name and its own methods, and nobody is moved by this plan. The callers in [Who Uses It](02_hero_agent_today/02_who_uses_it.md) could change to three methods: `task_start`, `task_wait` and `task_follow`.
+**One tool replaces two, but not on one day.** blood_agent has its own name and its own methods, and does not read the old sessions, settings or profiles.
+
+| Who | Changes to |
+|---|---|
+| flows and services that call hero_agent | `task_start`, `task_wait`, `task_follow` |
+| hero_acp, the Navigator, editors | one line: the command `blood_agent acp` |
+| people in a terminal | `blood_agent` in the folder |
+| scripts with `-p` | `blood_agent ask --json` |
+
+The old programs stop when nobody starts them any more, and that is a decision per Hero: see [The Plan](13_the_plan.md).

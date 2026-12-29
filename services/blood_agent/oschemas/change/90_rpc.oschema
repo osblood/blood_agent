@@ -1,0 +1,43 @@
+ChangeReq = {
+  workspace_sid: str @nonblank
+  task_sid:      str
+  title:         str @nonblank
+  text:          str
+  about:         str            # the issue; ""=none
+}
+
+ProveReq = {
+  change_sid: str @nonblank
+  own:        str                  # command that must be bad on the base and good on this commit; ""=none, e.g. for a cleaning up
+  own_files:  [str]                # test files of this change that `own` needs: they are put on the base first
+  lines:      [str] @min_items(1)  # commands that must be good on this commit
+}
+
+FileKind = "added" | "changed" | "removed" | "moved"
+
+FileChange = {
+  path:    str
+  was:     str                  # moved: the old path; else ""
+  kind:    FileKind
+  added:   u32
+  removed: u32
+  guarded: bool
+  secret:  bool                 # true=looks like a key; the change cannot be published
+}
+
+DiffReq = {
+  change_sid: str
+  path:       str               # ""=all
+}
+
+service ChangeApi {
+  version:     "0.1.0"
+  description: "Changes to code: commit them on a work branch, prove them, show them, and publish them after a yes."
+
+  change_make(req: ChangeReq)        -> Change                 # commits what is in the workspace; refused when nothing changed
+  change_prove(req: ProveReq)        -> Change                 # SLOW; ASYNC→change_get
+  change_files(change_sid: str)      -> [FileChange] @readonly
+  change_diff(req: DiffReq)          -> str @readonly          # unified, max 4 MiB
+  change_publish(change_sid: str)    -> Change                 # pushes the work branch, never forced, and opens a pull request; needs a yes for exactly this commit
+  change_drop(change_sid: str)       -> Change                 # the branch goes, the row stays
+}

@@ -16,10 +16,25 @@ ReadReq = {
   limit:            u32 = 50
 }
 
+OpenReq = {
+  employee: str            # ""=the assistant of the person; with a folder: the coder of the person
+  folder:   str            # abs path of a checkout on this Hero; ""=only talk
+  test:     str            # the command that must be good; ""=not known
+  posture:  Posture = "work"
+  client:   str
+}
+
+PostureReq = {
+  conversation_sid: str
+  posture:          Posture
+}
+
 service ChatApi {
   version:     "0.1.0"
   description: "Conversations of a person with employees. Every answer is a task."
 
+  chat_open(req: OpenReq)              -> Conversation              # the same folder and employee: the last one goes on
+  chat_posture(req: PostureReq)        -> Conversation              # from the next step on; only the person
   chat_say(req: SayReq)                -> SayResult
   chat_read(req: ReadReq)              -> [Message] @readonly       # oldest first
   chat_mine(archived: bool)            -> [Conversation] @readonly  # newest first

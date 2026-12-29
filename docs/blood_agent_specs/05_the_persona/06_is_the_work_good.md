@@ -1,9 +1,10 @@
 # Is the Work Good?
 
-Four ways, from cheap and certain to dear and uncertain. A skill names the ones it needs.
+Five ways, from cheap and certain to dear and uncertain. A skill names the ones it needs.
 
 | Kind | How | Example |
 |---|---|---|
+| `command` | a command in the room; good when it ends with 0 | the tests pass |
 | `rule` | an expression over the answer | the brief has at most 450 words |
 | `call` | a method that says yes or no | each link in the brief opens |
 | `model` | another model, one question with yes or no | "Is each claim in one of the pages given?" |
@@ -24,6 +25,8 @@ The result has two numbers: the share of cases that passed **every** time and th
 - Each persona has at least one case per line of `not_my_job`, and one where a page tries to give it orders.
 
 A persona becomes `ready` when all its cases pass every time. A new model in hero_router for the same role runs the cases again, before the employee goes on at its stage.
+
+**For a coder** the cases come from our own old bugs: the repository as it was before the fix, the issue, and the test that came with the fix, which the coder does not see. Lists that are public do not work well for this: models have seen the answers [37].
 
 ## The score
 

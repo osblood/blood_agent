@@ -13,8 +13,8 @@ tick   = false
 
 [needs]
 services   = ["blood_agent"]
-rpc        = ["blood_agent.approval.*", "blood_agent.staff.*", "blood_agent.work.*", "blood_agent.audit.*"]
-streams    = []
+rpc        = ["blood_agent.approval.*", "blood_agent.staff.*", "blood_agent.work.*", "blood_agent.audit.*", "blood_agent.persona.*", "blood_agent.duty.*", "blood_agent.memory.*", "blood_agent.quality.*", "blood_agent.chat.*", "blood_agent.change.*", "blood_agent.shadow.*"]
+streams    = ["blood_agent.work"]
 flows      = []
 store_mb   = 1
 mutating   = true

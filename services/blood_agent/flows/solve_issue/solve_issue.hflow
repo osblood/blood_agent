@@ -28,7 +28,7 @@ body = validate bug.body as string
 room = validate place.sid as string
 
 # 2. The coder works in the open loop, in its own copy. It can edit and run everything there, and nothing else.
-work = ask_coder(employee=employee, duty_run=duty_run, name='fix', skill='fix_issue', workspace=room, text='Solve this issue. The command that must be good: ' + test, items=[{name=title, kind='text', location='blood_foundry.issues.' + issue, text=body}], shape='{"type":"object","properties":{"solved":{"type":"boolean"},"title":{"type":"string"},"why":{"type":"string"},"proof":{"type":"string"},"tests":{"type":"array","items":{"type":"string"}}},"required":["solved","title","why","proof","tests"],"additionalProperties":false}', must=true)
+work = ask_coder(employee=employee, duty_run=duty_run, name='fix', skill='fix_issue', workspace=room, text='Solve this issue. The command that must be good: ' + test, items=[{name=title, kind='text', location='blood_foundry.issues.' + issue, text=body}], shape='{"type":"object","properties":{"solved":{"type":"boolean"},"title":{"type":"string"},"why":{"type":"string"},"proof":{"type":"string"},"tests":{"type":"array","items":{"type":"string"},"description":"only test files, never a file with the fix"}},"required":["solved","title","why","proof","tests"],"additionalProperties":false}', must=true)
     timeout 90m
 said = validate work.answer as {solved: bool, title: string, why: string, proof: string, tests: [string]}
 tried = branch
@@ -76,8 +76,10 @@ ready = !(now.?state.orValue('proving') in ['made', 'proving'])
 until ready
 result = blood_agent.change.change_get(sid=change)
     after ready_loop
-good = validate (result.?proven.orValue(false) ? 'yes' : 'no') as 'yes'
-output text = result.?proofs.orValue([]).filter(p, has(p.line) && has(p.before) && has(p.after)).map(p, p.line + ': before ' + string(p.before) + ', after ' + string(p.after)).join('; ')
+lines = result.?proofs.orValue([]).filter(p, has(p.line) && has(p.before) && has(p.after)).map(p, p.line + ': before ' + string(p.before) + ', after ' + string(p.after)).join('; ')
+# Not proven: the error says which command, and what it gave before and after.
+good = validate (result.?proven.orValue(false) ? 'yes' : 'not proven: ' + lines) as 'yes'
+output text = lines
 output good
 
 # Give an employee a task in a workspace and wait for it.

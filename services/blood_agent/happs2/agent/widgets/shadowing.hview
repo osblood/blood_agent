@@ -1,0 +1,91 @@
+# Employees who learn from a person. The pairs are only for who is followed; a manager sees numbers.
+use blood_agent.shadow
+use blood_agent.staff
+
+component Shadowing(people: [blood_agent/staff/EmployeeCard])
+    state open: string = ""
+    query mine = blood_agent.shadow.shadow_mine()
+        refresh every 20s
+    query report = blood_agent.shadow.shadow_report(shadow_sid=open)
+        when open != ""
+    query pairs = blood_agent.shadow.case_list(shadow_sid=open)
+        when open != ""
+    action agree = call blood_agent.shadow.shadow_consent(shadow_sid=open)
+        confirm "May this employee read what the methods above show, and keep pairs of it here? You can stop it at any moment."
+        on ok: reload mine
+        on err: toast danger err.message
+    action stop = call blood_agent.shadow.shadow_stop(shadow_sid=open)
+        on ok: reload mine
+        on err: toast danger err.message
+    action judge(sid: string, match: string) = call blood_agent.shadow.case_judge(verdict={case_sid=sid, match=match, why=""})
+        on ok
+            reload pairs
+            reload report
+        on err: toast danger err.message
+    action drop(sid: string) = call blood_agent.shadow.case_drop(case_sid=sid)
+        on ok: reload pairs
+        on err: toast danger err.message
+    let one = mine.?value.orValue([]).filter(s, s.?sid.orValue("") == open)
+    Column gap=4
+        LoadError of=mine title="Could not read the shadowing" method="blood_agent.shadow.shadow_mine" retry=true
+            on retry: reload mine
+        if open == ""
+            Table mine.?value.orValue([]) as s key=s.sid
+                Col "Who learns" by=s.employee_sid
+                    Text people.filter(e, e.employee_sid == s.employee_sid).map(e, e.name).join("")
+                Col "Skill" by=s.skill
+                    Text s.skill
+                Col "How" by=s.mode
+                    Text s.mode
+                Col "State" by=s.state filter=true
+                    Text (has(s.consent_at) ? s.state : "waits for consent")
+                Col "" width="90px"
+                    Button "Open" size=sm
+                        on click: set open = s.?sid.orValue("")
+                empty
+                    Text "Nobody is followed. In a terminal: hagent shadow" tone=mut
+        for s in one key s.sid max 1
+            Row gap=2 align=center
+                Button "Back"
+                    on click: set open = ""
+                Heading people.filter(e, e.employee_sid == s.employee_sid).map(e, e.name).join("")
+                Text (s.skill + ", " + s.mode) tone=mut
+            Text ("It sees: " + s.sees.join(", ")) mono=true
+            if not has(s.consent_at)
+                Button "I agree to be followed" tone=primary disabled=agree.running
+                    on click: agree()
+            Row gap=4 wrap=true
+                Stat "Pairs" value=string(report.?value.?cases.orValue(0))
+                Stat "Same or better" value=(string(math.round(report.?value.?match.orValue(0.0) * 100.0)) + "%")
+                Stat "At least, by chance" value=(string(math.round(report.?value.?low.orValue(0.0) * 100.0)) + "%")
+                Stat "Harmful" value=string(report.?value.?harmful.orValue(0))
+                Stat "Still to look at" value=string(report.?value.?open.orValue(0))
+            if report.?value.?missing.orValue("") != ""
+                Text ("Not ready: " + report.?value.?missing.orValue("")) tone=warning
+            if pairs.?error.?message.orValue("") != ""
+                Text "Only who is followed sees the pairs." tone=mut
+            for c in pairs.?value.orValue([]) key c.sid max 100
+                Card title=(c.match == "open" ? "Which one is better?" : c.match)
+                    Column gap=3
+                        Text c.situation tone=mut
+                        Row gap=4 align=start
+                            Column gap=1 grow=1 width="50%"
+                                Text "You did" weight=bold
+                                Text c.theirs
+                            Column gap=1 grow=1 width="50%"
+                                Text "It would have done" weight=bold
+                                Text (c.ours == "" ? "not written yet" : c.ours)
+                        if c.ours != ""
+                            Row gap=2
+                                Button "Same" size=sm disabled=judge.running
+                                    on click: judge(sid=c.?sid.orValue(""), match="same")
+                                Button "Its is better" size=sm disabled=judge.running
+                                    on click: judge(sid=c.?sid.orValue(""), match="better")
+                                Button "Mine is better" size=sm disabled=judge.running
+                                    on click: judge(sid=c.?sid.orValue(""), match="worse")
+                                Button "Would have done harm" size=sm tone=danger disabled=judge.running
+                                    on click: judge(sid=c.?sid.orValue(""), match="harmful")
+                                Button "Delete" size=sm disabled=drop.running
+                                    on click: drop(sid=c.?sid.orValue(""))
+            Button "Stop following" tone=danger disabled=(s.state == "ended" || stop.running)
+                on click: stop()

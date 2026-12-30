@@ -1,0 +1,138 @@
+# One employee: how far it may go, what it may call, what it does by itself, what it remembers, and its score.
+use blood_agent.staff
+use blood_agent.persona
+use blood_agent.duty
+use blood_agent.memory
+use blood_agent.quality
+
+component OneEmployee(sid: string)
+    event closed()
+    state skill: string = ""
+    state stage: string = "propose"
+    state why: string = ""
+    state new_note: string = ""
+    query person = blood_agent.staff.employee_get(sid=sid)
+        when sid != ""
+    query version = blood_agent.persona.persona_version_get(sid=person.?value.?version_sid.orValue(""))
+        when person.?value.?version_sid.orValue("") != ""
+    query duties = blood_agent.duty.duty_mine()
+    query notes = blood_agent.memory.note_search(req={employee_sid=sid, text="", waiting=false, limit=50})
+        when sid != ""
+    query asked = blood_agent.memory.note_search(req={employee_sid=sid, text="", waiting=true, limit=50})
+        when sid != ""
+    query score = blood_agent.quality.score_get(req={employee_sid=sid, skill="", days=30})
+        when sid != ""
+    action set_stage = call blood_agent.staff.employee_stage(req={employee_sid=sid, skill=skill, stage=stage, why=why, shadow_sid=""})
+        on ok
+            set why = ""
+            toast success "Changed"
+            reload person
+        on err: toast danger err.message
+    action keep(note: string) = call blood_agent.memory.note_accept(note_sid=note)
+        on ok
+            reload notes
+            reload asked
+        on err: toast danger err.message
+    action take_away(note: string) = call blood_agent.memory.note_refuse(note_sid=note)
+        on ok
+            reload notes
+            reload asked
+        on err: toast danger err.message
+    action add_note = call blood_agent.memory.note_add(note={employee_sid=sid, kind="fact", about="", text=new_note, replaces=""})
+        on ok
+            set new_note = ""
+            reload notes
+        on err: toast danger err.message
+    let skills = version.?value.?profile.?skills.orValue([])
+    let days = version.?value.?profile.?memory_days.orValue(0)
+    Column gap=4
+        Row gap=2 align=center
+            Button "Back"
+                on click: emit closed()
+            Heading person.?value.?name.orValue("")
+            Text version.?value.?profile.?title.orValue("") tone=mut
+            Text person.?value.?state.orValue("")
+        LoadError of=person title="Could not read this employee" method="blood_agent.staff.employee_get" retry=true
+            on retry: reload person
+        Text version.?value.?profile.?mission.orValue("")
+        Row gap=4 wrap=true
+            Stat "Tasks, 30 days" value=string(score.?value.?tasks.orValue(0))
+            Stat "Good" value=string(score.?value.?pass.orValue(0))
+            Stat "Wrong" value=string(score.?value.?fail.orValue(0))
+            Stat "In doubt" value=string(score.?value.?doubt.orValue(0))
+            Stat "Changed by a person" value=string(score.?value.?corrected.orValue(0))
+        Card title="What it does, and how far it may go"
+            Column gap=3
+                Table skills as s key=s.name search=false
+                    Col "Skill" by=s.name
+                        Text s.name mono=true
+                    Col "Makes" by=s.text
+                        Text s.text
+                    Col "Now" by=s.name width="110px"
+                        Text (s.name in person.?value.?stages.orValue({}) ? person.?value.?stages.orValue({})[s.name] : "observe") weight=bold
+                    Col "At most" by=s.stage_max width="110px"
+                        Text s.stage_max tone=mut
+                Row gap=2 align=end wrap=true
+                    Select value<=>skill options=skills.map(s, s.name) label="Skill"
+                    Select value<=>stage options=["observe", "propose", "act_report", "act"] label="May go to"
+                    TextInput value=why placeholder="Why" label="Why" grow=true
+                        on input: set why = value
+                    Button "Change" disabled=(skill == "" || why == "" || set_stage.running)
+                        on click: set_stage()
+                Text "observe: only looks. propose: asks first. act_report and act need evidence from shadowing or from good work." tone=mut
+        Card title="What it may call"
+            Table person.?value.?rights.orValue([]) as r key=r.method search=false
+                Col "Method" by=r.method
+                    Text r.method mono=true
+                Col "Effect" by=r.effect width="110px"
+                    Text r.effect
+                Col "Only if" by=r.only_if
+                    Text r.only_if mono=true
+                Col "Per day" by=r.per_day align=right width="90px"
+                    Text (r.per_day == 0 ? "no limit" : string(r.per_day))
+                empty
+                    Text "Nothing. It can only talk." tone=mut
+        Card title="Work that comes back"
+            Table duties.?value.orValue([]).filter(d, d.employee_sid == sid) as d key=d.name search=false
+                Col "Duty" by=d.name
+                    Text d.name
+                Col "In words" by=d.line
+                    Text d.line
+                Col "When" by=d.cron
+                    if d.cron != ""
+                        CronText d.cron
+                Col "On" by=d.enabled width="70px"
+                    Text (d.enabled ? "yes" : "no")
+                empty
+                    Text "No duties." tone=mut
+        Card title="What it remembers"
+            Column gap=3
+                if days == 0
+                    Text "Nothing: its persona has no memory." tone=mut
+                else
+                    for h in asked.?value.orValue([]) key h.note.sid max 50
+                        Row gap=2 align=center
+                            Text h.note.text grow=1
+                            Text (h.note.trust == "outside" ? "it read text from outside before this" : "a new way of working") tone=warning
+                            Button "Keep" size=sm disabled=keep.running
+                                on click: keep(note=h.note.?sid.orValue(""))
+                            Button "No" size=sm disabled=take_away.running
+                                on click: take_away(note=h.note.?sid.orValue(""))
+                    Table notes.?value.orValue([]) as h key=h.note.sid search=false
+                        Col "Note" by=h.note.text
+                            Text h.note.text
+                        Col "Kind" by=h.note.kind filter=true width="90px"
+                            Text h.note.kind
+                        Col "Used" by=h.note.used align=right width="70px"
+                            Text string(h.note.used)
+                        Col "" width="110px"
+                            Button "Take away" size=sm disabled=take_away.running
+                                on click: take_away(note=h.note.?sid.orValue(""))
+                        empty
+                            Text "Nothing yet." tone=mut
+                    Row gap=2 align=end
+                        TextInput value=new_note placeholder="The office opens at nine" label="Tell it something" grow=true
+                            on input: set new_note = value
+                            on enter: add_note()
+                        Button "Tell" disabled=(new_note == "" || add_note.running)
+                            on click: add_note()

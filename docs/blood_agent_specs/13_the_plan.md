@@ -32,14 +32,16 @@ Small programs, thrown away afterwards. Each one can change this book.
 
 ## Where we are
 
-**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. **Phase 6 is made, except for work with files. Phase 7 is made for mail. Of phase 8 the memory and the handing over are made.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. **Phase 6 is made, except for work with files. Phase 7 is made for mail. Phase 8 is made.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
 
 | In phase 8 | State |
 |---|---|
 | **notes, measured with and without** | made. 20 of 20 examples with notes, 11 of 20 without, each three times. It keeps 27 to 30 of 30 wishes. See [Memory](05_the_persona/05_knowledge_memory_voice.md) |
 | **"forget me"** | made. The real test looks for the word in every file of the data folder, before and after |
 | **handing over** | made. The real test kills the service while one waits for the other: one task was given away, and the answer came. Whether a team does better than one was not measured |
-| the other screens | not made |
+| **the other screens** | made: one employee, one task with its steps as they come, Talk, Changes, Shadowing, and "make example" for a task that is ready. A question can be changed before the yes, and is asked inside the conversation too. The real test opens each page in the Navigator while there is something real on it |
+| on a phone, and on a small window | not tried |
+| "work with it the whole day" | **nobody did it yet** |
 
 | In phase 7 | State |
 |---|---|
@@ -48,7 +50,8 @@ Small programs, thrown away afterwards. Each one can change this book.
 | **20 cases of a real person** | **nobody did it yet.** So no employee is past `propose` |
 | up to `act`: 50 good tasks | made, tested with rows that we wrote |
 | following another employee, other work than mail | not made, and refused |
-| the screen with both answers side by side | phase 8. Today: `hagent shadow NR cases` |
+| the screen with both answers side by side | made: *Agents*, Shadowing |
+| the language of an answer | once it answered an English mail in Dutch, against its instructions, and the judge called it better. The judge does not get the instructions. A person decides, so it cannot go further by this |
 
 | In phase 6 | State |
 |---|---|
@@ -56,7 +59,7 @@ Small programs, thrown away afterwards. Each one can change this book.
 | a judge that disagrees with people in more than 20% of the newest 30 | may no longer block. Tested with rows that we wrote |
 | **a worse version fails its trial** | done for real. The good version of `test_researcher` passed its three examples in 6 of 6 tries. **That was luck:** later, with more tries, 32 of 51 passed. The procedure did not say that a headline is a claim too, and the judge did not see which searches found nothing. With a clearer procedure 15 of 15 passed. The one with a bad procedure passed the brief in 0 of 2 |
 | **the judge agrees with a person in 80% of 30** | **no person did it yet.** With 30 short works of which we wrote the truth ourselves, `proalt` was right in 30 of 30, twice (`integration_test/run.sh judge`). They are easy ones |
-| score, and a task that becomes an example | made. The one click for it in the screen is phase 8 |
+| score, and a task that becomes an example | made. In the screen: open the task, "Make example" |
 | trials for work with files, and so for the coder | **not made.** They are refused |
 | the same examples again when a role gets another model | by hand: nobody tells us that a role changed |
 
@@ -70,6 +73,7 @@ What only the real run found:
 |---|---|
 | own copies, commit, files, diff | made. Tested with real Git in the real room |
 | the proof | made. Good before, not there, or bad after: not proven |
+| a coder that names its solution as a test | in 1 of 11 real runs. Its solution was then put on the old code too, so the test was good there, and the proof said no. It ended there, and nobody was asked. The procedure and the form now say it, and the error names the command with what it gave before and after. **Whether it happens less now was not measured** |
 | `solve_issue` | done for real: an issue in blood_foundry, a copy of `blood_code/blood_agent` from the Forge, a fix with its test, the proof, a colleague who looked, and the question. 80 seconds and 7 cents, for a very small issue. The colleague found a real weakness |
 | after the yes: another commit, a key, an older yes | refused, each with a test that fails without the rule |
 | **push and pull request** | made, and tested only with a Forge that is a layer of the test. **Nothing was ever pushed to the real Forge:** the real test says no |
@@ -125,7 +129,7 @@ What the real run found and no unit test could: **commands never ran in the inst
 | the gate with four stages, the rule for text from outside, conditions in CEL, a yes in advance | made. The table of [Rights and Stages](05_the_persona/03_rights_and_stages.md) is a test, field by field |
 | a question to a person | made. The task lets go, and goes on after the answer, also when the program was restarted in between |
 | the log | made. **It shows a line that was changed or taken out of the middle; it does not show that lines were cut off at the end** |
-| the screen | *Agents*: For you, Staff, Work, Log |
+| the screen | *Agents*: For you, Staff, Work, Log. The others came in phase 8 |
 | past the stage `propose` | the gate knows it, but nobody gets there before phase 7: it needs a shadowing as evidence |
 | methods | 17: also contacts, messages and mail of blood_communicator. **Sending a message or mail to another Hero was not tried for real,** only with a layer in the tests |
 

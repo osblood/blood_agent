@@ -1,0 +1,123 @@
+# One task: what was asked, each step as it happens with what the gate said, and what to do with it.
+use blood_agent.work
+use blood_agent.quality
+use blood_agent.staff
+
+component OneTask(sid: string)
+    event closed()
+    event other(sid: string)
+    state live: string = ""
+    state say_text: string = ""
+    state example: string = ""
+    query task = blood_agent.work.task_get(sid=sid)
+        when sid != ""
+        refresh every 10s
+    query steps = blood_agent.work.task_steps(req={task_sid=sid, after=0, limit=500})
+        when sid != ""
+        refresh every 10s
+    query given = blood_agent.work.task_search(req={source_sid=sid, limit=20})
+        when sid != ""
+    stream follow: {text: string, again: bool} = blood_agent.work.task_follow(task_sid=sid)
+        when sid != ""
+        keep 5
+        on task.text: set live = (data.?again.orValue(false) ? "" : live) + data.?text.orValue("")
+        on task.step
+            set live = ""
+            reload steps
+            reload task
+        on task.state: reload task
+        on task.done
+            set live = ""
+            reload steps
+            reload task
+    action say = call blood_agent.work.task_say(req={task_sid=sid, text=say_text})
+        on ok
+            set say_text = ""
+            toast success "It reads this before its next step"
+        on err: toast danger err.message
+    action stop = call blood_agent.work.task_stop(task_sid=sid)
+        confirm "Stop this task? What was sent cannot be taken back."
+        on ok: reload task
+        on err: toast danger err.message
+    action again = call blood_agent.work.task_again(task_sid=sid)
+        on ok: emit other(sid=result.?sid.orValue(""))
+        on err: toast danger err.message
+    action verdict(good: bool) = call blood_agent.quality.verdict_give(verdict={task_sid=sid, check="", outcome=(good ? "pass" : "fail"), why=""})
+        on ok
+            toast success "Thank you: this counts in its score"
+            reload task
+        on err: toast danger err.message
+    action make_example = call blood_agent.quality.case_from(req={task_sid=sid, name=example})
+        on ok
+            set example = ""
+            toast success "Made. Each new version is tried on it"
+        on err: toast danger err.message
+    let over = task.?value.?state.orValue("") in ["done", "failed", "stopped"]
+    Column gap=4
+        Row gap=2 align=center
+            Button "Back"
+                on click: emit closed()
+            Text ("Task " + sid) tone=mut
+            Text task.?value.?state.orValue("") weight=bold
+            Text ("$" + string(math.round(task.?value.?spent_usd.orValue(0.0) * 10000.0) / 10000.0)) tone=mut
+        LoadError of=task title="Could not read the task" method="blood_agent.work.task_get" retry=true
+            on retry: reload task
+        Card title="Asked"
+            Text task.?value.?text.orValue("")
+        if task.?value.?waits_for.orValue("").startsWith("task/")
+            Row gap=2 align=center
+                Text "It waits for a colleague."
+                Button "See that task" size=sm
+                    on click: emit other(sid=task.?value.?waits_for.orValue("").replace("task/", ""))
+        elif task.?value.?state.orValue("") == "waiting"
+            Text "It waits for a yes. See the page For you." tone=warning
+        for t in given.?value.orValue([]).filter(x, x.source == "employee") key t.sid max 20
+            Row gap=2 align=center
+                Text "Gave work to a colleague:" tone=mut
+                Text t.state
+                Button "See it" size=sm
+                    on click: emit other(sid=t.?sid.orValue(""))
+        if task.?value.?answer.orValue("") != ""
+            Card title="Answer"
+                Markdown task.?value.?answer.orValue("")
+        if task.?value.?error.orValue("") != ""
+            Text task.?value.?error.orValue("") tone=danger
+        if over
+            Row gap=2 align=center
+                Button "Good" disabled=verdict.running
+                    on click: verdict(good=true)
+                Button "Wrong" disabled=verdict.running
+                    on click: verdict(good=false)
+                Button "Again" disabled=again.running
+                    on click: again()
+                TextInput value=example placeholder="name_of_example" label="Make it an example"
+                    on input: set example = value
+                Button "Make example" disabled=(example == "" || make_example.running)
+                    on click: make_example()
+        else
+            Row gap=2 align=end
+                TextInput value=say_text placeholder="Also in Dutch" label="Say something" grow=true
+                    on input: set say_text = value
+                    on enter: say()
+                Button "Say" disabled=(say_text == "" || say.running)
+                    on click: say()
+                Button "Stop" tone=danger disabled=stop.running
+                    on click: stop()
+        if live != ""
+            Card title="It writes now"
+                Text live
+        Table steps.?value.orValue([]) as s key=string(s.nr)
+            Col "Nr" by=s.nr align=right width="60px"
+                Text string(s.nr)
+            Col "Kind" by=s.kind filter=true width="90px"
+                Text s.kind
+            Col "What" by=s.what
+                Text s.what mono=true
+            Col "The gate" by=s.decision
+                Text s.decision tone=(s.decision.startsWith("refused") ? "danger" : "mut")
+            Col "Came" by=s.output
+                Text (s.error != "" ? s.error : (size(s.output) > 300 ? s.output.substring(0, 300) + "…" : s.output))
+            Col "$" by=s.cost_usd align=right width="80px"
+                Text string(math.round(s.cost_usd * 10000.0) / 10000.0)
+            empty
+                Text "Nothing yet." tone=mut

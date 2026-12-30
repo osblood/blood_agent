@@ -1,0 +1,82 @@
+# What coders made: guarded files first, then the proof, then the lines, and yes or no.
+use blood_agent.change
+
+component Changes(open_first: string = "")
+    event task(sid: string)
+    state open: string = ""
+    state path: string = ""
+    query mine = blood_agent.change.change_mine()
+        refresh every 20s
+    query files = blood_agent.change.change_files(change_sid=open)
+        when open != ""
+    query diff = blood_agent.change.change_diff(req={change_sid=open, path=path})
+        when open != ""
+    action ask = call blood_agent.change.change_ask(change_sid=open)
+        on ok
+            toast success "It stands on the page For you now"
+            reload mine
+        on err: toast danger err.message
+    action drop = call blood_agent.change.change_drop(change_sid=open)
+        confirm "Throw this change away? Its branch goes."
+        on ok: reload mine
+        on err: toast danger err.message
+    let one = mine.?value.orValue([]).filter(c, c.?sid.orValue("") == open)
+    Column gap=4
+        LoadError of=mine title="Could not read the changes" method="blood_agent.change.change_mine" retry=true
+            on retry: reload mine
+        if open == ""
+            Table mine.?value.orValue([]) as c key=c.sid
+                Col "State" by=c.state filter=true width="100px"
+                    Text c.state
+                Col "Change" by=c.title
+                    Text c.title
+                Col "Repository" by=c.repo filter=true
+                    Text c.repo mono=true
+                Col "Lines" by=c.added align=right width="110px"
+                    Text ("+" + string(c.added) + " −" + string(c.removed))
+                Col "Proven" by=c.proven width="80px"
+                    Text (c.proven ? "yes" : "no") tone=(c.proven ? "success" : "warning")
+                Col "" width="90px"
+                    Button "Open" size=sm
+                        on click
+                            set path = ""
+                            set open = c.?sid.orValue("")
+                empty
+                    Text "No coder made anything yet." tone=mut
+        for c in one key c.sid max 1
+            Row gap=2 align=center
+                Button "Back"
+                    on click: set open = ""
+                Heading c.title
+                Text c.state tone=mut
+            Text c.text
+            if size(c.guarded) > 0
+                Text ("Touches guarded files: " + c.guarded.join(", ")) tone=danger
+            if c.trust == "outside"
+                Text "The work read text from outside. Read the lines with care." tone=danger
+            Card title=(c.proven ? "Proof: all good on this commit" : "Proof: not good, or not there")
+                Table c.proofs as p key=p.line search=false
+                    Col "Command" by=p.line
+                        Text p.line mono=true
+                    Col "Before" by=p.before align=right width="80px"
+                        Text (p.before == -1 ? "not run" : string(p.before))
+                    Col "After" by=p.after align=right width="80px"
+                        Text string(p.after) tone=(p.after == 0 ? "success" : "danger")
+                    empty
+                        Text "Nothing was run." tone=mut
+            Row gap=2 wrap=true
+                Button "All files" size=sm tone=(path == "" ? "primary" : "neutral")
+                    on click: set path = ""
+                for f in files.?value.orValue([]) key f.path max 100
+                    Button (f.path + (f.guarded ? " (guarded)" : "")) size=sm tone=(path == f.path ? "primary" : "neutral")
+                        on click: set path = f.path
+            LoadError of=diff title="Could not read the lines" method="blood_agent.change.change_diff" retry=true
+                on retry: reload diff
+            DiffView diff=diff.?value.orValue("") mode="unified"
+            Row gap=2
+                Button "How it came to this" disabled=(c.task_sid == "")
+                    on click: emit task(sid=c.task_sid)
+                Button "Ask if it may go out" tone=primary disabled=(c.state != "proven" || ask.running)
+                    on click: ask()
+                Button "Throw away" tone=danger disabled=(c.state in ["published", "dropped"] || drop.running)
+                    on click: drop()

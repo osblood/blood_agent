@@ -1,0 +1,96 @@
+# Conversations of the person who looks, with their employees.
+import "widgets/question"
+
+use blood_agent.approval
+use blood_agent.chat
+use blood_agent.staff
+use blood_agent.work
+
+# What an employee asks in the middle of its work is asked here too, else you wait for nothing.
+component Talk(people: [string], questions: [blood_agent/approval/Proposal])
+    event answered()
+    event task(sid: string)
+    state open: string = ""
+    state who: string = ""
+    state text: string = ""
+    state live: string = ""
+    query mine = blood_agent.chat.chat_mine(archived=false)
+        refresh every 20s
+    query said = blood_agent.chat.chat_read(req={conversation_sid=open, before=0, limit=100})
+        when open != ""
+        refresh every 10s
+    # What runs is in the conversation itself: said by the person, with a task that left no message yet.
+    # So it is right too after coming back, and in another conversation.
+    let messages = open == "" ? [] : said.?value.orValue([])
+    let ended = messages.filter(m, m.speaker != "person").map(m, m.task_sid)
+    let running = messages.filter(m, m.speaker == "person" && m.task_sid != "" && !(m.task_sid in ended)).map(m, m.task_sid)
+    let job = size(running) == 0 ? "" : running[size(running) - 1]
+    stream follow: {text: string, again: bool} = blood_agent.work.task_follow(task_sid=job)
+        when job != ""
+        keep 5
+        on task.text: set live = (data.?again.orValue(false) ? "" : live) + data.?text.orValue("")
+        on task.step: set live = ""
+        on task.done
+            set live = ""
+            reload said
+    action send = call blood_agent.chat.chat_say(req={conversation_sid=open, employee=(open == "" ? who : ""), text=text, items=[]})
+        on ok
+            set open = result.message.conversation_sid
+            set live = ""
+            set text = ""
+            reload said
+            reload mine
+        on err: toast danger err.message
+    action stop = call blood_agent.work.task_stop(task_sid=job)
+        confirm "Stop this work? What was sent cannot be taken back."
+        on ok: reload said
+        on err: toast danger err.message
+    action forget = call blood_agent.chat.chat_delete(conversation_sid=open)
+        confirm "Delete this conversation and its tasks for good?"
+        on ok
+            set open = ""
+            reload mine
+        on err: toast danger err.message
+    let here = job == "" ? [] : questions.filter(p, p.task_sid == job)
+    Row gap=4 align=start
+        Column gap=2 width="260px"
+            Button "New conversation" full=true tone=(open == "" ? "primary" : "neutral")
+                on click
+                    set live = ""
+                    set open = ""
+            LoadError of=mine title="Could not read the conversations" method="blood_agent.chat.chat_mine" retry=true
+                on retry: reload mine
+            for c in mine.?value.orValue([]) key c.sid max 50
+                Button (c.title == "" ? "Talk" : c.title) full=true tone=(c.?sid.orValue("") == open ? "primary" : "neutral")
+                    on click
+                        set live = ""
+                        set open = c.?sid.orValue("")
+        Column gap=3 grow=1
+            if open == ""
+                Select value<=>who options=people label="With whom"
+            for m in messages key string(m.nr) max 100
+                Card title=(m.speaker == "person" ? "You" : m.speaker == "note" ? "Note" : "Answer")
+                    Column gap=2
+                        Markdown m.text
+                        if m.task_sid != "" && m.speaker != "person"
+                            Button "How it came to this" size=sm
+                                on click: emit task(sid=m.task_sid)
+            for p in here key p.sid max 5
+                Question p
+                    on answered: emit answered()
+                    on task: emit task(sid=sid)
+            if job != "" && size(here) == 0
+                Card title="It works on it"
+                    Text (live == "" ? "…" : live)
+            Row gap=2 align=end
+                TextInput value=text placeholder="What do my documents say about the budget?" label="Say" grow=true
+                    on input: set text = value
+                    on enter: send()
+                Button "Send" tone=primary disabled=(text == "" || send.running || (open == "" && who == ""))
+                    on click: send()
+                if job != ""
+                    Button "Stop" tone=danger disabled=stop.running
+                        on click: stop()
+                elif open != ""
+                    Button "Delete" disabled=forget.running
+                        on click: forget()

@@ -13,4 +13,5 @@ Answer with:
 - `title`: the first line of the commit, in the style of the last ten commits.
 - `why`: the cause, what you did, and what a reader must look at.
 - `proof`: the one command that fails before your change and is good after it.
-- `tests`: the files that this test needs. They are put on the old code too, to see it fail there.
+- `tests`: only the test files. They are put on the old code too, and the command must fail there. **Never name a file with
+  the fix:** then the old code has the fix as well, the test is good there, and nothing is proven.

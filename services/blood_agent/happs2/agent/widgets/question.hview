@@ -1,0 +1,47 @@
+# A question of an employee, with exactly what will happen on a yes. The same on the page For you and in a conversation.
+use blood_agent.approval
+
+component Question(p: blood_agent/approval/Proposal)
+    event answered()
+    event task(sid: string)
+    state note: string = ""
+    state changing: bool = false
+    state args: string = ""
+    let sid = p.?sid.orValue("")
+    action answer(yes: bool) = call blood_agent.approval.proposal_decide(decision={proposal_sid=sid, yes=yes, note=note, args=(yes && changing ? args : "")})
+        on ok
+            set note = ""
+            set changing = false
+            emit answered()
+        on err
+            toast danger err.message
+            emit answered()
+    Card title=p.title
+        Column gap=2
+            if p.trust == "outside"
+                Text "It has read text from outside before this. Read what is below with care." tone=danger
+            Text p.why tone=mut
+            if changing
+                TextArea value=args rows=8 mono=true
+                    on input: set args = value
+            elif p.args != ""
+                Text p.args mono=true
+            for i in p.shows key i.name max 10
+                Column gap=1
+                    Text i.name tone=mut
+                    Text i.text mono=true
+            TextInput value=note placeholder="A note for the employee" label="Note"
+                on input: set note = value
+            Row gap=2 wrap=true
+                Button (changing ? "Yes, with my changes" : "Yes, do exactly this") tone=primary disabled=answer.running
+                    on click: answer(yes=true)
+                Button "No" disabled=answer.running
+                    on click: answer(yes=false)
+                if p.kind == "call" && p.args != ""
+                    Button (changing ? "Do not change it" : "Change")
+                        on click
+                            set args = p.args
+                            set changing = !changing
+                if p.task_sid != ""
+                    Button "How it came to this"
+                        on click: emit task(sid=p.task_sid)

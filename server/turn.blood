@@ -85,6 +85,7 @@ priv fn end_in(sid: str, state: TaskState, answer: str, error: str, last: Option
     agent.approval.drop_of(sid)?
     agent.workspace.stop_all_of(sid)?
     let done = store.put<Task>(t)?
+    came_back(done)?
     agent.chat.answered(done)?
     .Some(done)
 }
@@ -166,7 +167,8 @@ priv fn choose(t: Task, e: agent.staff.Employee, v: agent.persona.PersonaVersion
 
 /// Texts in which an address may stand that was not made up by the model.
 priv fn given_in(t: Task, steps: Vec<Kept>) -> str {
-    let out: Vec<str> = [t.text.clone(), t.done_when.clone()]
+    // What an employee wrote for another one was made up by a model too.
+    let out: Vec<str> = if t.source == .Employee { [] } else { [t.text.clone(), t.done_when.clone()] }
     for i in t.inputs { out.push(i.location.clone()) }
     for k in steps {
         if k.step.kind == .Note && k.message is .Some(_) { out.push(k.step.input.clone()) }
@@ -271,6 +273,7 @@ priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Do
         "read_source" => return .Has { got: read_source(job.version, c.arguments) },
         "read_again" => return .Has { got: read_again(steps, c.arguments) },
         "remember" => return .Has { got: remembered(t, c.arguments)? },
+        "hand_over" => return handed(t, job, c)?,
         _ => (),
     }
     if agent.workspace.hand_tool(method) is .Some(h) { return by_hand(t, job, c, h, next_nr(steps))? }
@@ -289,6 +292,14 @@ priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Do
     let known = agent.known(method, args)
     let least = match known { .Some(k) => k.effect, .None => gate.Effect.Read }
     let named = match gate.right_for(rights, method, least) { .Some(r) => r.method.clone(), .None => "" }
+    // Work that an employee gave: what that one saw and was given counts here too.
+    let is_private = has_private(t, steps)
+    let given = given_in(t, steps)
+    if above(t)? is .Some(first) {
+        let before = all_steps((first.sid ?? "").clone())?
+        is_private = is_private || has_private(first, before)
+        given = "$given\n${given_in(first, before)}"
+    }
     let facts = gate.Facts {
         working: e.state == .Working,
         rights,
@@ -300,8 +311,8 @@ priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Do
         advance: agent.approval.rules_for(t.employee_sid, t.skill, method)?,
         consent,
         today: if named.is_empty() { 0 } else { calls_today(t.employee_sid, named)? },
-        has_private: has_private(t, steps),
-        given: given_in(t, steps),
+        has_private: is_private,
+        given,
     }
     match gate.judge(facts) {
         .No { why } => {
@@ -467,7 +478,8 @@ priv fn one_call(t: Task, job: Job, c: models.AiToolCall) -> bool
         shown = "$shown\n[cut: ${text.len()} bytes in all. Use read_again with this step and from=${shown.len()} for more]"
     }
     if got.trust != .Person { shown = material(s.what, shown) }
-    let bill: Option<Bill> = if got.cost_usd > 0.0 { .Some(Bill { alias: s.what.clone(), tokens_in: 0, tokens_out: 0 }) } else { .None }
+    // What a colleague spent stands in its own account already. Here it only counts for this task.
+    let bill: Option<Bill> = if got.cost_usd > 0.0 && s.what != HAND_OVER { .Some(Bill { alias: s.what.clone(), tokens_in: 0, tokens_out: 0 }) } else { .None }
     record(Kept { step: s, message: .Some(result(c, shown)) }, bill, got.line)?
 }
 
@@ -586,6 +598,8 @@ priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
     let tools = agent.tools_for(job.employee, job.version, agent.staff.stage_of(job.employee, job.skill), t.trust)
     if !t.workspace_sid.is_empty() { for x in agent.workspace.tools_of(job.skill.tools, agent.stage_from(agent.staff.stage_of(job.employee, job.skill)), posture_for(t)?) { tools.push(x.clone()) } }
     if job.version.profile.memory_days > 0 { tools.push(remember_tool()) }
+    let helpers = helpers_of(t, job.version)?
+    if !helpers.is_empty() { tools.push(hand_over_tool(helpers)?) }
     let is_last = talk.asked + 1 == job.skill.max_steps
     if is_last && talk.asked > 0 { messages.push(user("This is your last message in this task: no more tools. Answer now with what you have, and say what is missing.")) }
     if !fit(mut messages, TALK_MOST) { let _ = end(sid, .Failed, "", "the task has more text than a model can read at once", .None)?; return .Over }

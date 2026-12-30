@@ -1,0 +1,131 @@
+/// One employee gives a piece of its work to another one.
+///
+/// It is an ordinary task: the other one does it with its own rights, its own limits and its own manager. What goes along
+/// is what the first one has read (`trust`), and the money: it comes out of the budget of the first task. The first task
+/// waits in the meantime, without a worker. One level: who was given work cannot give it on.
+namespace agent.work
+
+pub const HAND_OVER: str = "hand_over"
+/// `waits_for` of a task that waits for another task, and not for a person.
+pub const FOR_TASK: str = "task/"
+/// With less than this there is no use in asking somebody.
+priv const LEAST_USD: f64 = 0.005
+
+/// Who may get work out of this task now.
+priv fn helpers_of(t: Task, v: agent.persona.PersonaVersion) -> Vec<agent.staff.Employee> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let out: Vec<agent.staff.Employee> = []
+    if v.profile.hands_to.is_empty() || t.source == .Employee || t.source == .Shadow { return out }
+    for e in store.all<agent.staff.Employee>()? {
+        // Who asked must be somebody it works for. Else a person would reach through one employee what another keeps from them.
+        if e.state != .Working || (e.sid ?? "") == t.employee_sid || !may_ask(e, t.asked_by) { continue }
+        if v.profile.hands_to.contains(store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile.name) { out.push(e.clone()) }
+    }
+    out
+}
+
+priv fn hand_over_tool(helpers: Vec<agent.staff.Employee>) -> agent.staff.Tool needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let who: Vec<str> = []
+    for e in helpers {
+        let p = store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile
+        who.push("- ${e.name}, ${p.title}: ${std.text.join(["${s.name} (${s.text})" for s in p.skills], "; ")}")
+    }
+    let names = std.json.encode([(e.name.clone()) for e in helpers])
+    agent.staff.Tool {
+        name: HAND_OVER.clone(),
+        text: "Give a piece of this work to a colleague, and get the answer back. The colleague knows nothing of your task: write down all that is needed. It costs more than doing it yourself, so only for what the colleague can do and you cannot, or for a piece that stands by itself.\n${std.text.join(who, "\n")}",
+        input: "{\"type\":\"object\",\"properties\":{\"to\":{\"type\":\"string\",\"enum\":$names},\"skill\":{\"type\":\"string\",\"description\":\"which kind of work; empty when you do not know\"},\"text\":{\"type\":\"string\",\"description\":\"the whole assignment\"},\"done_when\":{\"type\":\"string\"},\"same_files\":{\"type\":\"boolean\",\"description\":\"it may read the files that you work on\"}},\"required\":[\"to\",\"text\"]}",
+        effect: .WriteOwn, asks: false,
+    }
+}
+
+priv fn helper_key(sid: str, call_id: str) -> str { "hand/$sid/$call_id" }
+
+/// The task that was made for this call.
+priv fn helper_task(sid: str, call_id: str) -> Option<Task> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    for x in store.having<Task>([store.word_cell("key", helper_key(sid, call_id))])? { if x.source == .Employee && x.source_sid == sid { return .Some(x.clone()) } }
+    .None
+}
+
+/// The task above this one, when an employee gave it.
+priv fn above(t: Task) -> Option<Task> needs { sql.Db, store.Place } fails { rpcbin.Fault } { if t.source != .Employee { return .None }; store.find<Task>(t.source_sid)? }
+
+/// Makes the second task and puts the first one aside, both or none. `None`: the first one is over.
+priv fn give(sid: str, helper: agent.staff.Employee, call_id: str, args: str) -> Option<Task> needs { agent.Home, sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let .Some(now) = store.find<Task>(sid)? else { return .None }
+    if now.state != .Running { return .None }
+    let left = now.max_usd - now.spent_usd
+    if left < LEAST_USD { fail store.refused("there is no money left in this task to give work to somebody") }
+    let same_files = !now.workspace_sid.is_empty() && flag_of(args, "same_files")
+    let x = task_of(TaskReq {
+        employee: (helper.sid ?? "").clone(), skill: text_arg(args, "skill"), text: text_arg(args, "text"), done_when: text_arg(args, "done_when"), max_usd: left,
+        source: .Person, source_sid: "", workspace_sid: if same_files { now.workspace_sid.clone() } else { "" },
+    }, now.asked_by)?
+    if same_files {
+        // The first one holds the files. The posture that a person set there does not reach the second one, so it only looks.
+        let v = store.get<agent.persona.PersonaVersion>(helper.version_sid)?
+        for s in v.profile.skills {
+            if s.name != x.skill && !x.skill.is_empty() { continue }
+            for name in s.tools { if agent.workspace.hand_tool(name) is .Some(h) && h.hand != .Look { fail store.refused("same_files: ${helper.name} could change them with $name. Only who just reads may look at the files of another") } }
+        }
+    }
+    x.source = .Employee
+    x.source_sid = sid.clone()
+    x.key = helper_key(sid, call_id)
+    x.trust = now.trust
+    let made = store.put<Task>(x)?
+    now.state = .Waiting
+    now.waits_for = "$FOR_TASK${made.sid ?? ""}"
+    .Some(store.put<Task>(now)?)
+}
+
+priv fn flag_of(args: str, name: str) -> bool { let v = std.json.Value.parse(args) ?? std.json.Value.Null; match v.get_first_view(name) { .Some(x) => x.as_bool() ?? false, .None => false } }
+
+/// The call `hand_over`: the first time it gives the work, and when that is done it gives the answer.
+priv fn handed(t: Task, job: Job, c: models.AiToolCall) -> Done needs { agent.Home, sql.Db, store.Place, std.sys.Clock, rpcbin.Live } fails { rpcbin.Fault } {
+    let sid = (t.sid ?? "").clone()
+    if helper_task(sid, c.id)? is .Some(x) {
+        if !is_over(x.state) { return .Asked }
+        let name = match store.find<agent.staff.Employee>(x.employee_sid)? { .Some(e) => e.name.clone(), .None => "a colleague" }
+        let why = "allowed: hands_to, task ${x.sid ?? ""} of $name"
+        // Whatever it says are the words of a model that may have read anything.
+        let trust = worst(x.trust, .Inside)
+        if x.state == .Done { return .Has { got: Got { text: x.answer.clone(), decision: why, trust, cost_usd: x.spent_usd, effect: .WriteOwn } } }
+        let text = "ERROR: $name did not finish it: ${x.error}${if x.answer.is_empty() { "" } else { "\nWhat it had: ${x.answer}" }}"
+        return .Has { got: Got { text, decision: why, trust, cost_usd: x.spent_usd, error: x.error.clone(), effect: .WriteOwn } }
+    }
+    let to = std.text.lower(text_arg(c.arguments, "to"))
+    let helper: Option<agent.staff.Employee> = .None
+    for e in helpers_of(t, job.version)? { if std.text.lower(e.name) == to { helper = .Some(e.clone()) } }
+    let .Some(e) = helper else { return .Has { got: refused("you cannot give work to ${text_arg(c.arguments, "to")}") } }
+    let given: Result<Option<Task>, rpcbin.Fault> = try { .Ok(sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { give(sid, e, c.id, c.arguments)? } }?) } catch {
+        rpcbin.Fault { status, code, text, data } => .Err(rpcbin.Fault { status, code, text, data }),
+        x => fail store.broken(x),
+    }
+    match given {
+        .Ok(now) => { if now is .Some(x) { say_state(x) }; .Asked },
+        .Err(f) => .Has { got: refused(f.text) },
+    }
+}
+
+/// A task is over: when another one waits for it, that goes back in the queue. In the transaction of the caller.
+pub fn came_back(done: Task) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let .Some(t) = above(done)? else { return }
+    if t.state != .Waiting || t.waits_for != "$FOR_TASK${done.sid ?? ""}" { return }
+    t.state = .Queued
+    t.waits_for = ""
+    let _ = store.set<Task>(t)?
+}
+
+/// Nobody waits for it any more: what this task gave away stops too. In the transaction of the caller.
+pub fn stop_helpers(sid: str, why: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    for x in store.having<Task>([store.word_cell("source_sid", sid)])? {
+        if x.source != .Employee || is_over(x.state) { continue }
+        let y = x.clone()
+        y.state = .Stopped
+        y.error = why.clone()
+        y.waits_for = ""
+        y.ended_at = .Some(agent.now())
+        let _ = store.set<Task>(y)?
+        agent.approval.drop_of(y.sid ?? "")?
+    }
+}

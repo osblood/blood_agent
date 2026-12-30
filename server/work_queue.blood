@@ -5,10 +5,10 @@ namespace agent.work
 priv fn taken(only_people: bool) -> Option<Task> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     let waiting = store.having<Task>([store.word_cell("state", "queued")])?
     if waiting.is_empty() { return .None }
-    waiting.sort_by() { a, b => if (a.source == .Person) == (b.source == .Person) { (rpcbin.number_of(a.sid ?? "") ?? 0).cmp(rpcbin.number_of(b.sid ?? "") ?? 0) } else if a.source == .Person { .Less } else { .Greater } }
+    waiting.sort_by() { a, b => if is_waited_for(a) == is_waited_for(b) { (rpcbin.number_of(a.sid ?? "") ?? 0).cmp(rpcbin.number_of(b.sid ?? "") ?? 0) } else if is_waited_for(a) { .Less } else { .Greater } }
     let running = store.having<Task>([store.word_cell("state", "running")])?
     for t in waiting {
-        if only_people && t.source != .Person { continue }
+        if only_people && !is_waited_for(t) { continue }
         let .Some(e) = store.find<agent.staff.Employee>(t.employee_sid)? else { continue }
         if e.state != .Working { continue }
         // Its copy is still being made.
@@ -24,11 +24,17 @@ priv fn taken(only_people: bool) -> Option<Task> needs { sql.Db, store.Place, st
     .None
 }
 
+/// Somebody waits for the answer: a person, or a colleague in the middle of its work.
+priv fn is_waited_for(t: Task) -> bool { t.source == .Person || t.source == .Employee }
+
 /// One task at a time changes a workspace; one that waits for a yes keeps it.
 priv fn is_held(t: Task, running: Vec<Task>) -> bool needs { sql.Db, store.Place } fails { rpcbin.Fault } {
     if t.workspace_sid.is_empty() { return false }
     for r in running { if r.workspace_sid == t.workspace_sid { return true } }
-    for r in store.having<Task>([store.word_cell("state", "waiting")])? { if r.workspace_sid == t.workspace_sid { return true } }
+    for r in store.having<Task>([store.word_cell("state", "waiting")])? {
+        // Who gave this work waits for it, and the files are held for both.
+        if r.workspace_sid == t.workspace_sid && !(t.source == .Employee && (r.sid ?? "") == t.source_sid) { return true }
+    }
     false
 }
 
@@ -113,6 +119,8 @@ pub fn stop_all_of(employee_sid: str, waiting_too: bool, why: str) needs { sql.D
         x.error = why.clone()
         x.ended_at = .Some(agent.now())
         let _ = store.set<Task>(x)?
+        stop_helpers(x.sid ?? "", why)?
+        came_back(x)?
         agent.approval.drop_of(x.sid ?? "")?
         agent.workspace.stop_all_of(x.sid ?? "")?
     }

@@ -21,6 +21,7 @@ VersionDiff = {
   rights_removed: [Right]
   skills_added:   [str]
   skills_changed: [str]
+  hands_to_added: [str]   # personas that it may give work to now
   limits_grew:    bool
   room_grew:      bool    # more repositories, hosts or tools
   needs_yes:      bool    # true=the manager must accept it again

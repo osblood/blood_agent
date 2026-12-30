@@ -60,13 +60,15 @@ priv fn ask(args: Vec<str>) -> u8 needs { agent.work.WorkApi, agent.work.WorkRow
     while true {
         let r = agent.work.WorkApi.task_wait(agent.work.TaskWaitReq { task_sid: sid.clone(), wait_ms: 700 })?
         if !quiet { for s in agent.work.WorkApi.task_steps(agent.work.StepsReq { task_sid: sid.clone(), after: seen, limit: 100 })? { std.sys.Stdio.eprintln(line_of(s)); seen = s.nr } }
+        let question = if r.state == .Waiting { agent.work.WorkRows.task_get(sid)?.waits_for.clone() } else { "" }
+        // It waits for a colleague: that ends by itself.
+        if question.starts_with(agent.work.FOR_TASK) { continue }
         if r.state == .Waiting && !told && !is_json { std.sys.Stdio.eprintln("it waits for a yes: hagent mine"); told = true }
         if r.state != .Waiting { told = false }
         // A script does not wait for a person. It gets the number of the question, and can come back.
         if !r.ended && !(is_json && r.state == .Waiting) { continue }
         let code = code_for(r.state, r.ok, r.error)
         if is_json {
-            let question = if r.state == .Waiting { agent.work.WorkRows.task_get(sid)?.waits_for.clone() } else { "" }
             say(std.json.encode(Outcome { task_sid: sid.clone(), state: r.state, ok: r.ok, answer: r.answer.clone(), error: r.error.clone(), proposal_sid: question, cost_usd: r.cost_usd }))
             return code
         }

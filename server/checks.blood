@@ -230,20 +230,26 @@ Look only at the question. Do not use what you know yourself: only what stands h
 priv struct Judged { outcome: agent.quality.Outcome, why: str = "" }
 
 /// What a judge reads: the question, what was asked, the pages, and the work. Not how the employee came to it.
-pub fn case_for_judge(question: str, t: Task, steps: Vec<Kept>, text: str) -> str {
+pub fn case_for_judge(question: str, t: Task, steps: Vec<Kept>, text: str, own: Vec<(str, str)> = []) -> str {
     let out: Vec<str> = ["# The question\n\n$question", "# What was asked\n\n${t.text}"]
     let left = PAGES_MOST
     let pages: Vec<str> = []
     for i in t.inputs { if !i.text.is_empty() { let x = agent.cut(i.text, std.num.min(left, PAGE_MOST)); left -= x.len(); pages.push(material("${i.name} ${i.location}", x)) } }
+    // Files of its own that it always has, such as the topics it follows: naming them is no invention.
+    for x in own { let y = agent.cut(x.1, std.num.min(left, PAGE_MOST)); left -= y.len(); pages.push(material(x.0, y)) }
     // The newest first, for they are what the answer was made with.
     for n in 0..steps.len() {
         let s = steps[steps.len() - 1 - n].step.clone()
-        if s.kind != .Tool || !s.error.is_empty() || !s.decision.starts_with("allowed") || s.output.is_empty() { continue }
+        if s.kind != .Tool || s.what == REMEMBER || !s.error.is_empty() || !s.decision.starts_with("allowed") || s.output.is_empty() { continue }
         let x = agent.cut(s.output, std.num.min(left, PAGE_MOST))
         if x.is_empty() { break }
         left -= x.len()
         pages.push(material("${s.what} ${agent.cut(s.input, 400)}", x))
     }
+    // "I looked and found nothing" can only be judged by who knows that it looked.
+    let empty: Vec<str> = []
+    for k in steps { if k.step.kind == .Tool && k.step.decision.starts_with("allowed") && (!k.step.error.is_empty() || k.step.output.is_empty()) && empty.len() < 30 { empty.push("- ${k.step.what} ${agent.cut(k.step.input, 200)}: ${if k.step.error.is_empty() { "nothing" } else { agent.cut(k.step.error, 200) }}") } }
+    if !empty.is_empty() { out.push("# Where it looked, and got nothing\n\n${material("the calls that brought nothing", std.text.join(empty, "\n"))}") }
     out.push("# What was there to work with\n\n${if pages.is_empty() { "Nothing." } else { std.text.join(pages, "\n\n") }}")
     out.push("# The work\n\n${material("the employee", text)}")
     std.text.join(out, "\n\n")
@@ -256,7 +262,9 @@ priv fn by_judge(t: Task, job: Job, steps: Vec<Kept>, c: agent.quality.Check, te
     if role.is_empty() { return .Some(doubt("the persona names no judge")) }
     let (day, month) = agent.audit.spent_by(t.employee_sid)?
     if agent.audit.no_money(t.spent_usd, t.max_usd, day, month, job.employee.limits) is .Some(why) { return .Some(doubt("nobody judged it: $why")) }
-    let q = models.AiChatArgs { name: role.clone(), max_tokens: 4000, messages: [system(JUDGE), user(case_for_judge(c.text, t, steps, text))] }
+    let own: Vec<(str, str)> = []
+    for x in job.version.profile.sources { if x.always && x.kind == "file" { own.push((x.location.clone(), job.version.procedures.lookup(x.location) ?? "")) } }
+    let q = models.AiChatArgs { name: role.clone(), max_tokens: 4000, messages: [system(JUDGE), user(case_for_judge(c.text, t, steps, text, own))] }
     let .Some(r) = ask(t, job.employee, q, "$JUDGING$role", false, false)? else {
         if (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { return .None }
         if store.find<Task>((t.sid ?? "").clone())? is .Some(now) && now.state == .Running { return .Some(Found { outcome: .Doubt, why: "the judge did not answer", by: role }) }

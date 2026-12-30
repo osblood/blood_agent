@@ -31,7 +31,7 @@ Task = {
   key:          str @index             # the same key gives the same task; ""=none
   asked_by:     str @index             # user_key of the person behind it
   state:        TaskState @index
-  waits_for:    str                    # Proposal sid; ""=nothing
+  waits_for:    str                    # Proposal sid | task/<sid> of who it gave work to; ""=nothing
   trust:        persona:Trust          # the worst it has read
   answer:       str                    # text, or JSON by answer_shape
   outputs:      [Item]

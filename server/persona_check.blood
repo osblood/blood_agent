@@ -74,6 +74,7 @@ priv fn bad(field: str, text: str) -> PersonaProblem { wrong("persona.otoml", fi
 /// The rules that a schema cannot say.
 priv fn look(p: Profile, files: PersonaFiles, mut out: Vec<PersonaProblem>) {
     if !agent.is_name(p.name) { out.push(bad("name", "small letters, digits and _, and a letter first")) }
+    for x in p.hands_to { if !agent.is_name(x) || x == p.name { out.push(bad("hands_to", "$x: the name of another persona")) } }
     if store.is_blank(p.title) { out.push(bad("title", "it is empty")) }
     if store.is_blank(p.mission) { out.push(bad("mission", "it is empty")) }
     if store.is_blank(p.line) || p.line.len() > 100 { out.push(bad("line", "one line, at most 100 characters")) }

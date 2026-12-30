@@ -70,6 +70,13 @@ test "a judge sees the pages and the work, not how the employee came to it" {
         let read = asked[2].messages[1].content.clone()
         assert read.contains("Is each claim") && read.contains("found: hero_router.aimodels.ai_web_search") && read.contains("on Monday") && read.contains("when?")
         assert !read.contains("secret thought")
+        // It also hears where the employee looked in vain, and what files of its own it had.
+        let nothing = blank(t, .Tool, "a.b.search")
+        nothing.input = "{\"query\":\"small halls\"}"
+        nothing.decision = "allowed by a right"
+        nothing.error = "nothing was found"
+        let more = case_for_judge("?", t, [Kept { step: nothing, message: .None }], "x", [("knowledge/topics.md", "halls in Ghent")])
+        assert more.contains("small halls") && more.contains("nothing was found") && more.contains("halls in Ghent") && !read.contains("Where it looked")
         // What it costs belongs to the task.
         assert t.spent_usd > 0.0049 && t.spent_usd < 0.0051
         // The judge is no part of the conversation, and does not use up the calls of the employee.

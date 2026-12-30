@@ -15,12 +15,21 @@ A coder can hand over: "find all places that call this". That is an ordinary tas
 
 | | |
 |---|---|
-| May look at the same workspace | yes, at the same time |
+| May look at the same workspace | yes, when none of its tools can change a file. The first one waits meanwhile |
 | May change it | no: one holds it. A helper that changes gets its own copy |
 | May have more rights | no |
 | How deep | one level. A helper has no helpers |
 
 This keeps the context of the coder small. **It costs more tokens, not fewer,** so the profile must name it in `hands_to`. Our coder does not, to begin with.
+
+**How it works.** The model calls `hand_over` with a name and an assignment. That makes an ordinary task of the colleague, and the first task waits. It holds no worker, so it can wait long, also through a restart. When the colleague is done, fails or is stopped, the first one goes on and gets the answer, marked as material.
+
+- **Who:** only a persona that `hands_to` names, and only when that colleague also works for the person who asked. Else a person would reach through one employee what another keeps from them.
+- **Money:** at most what is left of the first task. What the colleague spends counts for that task, and in the day and month of the colleague, not in those of the first.
+- **What was read goes along:** outside stays outside. An address that the first one wrote counts as made up by a model, and what the first one saw of private things counts for the second.
+- **One at a time.** Two calls in one answer are done one after the other.
+- A colleague who is paused does its task when it works again. The first one waits until then, or until somebody stops it.
+- A new version of a persona with more names in `hands_to` needs the yes of the manager.
 
 ## Review
 

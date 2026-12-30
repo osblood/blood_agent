@@ -103,14 +103,14 @@ priv fn texts_of(v: PersonaVersion) -> Map<str, str> {
 pub fn diff(old: PersonaVersion, new: PersonaVersion) -> VersionDiff {
     let was = Map.new<str, str>()
     for s in old.profile.skills { was.insert(s.name.clone(), "${std.json.encode(s)}${old.procedures.lookup(s.procedure) ?? ""}") }
-    let d = VersionDiff { rights_added: not_in(new.profile.rights, old.profile.rights), rights_removed: not_in(old.profile.rights, new.profile.rights), limits_grew: grew(old.profile.limits, new.profile.limits), room_grew: room_grew(old.profile.room, new.profile.room) }
+    let d = VersionDiff { rights_added: not_in(new.profile.rights, old.profile.rights), rights_removed: not_in(old.profile.rights, new.profile.rights), hands_to_added: [x.clone() for x in new.profile.hands_to if !old.profile.hands_to.contains(x)], limits_grew: grew(old.profile.limits, new.profile.limits), room_grew: room_grew(old.profile.room, new.profile.room) }
     for s in new.profile.skills {
         match was.lookup(s.name) {
             .None => d.skills_added.push(s.name.clone()),
             .Some(x) => if x != "${std.json.encode(s)}${new.procedures.lookup(s.procedure) ?? ""}" { d.skills_changed.push(s.name.clone()) },
         }
     }
-    d.needs_yes = !d.rights_added.is_empty() || !d.skills_added.is_empty() || d.limits_grew || d.room_grew
+    d.needs_yes = !d.rights_added.is_empty() || !d.skills_added.is_empty() || !d.hands_to_added.is_empty() || d.limits_grew || d.room_grew
     let a = texts_of(old)
     let b = texts_of(new)
     let paths = [p.clone() for (p, _) in a.entries()]

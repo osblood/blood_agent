@@ -23,10 +23,13 @@ pub fn result_of(t: Task) -> TaskResult {
     }
 }
 
+/// Whether an employee works for this person.
+pub fn may_ask(e: agent.staff.Employee, person: str) -> bool { person == agent.BOX || e.reports_to == person || e.deputy == person || e.works_for.contains(person) }
+
 /// A request as a task that nobody has begun.
 pub fn task_of(req: TaskReq, asked_by: str) -> Task needs { agent.Home, sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     let e = agent.staff.named(req.employee)?
-    if asked_by != agent.BOX && e.reports_to != asked_by && e.deputy != asked_by && !e.works_for.contains(asked_by) { fail agent.not_allowed("${e.name} does not work for you") }
+    if !may_ask(e, asked_by) { fail agent.not_allowed("${e.name} does not work for you") }
     if e.state != .Working { fail store.refused("${e.name} does not work now${if e.paused_why.is_empty() { "" } else { ": ${e.paused_why}" }}") }
     if !req.repo.is_empty() && !req.workspace_sid.is_empty() { fail store.refused("repo: or a workspace, not both") }
     if !req.workspace_sid.is_empty() {
@@ -89,7 +92,11 @@ pub fn forget(task_sid: str) needs { sql.Db, store.Place } fails { rpcbin.Fault 
 }
 
 pub layer WorkApi.Live: WorkApi needs { agent.Home, rpcbin.Caller, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } {
-    fn task_start(req: TaskReq) -> Task fails { rpcbin.Fault } { begin(req, agent.person()?)? }
+    fn task_start(req: TaskReq) -> Task fails { rpcbin.Fault } {
+        // Only a running task gives work away: see `handing.blood`.
+        if req.source == .Employee { fail store.refused("source: an employee gives work with hand_over") }
+        begin(req, agent.person()?)?
+    }
 
     fn task_wait(req: TaskWaitReq) -> TaskResult fails { rpcbin.Fault } {
         let t = mine(req.task_sid)?
@@ -114,6 +121,8 @@ pub layer WorkApi.Live: WorkApi needs { agent.Home, rpcbin.Caller, rpcbin.Live, 
         agent.approval.drop_of(task_sid)?
         agent.workspace.stop_all_of(task_sid)?
         let done = store.put<Task>(t)?
+        stop_helpers(task_sid, "stopped: nobody waits for it any more")?
+        came_back(done)?
         agent.chat.answered(done)?
         say_state(done)
         done

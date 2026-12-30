@@ -32,13 +32,14 @@ Small programs, thrown away afterwards. Each one can change this book.
 
 ## Where we are
 
-**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. **Phase 6 is made, except for work with files. Phase 7 is made for mail. Of phase 8 the memory is made.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. **Phase 6 is made, except for work with files. Phase 7 is made for mail. Of phase 8 the memory and the handing over are made.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
 
 | In phase 8 | State |
 |---|---|
 | **notes, measured with and without** | made. 20 of 20 examples with notes, 11 of 20 without, each three times. It keeps 27 to 30 of 30 wishes. See [Memory](05_the_persona/05_knowledge_memory_voice.md) |
 | **"forget me"** | made. The real test looks for the word in every file of the data folder, before and after |
-| handing over, the other screens | not made |
+| **handing over** | made. The real test kills the service while one waits for the other: one task was given away, and the answer came. Whether a team does better than one was not measured |
+| the other screens | not made |
 
 | In phase 7 | State |
 |---|---|
@@ -53,7 +54,7 @@ Small programs, thrown away afterwards. Each one can change this book.
 |---|---|
 | the five kinds of checks, one new try, doubt for a person | made |
 | a judge that disagrees with people in more than 20% of the newest 30 | may no longer block. Tested with rows that we wrote |
-| **a worse version fails its trial** | done for real. The good version of `test_researcher` passed its three examples in 6 of 6 tries. The one with a bad procedure passed the brief in 0 of 2 |
+| **a worse version fails its trial** | done for real. The good version of `test_researcher` passed its three examples in 6 of 6 tries. **That was luck:** later, with more tries, 32 of 51 passed. The procedure did not say that a headline is a claim too, and the judge did not see which searches found nothing. With a clearer procedure 15 of 15 passed. The one with a bad procedure passed the brief in 0 of 2 |
 | **the judge agrees with a person in 80% of 30** | **no person did it yet.** With 30 short works of which we wrote the truth ourselves, `proalt` was right in 30 of 30, twice (`integration_test/run.sh judge`). They are easy ones |
 | score, and a task that becomes an example | made. The one click for it in the screen is phase 8 |
 | trials for work with files, and so for the coder | **not made.** They are refused |

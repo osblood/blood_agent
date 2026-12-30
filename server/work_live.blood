@@ -28,7 +28,11 @@ pub fn task_of(req: TaskReq, asked_by: str) -> Task needs { sql.Db, store.Place 
     let e = agent.staff.named(req.employee)?
     if asked_by != agent.BOX && e.reports_to != asked_by && e.deputy != asked_by && !e.works_for.contains(asked_by) { fail agent.not_allowed("${e.name} does not work for you") }
     if e.state != .Working { fail store.refused("${e.name} does not work now${if e.paused_why.is_empty() { "" } else { ": ${e.paused_why}" }}") }
-    if !req.repo.is_empty() || !req.workspace_sid.is_empty() { fail store.refused("repo, workspace_sid: work with files is not made yet") }
+    if !req.repo.is_empty() { fail store.refused("repo: work in a copy of its own is not made yet") }
+    if !req.workspace_sid.is_empty() {
+        let w = store.get<agent.workspace.Workspace>(req.workspace_sid)?
+        if (w.person != asked_by && asked_by != agent.BOX) || w.employee_sid != (e.sid ?? "") { fail store.not_found("workspace", req.workspace_sid) }
+    }
     if req.text.len() > TEXT_MOST { fail store.refused("text: at most $TEXT_MOST bytes") }
     for i in req.inputs { if i.text.len() > TEXT_MOST { fail store.refused("inputs: ${i.name} has more than $TEXT_MOST bytes") } }
     if !req.answer_shape.is_empty() && !(std.json.Value.parse(req.answer_shape) ?? std.json.Value.Null).is_object() { fail store.refused("answer_shape: a JSON schema") }
@@ -40,12 +44,13 @@ pub fn task_of(req: TaskReq, asked_by: str) -> Task needs { sql.Db, store.Place 
     if !skill.is_empty() {
         let .Some(s) = skill_of(v, skill) else { fail store.refused("skill: ${e.name} has ${std.text.join([s.name.clone() for s in v.profile.skills], ", ")}") }
         if not_yet(s) is .Some(why) { fail store.refused("skill: $why") }
+        if s.place == .Beside && req.workspace_sid.is_empty() { fail store.refused("skill: ${s.name} works in a folder. Open one first: blood_agent, in that folder") }
     } else if can.is_empty() { fail store.refused("skill: none of what ${e.name} does can be done yet") }
     else if can.len() == 1 { skill = can[0].clone() }
     Task {
         employee_sid: e.sid ?? "", version_sid: e.version_sid.clone(), skill, text: agent.without_keys(req.text), done_when: req.done_when.clone(),
         inputs: [Item { name: i.name.clone(), kind: i.kind.clone(), location: i.location.clone(), text: agent.without_keys(i.text) } for i in req.inputs],
-        answer_shape: req.answer_shape.clone(), source: req.source, source_sid: req.source_sid.clone(), key: req.key.clone(), asked_by: asked_by.clone(), state: .Queued,
+        answer_shape: req.answer_shape.clone(), source: req.source, source_sid: req.source_sid.clone(), workspace_sid: req.workspace_sid.clone(), key: req.key.clone(), asked_by: asked_by.clone(), state: .Queued,
         // Text that a program puts in can be from anywhere.
         trust: if req.source != .Person && !req.inputs.is_empty() { .Outside } else { .Person },
         max_usd: if req.max_usd == 0.0 { e.limits.task_usd } else { std.num.min(req.max_usd, e.limits.task_usd) },
@@ -57,6 +62,24 @@ pub fn begin(req: TaskReq, asked_by: str) -> Task needs { sql.Db, store.Place, s
     let t = task_of(req, asked_by)?
     if !t.key.is_empty() { for x in store.having<Task>([store.word_cell("key", t.key)])? { if x.employee_sid == t.employee_sid && x.asked_by == asked_by { return x.clone() } } }
     store.put<Task>(t)?
+}
+
+/// Tells a task something that a person said. In the transaction of the caller.
+pub fn say_to(t: Task, text: str) -> Task needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    if is_over(t.state) { fail store.refused("the task is over: give a new one") }
+    if text.len() > TEXT_MOST { fail store.refused("text: at most $TEXT_MOST bytes") }
+    let s = put_step(Kept { step: Step { task_sid: (t.sid ?? "").clone(), nr: 0, at: agent.now(), kind: .Note, what: "said by a person", input: text.clone(), decision: "", effect: .Read, trust: .Person }, message: .Some(user(text)) })?
+    let x = t.clone()
+    x.steps = s.nr
+    store.put<Task>(x)?
+}
+
+/// Takes a task away with its steps and questions. The log of effects keeps what was done, without the text.
+pub fn forget(task_sid: str) needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let _ = sql"DELETE FROM agent_step WHERE task_sid = $task_sid".exec() catch { e => fail store.broken(e) }
+    let _ = sql"DELETE FROM agent_seen WHERE task_sid = $task_sid".exec() catch { e => fail store.broken(e) }
+    for p in store.having<agent.approval.Proposal>([store.word_cell("task_sid", task_sid)])? { let _ = store.delete<agent.approval.Proposal>(p.sid ?? "")? }
+    let _ = store.delete<Task>(task_sid)?
 }
 
 pub layer WorkApi.Live: WorkApi needs { rpcbin.Caller, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } {
@@ -73,13 +96,7 @@ pub layer WorkApi.Live: WorkApi needs { rpcbin.Caller, rpcbin.Live, sql.Db, stor
     }
 
     fn task_say(req: TaskSay) -> Task fails { rpcbin.Fault } {
-        let t = mine(req.task_sid)?
-        if is_over(t.state) { fail store.refused("the task is over: give a new one") }
-        if req.text.len() > TEXT_MOST { fail store.refused("text: at most $TEXT_MOST bytes") }
-        let text = agent.without_keys(req.text)
-        let s = put_step(Kept { step: Step { task_sid: req.task_sid.clone(), nr: 0, at: agent.now(), kind: .Note, what: "said by a person", input: text.clone(), decision: "", effect: .Read, trust: .Person }, message: .Some(user(text)) })?
-        t.steps = s.nr
-        store.put<Task>(t)?
+        say_to(mine(req.task_sid)?, agent.without_keys(req.text))?
     }
 
     fn task_stop(task_sid: str) -> Task fails { rpcbin.Fault } {
@@ -89,7 +106,9 @@ pub layer WorkApi.Live: WorkApi needs { rpcbin.Caller, rpcbin.Live, sql.Db, stor
         t.error = "stopped by a person"
         t.ended_at = .Some(agent.now())
         agent.approval.drop_of(task_sid)?
+        agent.workspace.stop_all_of(task_sid)?
         let done = store.put<Task>(t)?
+        agent.chat.answered(done)?
         say_state(done)
         done
     }

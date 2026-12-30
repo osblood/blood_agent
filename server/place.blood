@@ -1,0 +1,139 @@
+/// Where a workspace is, and which walls its programs get. The walls themselves are made in the package `room`.
+namespace agent.workspace
+
+/// Our folder beside a workspace: `home` is the home in the room, `store` the pictures, `in` texts on their way in, `out` what runs now.
+pub fn own_of(sid: str) -> str needs { agent.Home } { "${agent.Home.folder()}/workspaces/$sid" }
+
+pub fn broken(what: str, kind: std.sys.IoKind) -> rpcbin.Fault { rpcbin.Fault { status: 1, code: -32603, text: "$what: $kind" } }
+
+pub fn make_own(sid: str) needs { agent.Home, std.sys.Fs } fails { rpcbin.Fault } {
+    let own = own_of(sid)
+    for f in ["home/.cache/blood/v1/pkgs", "home/.cargo/registry", "home/.cargo/git", "store", "in", "out"] { std.sys.Fs.make_dir_all("$own/$f") catch { std.sys.IoError { kind, .. } => fail broken("$own/$f", kind) } }
+}
+
+/// `<org>/<repo>` from the settings of a Git folder. A password in an address is a reason to stop: a command can read it.
+pub fn repo_in(config: str) -> str fails { rpcbin.Fault } {
+    let found = ""
+    for l in config.split("\n") {
+        let line = std.text.trim(l)
+        if !line.starts_with("url") { continue }
+        let .Some(at) = (try line.find("=")) .ok() else { continue }
+        let url = std.text.trim(line[at + 1..line.len()].clone())
+        if url.starts_with("http") && url.contains("@") { fail store.refused("the address in .git/config holds a password. Take it out first: a command in the room can read it") }
+        if !found.is_empty() { continue }
+        let short = if url.ends_with(".git") { url[0..url.len() - 4].clone() } else { url.clone() }
+        let parts = short.replace(":", "/").split("/")
+        if parts.len() >= 2 { found = "${parts[parts.len() - 2]}/${parts[parts.len() - 1]}" }
+    }
+    found
+}
+
+/// Whether a name `<org>/<repo>` is one of these, of which the last part may be `*`.
+pub fn is_named(repos: Vec<str>, repo: str) -> bool {
+    if repo.is_empty() { return false }
+    for r in repos { if r == repo || (r.ends_with("/*") && repo.starts_with(r[0..r.len() - 1].clone()) && repo.split("/").len() == 2) { return true } }
+    false
+}
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+/// The other repositories beside this one that the employee may read.
+priv fn beside(w: Workspace) -> Vec<room.Seen> needs { std.sys.Fs } {
+    let out: Vec<room.Seen> = []
+    let up = std.path.parent(w.path) catch { NotFound => return [] }
+    let all = std.sys.Fs.list(up) catch { std.sys.IoError { .. } => return [] }
+    for e in all {
+        let path = "$up/${e.name}"
+        if e.kind != .Dir || path == w.path { continue }
+        let config = std.sys.Fs.read_text("$path/.git/config") catch { std.sys.IoError { .. } => continue, std.Malformed { .. } => continue }
+        let repo = repo_in(config) catch { rpcbin.Fault { .. } => continue }
+        if is_named(w.room.repos, repo) && room.wrong_place(path).is_empty() { out.push(room.Seen { outside: path.clone(), inside: path }) }
+    }
+    out
+}
+
+/// Only what is there. A toolchain that this Hero does not have is simply missing in the room.
+priv fn with_tools(mut out: room.Walls, w: Workspace) needs { agent.Home, std.sys.Fs } {
+    let home = agent.Home.user()
+    for t in w.room.toolchain {
+        match t {
+            "blood" => {
+                let real = std.sys.Fs.resolve("$home/.local/blood") catch { std.sys.IoError { .. } => continue }
+                out.reads.push(room.Seen { outside: real, inside: "/opt/blood" })
+                out.path.push("/opt/blood")
+                if is_there("$home/.cache/blood/v1/pkgs") { out.reads.push(room.Seen { outside: "$home/.cache/blood/v1/pkgs", inside: "${room.HOME}/.cache/blood/v1/pkgs" }) }
+            },
+            "rust" => {
+                if !is_there("$home/.rustup") || !is_there("$home/.cargo/bin") { continue }
+                out.reads.push(room.Seen { outside: "$home/.rustup", inside: "/opt/rustup" })
+                out.reads.push(room.Seen { outside: "$home/.cargo/bin", inside: "/opt/cargo/bin" })
+                for f in ["registry", "git"] { if is_there("$home/.cargo/$f") { out.reads.push(room.Seen { outside: "$home/.cargo/$f", inside: "${room.HOME}/.cargo/$f" }) } }
+                if is_there("$home/hero/bin/lab") { out.reads.push(room.Seen { outside: "$home/hero/bin/lab", inside: "/opt/hero/lab" }); out.path.push("/opt/hero") }
+                out.path.push("/opt/cargo/bin")
+                for (k, v) in [("RUSTUP_HOME", "/opt/rustup"), ("CARGO_HOME", "${room.HOME}/.cargo"), ("CARGO_NET_OFFLINE", "true"), ("CARGO_TARGET_DIR", "${room.HOME}/target"), ("CARGO_BUILD_JOBS", "${w.room.cpus}")] { out.variables.push((k.clone(), v.clone())) }
+            },
+            _ => (),
+        }
+    }
+}
+
+priv fn bare(w: Workspace) -> room.Walls needs { std.sys.Fs } {
+    room.Walls { folder: w.path.clone(), has_git: is_there("${w.path}/.git"), memory_mb: w.room.memory_mb.to_u64(), disk_mb: w.room.disk_mb.to_u64() }
+}
+
+/// For a command that a model or a person gives.
+pub fn walls_of(w: Workspace) -> room.Walls needs { agent.Home, std.sys.Fs } {
+    let out = bare(w)
+    out.home = "${own_of(w.sid ?? "")}/home"
+    out.reads = beside(w)
+    with_tools(mut out, w)
+    out
+}
+
+/// For our own small programs that read and write files: the same walls, without toolchains, and with what we bring in.
+pub fn walls_for_files(w: Workspace, writes: bool) -> room.Walls needs { agent.Home, std.sys.Fs } {
+    let out = bare(w)
+    out.writes = writes
+    out.reads = beside(w)
+    if writes { out.reads.push(room.Seen { outside: "${own_of(w.sid ?? "")}/in", inside: "/in" }) }
+    out
+}
+
+/// For the pictures: the only programs that see the store.
+pub fn walls_for_store(w: Workspace, writes: bool) -> room.Walls needs { agent.Home, std.sys.Fs } {
+    let own = own_of(w.sid ?? "")
+    let out = bare(w)
+    out.writes = writes
+    out.store = "$own/store"
+    out.reads.push(room.Seen { outside: "$own/in", inside: "/in" })
+    out
+}
+
+pub fn words_in(walls: room.Walls, words: Vec<str>) -> Vec<str> fails { rpcbin.Fault } { room.words(walls, words) catch { room.Unsafe { why } => fail store.refused("no room can be made: $why") } }
+
+/// The folder must be what it was when it was opened, and no program outside may listen in it.
+pub fn still_there(w: Workspace) needs { std.sys.Fs } fails { rpcbin.Fault } {
+    if w.state != .Ready { fail store.refused("the workspace is ${store.word(w.state)}") }
+    let real = std.sys.Fs.resolve(w.path) catch { std.sys.IoError { .. } => fail store.refused("${w.path} is gone") }
+    if real != w.path { fail store.refused("${w.path} leads somewhere else now") }
+    if !w.repo.is_empty() || is_there("${w.path}/.git") {
+        let s = std.sys.Fs.stat("${w.path}/.git") catch { std.sys.IoError { .. } => fail store.refused("${w.path}/.git is gone") }
+        if s.kind != .Dir { fail store.refused("${w.path}/.git is no folder. A worktree or a submodule cannot be used") }
+    }
+    // A socket goes through the walls of the network. Those made in a room do not stand in this list.
+    let list = std.sys.Fs.read("/proc/net/unix") catch { std.sys.IoError { .. } => return }
+    for l in std.text.from_utf8_lossy(list).split("\n") { if l.contains(" ${w.path}/") { fail store.refused("a program outside listens on a socket in this folder, and a command could talk with it: $l") } }
+}
+
+test "a repository has its name from its address, and a password stops us" {
+    assert repo_in("[remote \"origin\"]\n\turl = https://forge.x/blood_code/a.git\n")? == "blood_code/a"
+    assert repo_in("[remote \"origin\"]\n\turl = git@forge.x:blood_code/a.git\n")? == "blood_code/a"
+    assert repo_in("[core]\n")? == ""
+    let r: Result<str, rpcbin.Fault> = try repo_in("url = https://me:secret@forge.x/a/b")
+    assert r is .Err(_)
+}
+
+test "a star is one repository, not a deeper path" {
+    assert is_named(["a/*"], "a/b") && is_named(["a/b"], "a/b")
+    assert !is_named(["a/*"], "ab/c") && !is_named(["a/*"], "a/b/c") && !is_named(["a/*"], "") && !is_named([], "a/b")
+}

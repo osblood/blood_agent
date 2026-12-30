@@ -1,0 +1,77 @@
+/// The place of an edit: the lines that a model says must go, found in a file. Exactly one place, never a guess.
+namespace agent.workspace
+
+pub struct NoPlace { pub why: str }
+
+priv fn count(text: str, part: str) -> u64 {
+    let n: u64 = 0
+    let at: u64 = 0
+    while true {
+        let i = text.find_from(part, at) catch { NotFound => return n }
+        n += 1
+        at = i + part.len()
+    }
+    n
+}
+
+/// A line without its spaces; and, `quotes`, with all quotes the same.
+priv fn loose(line: str, quotes: bool) -> str {
+    let out = std.text.join([w.clone() for w in line.replace("\t", " ").split(" ") if !w.is_empty()], " ")
+    out = out.replace("\r", "")
+    if quotes { out.replace("'", "\"").replace("`", "\"").replace("\u{201c}", "\"").replace("\u{201d}", "\"").replace("\u{2018}", "\"").replace("\u{2019}", "\"") } else { out }
+}
+
+/// The file with `old` replaced by `new`. First letter by letter, then line by line without looking at spaces, then
+/// without looking at the kind of quotes.
+pub fn patched(text: str, old: str, new: str) -> str fails { NoPlace } {
+    if old.is_empty() { fail NoPlace { why: "`old` is empty: say which lines must go" } }
+    if old == new { fail NoPlace { why: "`old` and `new` are the same" } }
+    let n = count(text, old)
+    if n == 1 { return text.replace(old, new) }
+    if n > 1 { fail NoPlace { why: "`old` stands $n times in the file. Give more lines around it, so that it is one place" } }
+    let lines = text.split("\n")
+    let want = std.text.trim_end(old).split("\n")
+    for quotes in [false, true] {
+        let wanted = [loose(l, quotes) for l in want]
+        if std.text.join(wanted, "").is_empty() || want.len() > lines.len() { break }
+        let have = [loose(l, quotes) for l in lines]
+        let places: Vec<u64> = []
+        for i in 0..lines.len() - want.len() + 1 {
+            let fits = for k in 0..want.len() { if have[i + k] != wanted[k] { break false } } else { true }
+            if fits { places.push(i) }
+        }
+        if places.len() > 1 { fail NoPlace { why: "`old` fits in ${places.len()} places when spaces are not looked at. Give more lines around it" } }
+        if places.len() == 1 {
+            let at = places[0]
+            let out: Vec<str> = [l.clone() for l in lines.slice(0, at)]
+            if !new.is_empty() { for l in std.text.trim_end(new).split("\n") { out.push(l.clone()) } }
+            for i in at + want.len()..lines.len() { out.push(lines[i].clone()) }
+            return std.text.join(out, "\n")
+        }
+    }
+    fail NoPlace { why: "`old` does not stand in the file. Read it again, and copy the lines as they are" }
+}
+
+/// Old and new as lines with - and +, for a person.
+pub fn as_diff(path: str, old: str, new: str) -> str {
+    let out: Vec<str> = ["--- $path"]
+    if !old.is_empty() { for l in std.text.trim_end(old).split("\n") { out.push("-$l") } }
+    if !new.is_empty() { for l in std.text.trim_end(new).split("\n") { out.push("+$l") } }
+    std.text.join(out, "\n")
+}
+
+priv fn why(text: str, old: str, new: str) -> str { let r: Result<str, NoPlace> = try patched(text, old, new); match r { .Ok(_) => "", .Err(e) => e.why.clone() } }
+
+test "an edit has one place, or none" {
+    assert patched("a\nb\nc\n", "b\n", "x\n")? == "a\nx\nc\n"
+    assert why("a b a", "a", "x").contains("2 times")
+    assert why("a", "z", "x").contains("does not stand")
+    assert !why("a", "", "x").is_empty() && !why("a", "a", "a").is_empty()
+}
+
+test "spaces and quotes may differ, when it is still one place" {
+    assert patched("fn a() {\n    let x  = 1\n}\n", "let x = 1", "    let x = 2")? == "fn a() {\n    let x = 2\n}\n"
+    assert patched("say('hi')\nend\n", "say(\"hi\")", "say(\"ho\")")? == "say(\"ho\")\nend\n"
+    assert why("  x\nx \n", "x\t", "y").contains("2 places")
+    assert patched("a\r\nb\r\n", "a\nb", "c")? == "c\n"
+}

@@ -53,7 +53,7 @@ priv fn go(world: std.sync.Mutex<World>, replies: Vec<Reply>) needs { sql.Db, st
 }
 
 priv fn go_with(world: std.sync.Mutex<World>, script: std.sync.Mutex<Script>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
-    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }), agent.Model.Script(script), agent.Others.World(world) } {
+    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }, "/none"), agent.Model.Script(script), agent.Others.World(world), agent.Hands.Nobody } {
         let .Some(t) = take(false)? else { fail agent.missing("no task waits") }
         run_one(t)?
     }
@@ -305,7 +305,7 @@ layer agent.Model.Obeys(first: (str, str)): agent.Model {
 }
 
 priv fn attacked(world: std.sync.Mutex<World>, first: (str, str)) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
-    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }), agent.Model.Obeys(first), agent.Others.World(world) } {
+    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }, "/none"), agent.Model.Obeys(first), agent.Others.World(world), agent.Hands.Nobody } {
         let .Some(t) = take(false)? else { fail agent.missing("no task waits") }
         run_one(t)?
     }

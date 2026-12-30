@@ -81,7 +81,10 @@ priv fn end_in(sid: str, state: TaskState, answer: str, error: str, last: Option
     t.error = error.clone()
     t.ended_at = .Some(agent.now())
     agent.approval.drop_of(sid)?
-    .Some(store.put<Task>(t)?)
+    agent.workspace.stop_all_of(sid)?
+    let done = store.put<Task>(t)?
+    agent.chat.answered(done)?
+    .Some(done)
 }
 
 /// A step of this task, with nothing in it yet.
@@ -89,7 +92,7 @@ priv fn blank(t: Task, kind: StepKind, what: str) -> Step { Step { task_sid: (t.
 
 /// Why this version cannot do a skill, or nothing.
 pub fn not_yet(s: agent.persona.Skill) -> Option<str> {
-    if s.place != .None { return .Some("${s.name} works with files and commands. That is not made yet") }
+    if s.place == .Copy { return .Some("${s.name} works in a copy of its own. That is not made yet") }
     if !s.flow.is_empty() { return .Some("${s.name} is a flow of hero_reflex. That is not made yet") }
     .None
 }
@@ -178,7 +181,12 @@ priv fn given_in(t: Task, steps: Vec<Kept>) -> str {
 /// Whether the task has seen something that is not public.
 priv fn has_private(t: Task, steps: Vec<Kept>) -> bool {
     for i in t.inputs { if !i.text.is_empty() { return true } }
-    for k in steps { if k.step.kind == .Tool && k.step.decision.starts_with("allowed") && agent.method_of(k.step.what) is .Some(m) && m.is_private { return true } }
+    for k in steps {
+        if k.step.kind != .Tool || !k.step.decision.starts_with("allowed") { continue }
+        // What lies in a workspace is not public, whatever it is.
+        if agent.workspace.hand_tool(k.step.what) is .Some(_) { return true }
+        if agent.method_of(k.step.what) is .Some(m) && m.is_private { return true }
+    }
     false
 }
 
@@ -250,7 +258,7 @@ priv fn is_refusal(f: rpcbin.Fault) -> bool { f.status >= 1 && f.status <= 5 }
 
 /// Does one call that a model asked for, when it may.
 priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Done
-    needs { agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, rpcbin.Live } fails { rpcbin.Fault }
+    needs { agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
     let method = agent.unspoken(c.name)
     let sid = (t.sid ?? "").clone()
@@ -267,6 +275,7 @@ priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Do
         "read_again" => return .Has { got: read_again(steps, c.arguments) },
         _ => (),
     }
+    if agent.workspace.hand_tool(method) is .Some(h) { return by_hand(t, job, c, h, next_nr(steps))? }
     // As it is now, not as it was when the task began.
     let e = store.get<agent.staff.Employee>(t.employee_sid)?
     let rights = agent.rights_of(e.rights)
@@ -321,6 +330,74 @@ priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Do
     }
 }
 
+/// The number that the next step will have.
+priv fn next_nr(steps: Vec<Kept>) -> u32 { if steps.is_empty() { 1 } else { steps[steps.len() - 1].step.nr + 1 } }
+
+pub fn posture_of(p: agent.chat.Posture) -> gate.Posture { match p { .Look => .Look, .Ask => .Ask, .Work => .Work } }
+
+/// What the person who is there lets go on. Work that nobody watches stays in its own copy, and needs no question.
+priv fn posture_for(t: Task) -> gate.Posture needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if t.source_sid.is_empty() || !t.live { return .Work }
+    match store.find<agent.chat.Conversation>(t.source_sid)? { .Some(c) => posture_of(c.posture), .None => .Look }
+}
+
+/// A built-in tool: files and commands of the workspace.
+priv fn by_hand(t: Task, job: Job, c: models.AiToolCall, h: agent.workspace.HandTool, step: u32) -> Done
+    needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+{
+    if t.workspace_sid.is_empty() || !job.skill.tools.contains(h.name) { return .Has { got: refused("this work has no tool ${h.name}") } }
+    let w = store.get<agent.workspace.Workspace>(t.workspace_sid)?
+    let e = store.get<agent.staff.Employee>(t.employee_sid)?
+    let args = c.arguments.clone()
+    let has_yes = false
+    if agent.approval.of_call((t.sid ?? "").clone(), c.id)? is .Some(p) {
+        if p.state == .Open { return .Asked }
+        if p.state != .Yes && p.state != .Changed { return .Has { got: said_no(p) } }
+        args = p.args.clone()
+        has_yes = true
+    }
+    if h.name == "todo" { return .Has { got: noted(t, args)? } }
+    let (is_guarded, shows) = agent.workspace.looked_at(w, h.name, args) catch { rpcbin.Fault { text, .. } => return .Has { got: refused(text) } }
+    match gate.judge_hand(gate.HandFacts { hand: h.hand, working: e.state == .Working, stage: agent.stage_from(agent.staff.stage_of(e, job.skill)), posture: posture_for(t)?, is_guarded, has_yes }) {
+        .No { why } => .Has { got: refused(why) },
+        .Asks { why } => {
+            let put: Option<(Task, agent.approval.Proposal)> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { put_question(t, c, h.name, why, .WriteOwn, shows)? } }? } catch {
+                rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+                e => fail store.broken(e),
+            }
+            if put is .Some((now, p)) { say_state(now); agent.approval.tell(p) }
+            .Asked
+        },
+        .Goes { by } => {
+            let effect: gate.Effect = if h.hand == .Look { .Read } else { .WriteOwn }
+            match try agent.workspace.do_hand(w, t.sid ?? "", c.id, step, h.name, args) {
+                .Ok(d) => .Has { got: Got { text: d.text.clone(), decision: "allowed: $by", trust: w.trust, effect } },
+                .Err(f) => .Has { got: Got { text: "ERROR: ${f.text}", decision: "allowed: $by", trust: .Person, error: f.text.clone(), effect } },
+            }
+        },
+    }
+}
+
+/// The list of what must be done is in the row of the task: who watches sees it, and it is there after a restart.
+priv fn noted(t: Task, args: str) -> Got needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let v = std.json.Value.parse(args) ?? std.json.Value.Null
+    let .Some(x) = v.get_first_view("items") else { return refused("items: the whole list") }
+    let items = std.json.decode<Vec<Todo>>(x.encode()) catch { std.json.Bad { .. } => return refused("items: a list of {text, state}, with state open, doing or done") }
+    if items.len() > 100 { return refused("items: at most 100") }
+    let set: bool = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { with_todo((t.sid ?? "").clone(), items)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+    Got { text: if set { "noted" } else { "the task is over" }, decision: "allowed: its own list" }
+}
+
+priv fn with_todo(sid: str, items: Vec<Todo>) -> bool needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let .Some(now) = store.find<Task>(sid)? else { return false }
+    now.todo = [Todo { text: agent.cut(agent.without_keys(i.text), 300), state: i.state } for i in items]
+    let _ = store.set<Task>(now)?
+    true
+}
+
 /// Counted before it is made: a call that got lost on the way was one too. Gives the number of its line, 0 for one that reads.
 priv fn counted(employee_sid: str, passed: gate.Passed, line: agent.audit.Entry, call_id: str) -> u64 needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     count_call(employee_sid, passed.right())?
@@ -365,7 +442,7 @@ priv fn made(t: Task, c: models.AiToolCall, passed: gate.Passed, asked: Option<a
 
 /// One call and its step. False: over, or a person must answer first.
 priv fn one_call(t: Task, job: Job, c: models.AiToolCall) -> bool
-    needs { agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+    needs { agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
     let begun = std.time.wall_ns()
     let .Has { got } = do_call(t, job, c, all_steps((t.sid ?? "").clone())?)? else { return false }
@@ -392,7 +469,7 @@ priv fn one_call(t: Task, job: Job, c: models.AiToolCall) -> bool
 
 /// The one thing that is missing now.
 priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
-    needs { agent.Model, agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
     let sid = (t.sid ?? "").clone()
     let steps = all_steps(sid)?
@@ -421,6 +498,7 @@ priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
     if talk.asked >= job.skill.max_steps { let _ = end(sid, .Stopped, "", "limit: ${job.skill.max_steps} calls of the model", .None)?; return .Over }
     let messages = talk.messages.clone()
     let tools = agent.tools_for(job.employee, job.version, agent.staff.stage_of(job.employee, job.skill), t.trust)
+    if !t.workspace_sid.is_empty() { for x in agent.workspace.tools_of(job.skill.tools, agent.stage_from(agent.staff.stage_of(job.employee, job.skill)), posture_for(t)?) { tools.push(x.clone()) } }
     let is_last = talk.asked + 1 == job.skill.max_steps
     if is_last && talk.asked > 0 { messages.push(user("This is your last message in this task: no more tools. Answer now with what you have, and say what is missing.")) }
     if !fit(mut messages, TALK_MOST) { let _ = end(sid, .Failed, "", "the task has more text than a model can read at once", .None)?; return .Over }
@@ -468,7 +546,7 @@ priv fn with_skill(sid: str, skill: str) -> Option<Task> needs { sql.Db, store.P
 
 /// Works on a running task until it is over, or until we are told to stop.
 pub fn go_on(t: Task)
-    needs { agent.Model, agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
     let .Some((ready, job)) = prepared(t)? else { return }
     let sid = (ready.sid ?? "").clone()
@@ -476,6 +554,8 @@ pub fn go_on(t: Task)
     // The day it was asked, so that the talk is the same after a restart.
     let day = agent.day_of(ready.started_at ?? agent.now())
     let first: Vec<models.AiChatMessage> = [system(agent.persona.prompt_of(job.version)), user(assignment(ready, job.employee.name, job.skill, procedure, day))]
+    if !ready.workspace_sid.is_empty() { first.push(user(agent.workspace.about(store.get<agent.workspace.Workspace>(ready.workspace_sid)?))) }
+    if ready.source == .Person && !ready.source_sid.is_empty() { if agent.chat.before(ready)? is .Some(m) { first.push(m) } }
     while store.find<Task>(sid)? is .Some(now) && now.state == .Running {
         if round(now, job, first)? is .Over { return }
         if (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { return }

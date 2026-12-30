@@ -1,0 +1,195 @@
+/// ACP, the protocol between editors and coding agents: JSON-RPC, one message on each line. The Navigator (through
+/// hero_acp), Zed and others speak it. Each session is a conversation, and all of it is translated here, nothing kept.
+namespace agent.window
+
+/// A prompt that is not answered yet.
+priv struct Open { task: str, session: str, id: str, seen: u32 = 0, asked: str = "" }
+/// `questions`: the number of a request of ours, and the proposal it is about.
+priv struct Editor { open: Vec<Open> = [], questions: Vec<(u64, str)> = [], next: u64 = 1 }
+
+priv fn q(text: str) -> str { std.json.encode(text) }
+priv fn send(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out(std.bytes.of_str("$line\n")) ?? () }
+priv fn answer(id: str, result: str) needs { std.sys.Stdio } { if !id.is_empty() { send("{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}") } }
+priv fn wrong(id: str, code: i64, text: str) needs { std.sys.Stdio } { if !id.is_empty() { send("{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":$code,\"message\":${q(text)}}}") } }
+priv fn update(session: str, body: str) needs { std.sys.Stdio } { send("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":${q(session)},\"update\":$body}}") }
+priv fn chunk(session: str, kind: str, text: str) needs { std.sys.Stdio } { update(session, "{\"sessionUpdate\":\"$kind\",\"content\":{\"type\":\"text\",\"text\":${q(text)}}}") }
+
+priv fn text_in(v: std.json.Value, name: str) -> str { match v.get_first_view(name) { .Some(x) => x.as_str() ?? "", .None => "" } }
+priv fn part(v: std.json.Value, name: str) -> std.json.Value { match v.get_first_view(name) { .Some(x) => x.to_owned(), .None => std.json.Value.Null } }
+
+priv fn modes(now: agent.chat.Posture) -> str {
+    "{\"currentModeId\":${q(store.word(now))},\"availableModes\":[{\"id\":\"look\",\"name\":\"Look\",\"description\":\"It only reads\"},{\"id\":\"ask\",\"name\":\"Ask\",\"description\":\"You see each change and each command first\"},{\"id\":\"work\",\"name\":\"Work\",\"description\":\"It changes files and runs commands in its closed room\"}]}"
+}
+
+/// What kind of tool it is, in the words of the protocol.
+pub fn kind_of(tool: str) -> str { match tool { "read_file" | "list_files" | "read_command" | "read_source" | "read_again" => "read", "search_text" | "find_symbol" => "search", "edit_file" | "write_file" | "undo" => "edit", "run_command" | "stop_command" => "execute", "todo" => "think", _ => "other" } }
+
+/// The text of a prompt: what is written, and the files that were put in it.
+pub fn prompt_text(prompt: std.json.Value) -> str {
+    let out: Vec<str> = []
+    for i in 0..prompt.len() {
+        let .Some(b) = prompt.at_view(i) else { continue }
+        match text_in(b, "type") {
+            "text" => out.push(text_in(b, "text")),
+            "resource_link" => out.push("(see ${text_in(b, "uri").replace("file://", "")})"),
+            "resource" => { let r = part(b, "resource"); out.push("${text_in(r, "uri").replace("file://", "")}:\n${text_in(r, "text")}") },
+            _ => (),
+        }
+    }
+    std.text.join(out, "\n")
+}
+
+priv fn show_step(session: str, s: agent.work.Step) needs { std.sys.Stdio } {
+    if s.kind == .Tool {
+        if s.what == "todo" {
+            let items = part(std.json.Value.parse(s.input) ?? std.json.Value.Null, "items")
+            let some: Vec<str> = []
+            for i in 0..items.len() { if items.at_view(i) is .Some(x) { some.push("{\"content\":${q(text_in(x, "text"))},\"priority\":\"medium\",\"status\":\"${match text_in(x, "state") { "done" => "completed", "doing" => "in_progress", _ => "pending" }}\"}") } }
+            update(session, "{\"sessionUpdate\":\"plan\",\"entries\":[${std.text.join(some, ",")}]}")
+            return
+        }
+        let is_bad = !s.error.is_empty() || s.decision.starts_with("refused")
+        let content = match change_in(s) {
+            .Some((path, old, new)) => "{\"type\":\"diff\",\"path\":${q(path)},\"oldText\":${if old.is_empty() { "null" } else { q(old) }},\"newText\":${q(new)}}",
+            .None => "{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":${q(agent.cut(s.output, 16_000))}}}",
+        }
+        update(session, "{\"sessionUpdate\":\"tool_call\",\"toolCallId\":${q("${s.task_sid}_${s.nr}")},\"title\":${q(short_step(s))},\"kind\":\"${kind_of(s.what)}\",\"status\":\"${if is_bad { "failed" } else { "completed" }}\",\"content\":[$content]}")
+    } else if s.kind == .Model && !s.error.is_empty() { chunk(session, "agent_thought_chunk", "The model failed, and is asked again: ${s.error}\n") }
+}
+
+/// Shows what is new in a prompt that is open. True: it is answered now.
+priv fn look(mut e: Editor, i: u64) -> bool needs { agent.work.WorkApi, agent.work.WorkRows, agent.approval.ApprovalApi, std.sys.Stdio } fails { rpcbin.Fault } {
+    let o = e.open[i].clone()
+    let seen = o.seen
+    let n = news_of(o.task, mut seen)?
+    for s in n.steps { show_step(o.session, s) }
+    e.open[i].seen = seen
+    if n.question is .Some(p) && (p.sid ?? "") != o.asked {
+        let sid = (p.sid ?? "").clone()
+        e.open[i].asked = sid.clone()
+        let nr = e.next
+        e.next += 1
+        e.questions.push((nr, sid.clone()))
+        let shown = "${p.why}\n\n${p.args}${std.text.join(["\n\n${x.name}\n${x.text}" for x in p.shows], "")}"
+        send("{\"jsonrpc\":\"2.0\",\"id\":$nr,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":${q(o.session)},\"toolCall\":{\"toolCallId\":${q("question_$sid")},\"title\":${q(p.title)},\"kind\":\"${kind_of(p.method)}\",\"status\":\"pending\",\"content\":[{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":${q(shown)}}}]},\"options\":[{\"optionId\":\"yes\",\"name\":\"Yes, exactly this\",\"kind\":\"allow_once\"},{\"optionId\":\"no\",\"name\":\"No\",\"kind\":\"reject_once\"}]}}")
+    }
+    if !agent.work.is_over(n.task.state) { return false }
+    if n.task.state != .Done && n.task.error != "stopped by a person" { chunk(o.session, "agent_message_chunk", "\n${store.word(n.task.state)}: ${n.task.error}") }
+    let why = if n.task.state == .Stopped { if n.task.error.starts_with("limit") { "max_turn_requests" } else { "cancelled" } } else { "end_turn" }
+    answer(o.id, "{\"stopReason\":\"$why\"}")
+    true
+}
+
+priv fn serve_editor(peer: rpcbin.Peer, come: std.sync.Channel<Come>) -> u8
+    needs { agent.chat.ChatApi, agent.work.WorkApi, agent.work.WorkRows, agent.approval.ApprovalApi, std.sys.Net, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault }
+{
+    let e = Editor { }
+    let _ = turns(peer, come, mut e, "")?
+    0
+}
+
+/// Takes what comes, until the editor goes. With a task: until that task is over too. A prompt is followed for as long
+/// as this function runs in its own scope, so two prompts in two sessions stand in each other.
+priv fn turns(peer: rpcbin.Peer, come: std.sync.Channel<Come>, mut e: Editor, task: str) -> bool
+    needs { agent.chat.ChatApi, agent.work.WorkApi, agent.work.WorkRows, agent.approval.ApprovalApi, std.sys.Net, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault }
+{
+    while true {
+        let is_open = task.is_empty()
+        for o in e.open { if o.task == task { is_open = true } }
+        if !is_open { return true }
+        match come.recv() catch { std.sync.ChannelClosed => return false } {
+            .Closed => return false,
+            .Text { task: t, text } => for o in e.open { if o.task == t { chunk(o.session, "agent_message_chunk", text) } },
+            .Look { task: t } => {
+                let at: Option<u64> = .None
+                for i in 0..e.open.len() { if e.open[i].task == t { at = .Some(i) } }
+                let .Some(i) = at else { continue }
+                // The server may be on its way up again: the next look finds it.
+                if look(mut e, i) catch { rpcbin.Fault { .. } => false } { e.open = [e.open[k].clone() for k in 0..e.open.len() if k != i] }
+            },
+            .Line { text } => {
+                if text.is_empty() { continue }
+                let begun = message(mut e, text) catch { rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln(text); "" } }
+                if begun.is_empty() { continue }
+                let r = scope {
+                    let one = fork { follow(peer, begun, come) }
+                    let r = try turns(peer, come, mut e, begun)
+                    std.tasks.Task.cancel(move one)
+                    r
+                }
+                if !r? { return false }
+            },
+        }
+    }
+    false
+}
+
+/// One message of the editor. Gives the task that it began, or "".
+priv fn message(mut e: Editor, line: str) -> str needs { agent.chat.ChatApi, agent.work.WorkApi, agent.approval.ApprovalApi, std.sys.Stdio, std.sys.Fs } fails { rpcbin.Fault } {
+    let v = std.json.Value.parse(line) catch { std.json.Bad { .. } => { send("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"this is not JSON\"}}"); return "" } }
+    let id = match v.get_first_view("id") { .Some(x) => x.encode(), .None => "" }
+    let method = text_in(v, "method")
+    if method.is_empty() { answered_by(mut e, v)?; return "" }
+    let r = try asked(mut e, id, method, part(v, "params"))
+    match r { .Ok(task) => task.clone(), .Err(f) => { wrong(id, f.code, f.text); "" } }
+}
+
+/// The answer to a question of ours.
+priv fn answered_by(mut e: Editor, v: std.json.Value) needs { agent.approval.ApprovalApi } fails { rpcbin.Fault } {
+    let .Some(x) = v.get_first_view("id") else { return }
+    let nr = x.as_u64() ?? 0
+    let sid = ""
+    for (n, s) in e.questions { if n == nr { sid = s.clone() } }
+    if sid.is_empty() { return }
+    e.questions = [(n, s.clone()) for (n, s) in e.questions if n != nr]
+    let o = part(part(v, "result"), "outcome")
+    // Only a plain yes is one. A window that closed leaves the question open for "For you".
+    let choice = text_in(o, "optionId")
+    if choice != "yes" && choice != "no" { return }
+    let _ = agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: sid, yes: choice == "yes" })?
+}
+
+priv fn asked(mut e: Editor, id: str, method: str, p: std.json.Value) -> str needs { agent.chat.ChatApi, agent.work.WorkApi, std.sys.Stdio, std.sys.Fs } fails { rpcbin.Fault } {
+    let session = text_in(p, "sessionId")
+    match method {
+        "initialize" => answer(id, "{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true,\"promptCapabilities\":{\"image\":false,\"audio\":false,\"embeddedContext\":true},\"mcpCapabilities\":{\"http\":false,\"sse\":false}},\"agentInfo\":{\"name\":\"${agent.NAME}\",\"title\":\"Hero Agent\",\"version\":\"${agent.VERSION}\"},\"authMethods\":[]}"),
+        "authenticate" => answer(id, "{}"),
+        "session/new" | "session/load" => {
+            let folder = text_in(p, "cwd")
+            let c = agent.chat.ChatApi.chat_open(agent.chat.OpenReq { employee: "", folder: std.sys.Fs.resolve(folder) ?? folder, client: "acp" })?
+            let sid = (c.sid ?? "").clone()
+            if method == "session/load" {
+                for m in agent.chat.ChatApi.chat_read(agent.chat.ReadReq { conversation_sid: sid.clone(), before: 0, limit: 100 })? { chunk(session, if m.speaker == .Person { "user_message_chunk" } else { "agent_message_chunk" }, m.text) }
+                // The editor keeps its own name for it, and we go on under that name only when it is ours.
+                if session != sid { fail store.refused("sessionId: this folder has the session $sid") }
+                answer(id, "{\"modes\":${modes(c.posture)}}")
+            } else {
+                answer(id, "{\"sessionId\":${q(sid)},\"modes\":${modes(c.posture)}}")
+                if part(p, "mcpServers").len() > 0 { chunk(sid, "agent_message_chunk", "The MCP servers of this editor are not used: what an employee may call stands in its rights.\n") }
+            }
+        },
+        "session/set_mode" => { let _ = agent.chat.ChatApi.chat_posture(agent.chat.PostureReq { conversation_sid: session, posture: posture_named(text_in(p, "modeId"))? })?; answer(id, "{}") },
+        "session/cancel" => for o in e.open { if o.session == session { let _ = agent.work.WorkApi.task_stop(o.task)? } },
+        "session/prompt" => {
+            let text = prompt_text(part(p, "prompt"))
+            if store.is_blank(text) { fail store.refused("prompt: there is no text in it") }
+            for o in e.open { if o.session == session { fail store.refused("it still works on the last prompt: cancel that first") } }
+            let r = agent.chat.ChatApi.chat_say(agent.chat.SayReq { conversation_sid: session.clone(), employee: "", text, items: [] })?
+            e.open.push(Open { task: r.task_sid.clone(), session, id: id.clone() })
+            return r.task_sid.clone()
+        },
+        _ => wrong(id, -32601, "there is no method $method here"),
+    }
+    ""
+}
+
+test "a prompt is read with the files in it" {
+    let v = std.json.Value.parse("[{\"type\":\"text\",\"text\":\"look at\"},{\"type\":\"resource_link\",\"uri\":\"file:///a/b.rs\"},{\"type\":\"image\",\"data\":\"x\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"file:///c\",\"text\":\"body\"}}]")?
+    assert prompt_text(v) == "look at\n(see /a/b.rs)\n/c:\nbody"
+    assert prompt_text(std.json.Value.Null) == ""
+}
+
+test "the exit codes are those of the book" {
+    assert agent.code_for(.Done, true, "") == 0 && agent.code_for(.Done, false, "") == 1 && agent.code_for(.Failed, false, "x") == 1
+    assert agent.code_for(.Stopped, false, "limit: 1 minutes") == 3 && agent.code_for(.Waiting, false, "") == 4 && agent.code_for(.Stopped, false, "stopped by a person") == 130
+}

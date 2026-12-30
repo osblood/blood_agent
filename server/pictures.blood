@@ -1,0 +1,142 @@
+/// Going back. Before and after each change we take a picture of the files, in a Git store of our own beside the
+/// workspace. The `.git` of the person is never touched, and the programs that take the pictures run in a room too.
+namespace agent.workspace
+
+priv const TABLE: str = "
+CREATE TABLE IF NOT EXISTS agent_undo (workspace_sid TEXT NOT NULL, nr INTEGER NOT NULL, at INTEGER NOT NULL, task_sid TEXT NOT NULL, step INTEGER NOT NULL, before_it TEXT NOT NULL, after_it TEXT NOT NULL, PRIMARY KEY (workspace_sid, nr));
+"
+pub fn make_undo_table() needs { sql.Db } fails { rpcbin.Fault } { sql.exec_script(TABLE) catch { e => fail store.broken(e) } }
+
+/// The files are kept as they are, byte for byte, whatever the repository says of line ends and filters.
+/// What Git ignores is not in it, except what the repository keeps all the same.
+priv const PICTURE: str = "
+set -eu
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0
+work=$$PWD
+exec 9>/store/lock; flock 9
+if [ ! -e /store/git/ready ]; then
+    rm -rf /store/git; git init -q --bare /store/git
+    printf '* -text -eol -filter -ident -working-tree-encoding -diff\\n' > /store/git/info/attributes
+    for s in 'core.bare false' 'core.autocrlf false' 'core.symlinks true' 'core.filemode true' 'core.fsmonitor false' 'gc.auto 0' 'advice.addEmbeddedRepo false' 'core.excludesFile /dev/null'; do git --git-dir=/store/git config $$s; done
+    touch /store/git/ready
+fi
+mine() { git --git-dir=/store/git --work-tree=\"$$work\" \"$$@\"; }
+rm -f /store/git/index.lock
+if ! mine add -A . 2>/store/said; then
+    # A repository inside this one, without a commit: that folder is left out.
+    find . -mindepth 2 -name .git -prune -printf '/%P\\n' | sed 's#/.git$$##' > /store/git/info/exclude
+    mine add -A . 2>/store/said || { head -c 500 /store/said >&2; exit 7; }
+fi
+if [ -d .git ]; then
+    git -c core.fsmonitor=false --git-dir=\"$$work/.git\" --work-tree=\"$$work\" ls-files -z -ci --exclude-standard 2>/dev/null | (xargs -0 -r sh -c 'for f; do [ ! -e \"$$f\" ] || printf \"%s\\\\0\" \"$$f\"; done' sh) | mine add -f --pathspec-from-file=- --pathspec-file-nul 2>/dev/null || true
+fi
+tree=$$(mine write-tree)
+# Git only knows whether a file is a program. Who may read it is kept beside it.
+mkdir -p /store/modes
+[ -e /store/modes/$$tree ] || mine ls-files -z | xargs -0 -r stat --printf '%a %n\\0' -- 2>/dev/null | gzip -1 > /store/modes/$$tree
+echo $$tree
+"
+
+/// Who may read and run a file, as it was in picture `$1`, for the paths that were put back.
+priv const MODES: str = "
+set -eu
+declare -A back
+while IFS= read -r -d '' n; do back[\"$$n\"]=1; done < /in/back_all
+while IFS= read -r -d '' l; do
+    n=$${l#* }
+    [ -n \"$${back[\"$$n\"]:-}\" ] || continue
+    [ -L \"$$n\" ] || [ ! -e \"$$n\" ] || chmod \"$${l%% *}\" -- \"$$n\"
+done < <(zcat /store/modes/$$1)
+"
+
+/// What the files are now, as the name of a picture.
+pub fn picture(w: Workspace) -> str needs { agent.Home, agent.Hands, std.sys.Fs } fails { rpcbin.Fault } {
+    let r = agent.Hands.run(words_in(walls_for_store(w, false), ["sh", "-c", PICTURE])?, 120)?
+    let tree = std.text.trim(r.out)
+    if r.code != 0 || tree.len() != 40 || !std.enc.is_lower_hex(tree) { fail rpcbin.Fault { status: 1, code: -32603, text: "no picture of the files could be made, so nothing was changed: ${agent.cut(r.err, 400)}" } }
+    tree
+}
+
+pub struct Point { pub nr: u32, pub at: i64, pub task_sid: str, pub step: u32, pub before: str, pub after: str }
+@derive(sql.Row)
+priv struct PointRow { nr: i64, at: i64, task_sid: str, step: i64, before_it: str, after_it: str }
+
+pub fn points_of(workspace_sid: str) -> Vec<Point> needs { sql.Db } fails { rpcbin.Fault } {
+    let rows: Vec<PointRow> = sql"SELECT nr, at, task_sid, step, before_it, after_it FROM agent_undo WHERE workspace_sid = $workspace_sid ORDER BY nr".query_as<PointRow>() catch { e => fail store.broken(e) }
+    [Point { nr: r.nr.to_u32(), at: r.at, task_sid: r.task_sid.clone(), step: r.step.to_u32(), before: r.before_it.clone(), after: r.after_it.clone() } for r in rows]
+}
+
+/// Keeps what a step changed. Nothing changed: no moment to go back to.
+pub fn keep_point(workspace_sid: str, task_sid: str, step: u32, before: str, after: str) needs { sql.Db, std.sys.Clock } fails { rpcbin.Fault } {
+    if before == after { return }
+    let at = agent.now().secs
+    let s = step.to_i64()
+    let _ = sql"INSERT INTO agent_undo (workspace_sid, nr, at, task_sid, step, before_it, after_it) SELECT $workspace_sid, COALESCE(MAX(nr), 0) + 1, $at, $task_sid, $s, $before, $after FROM agent_undo WHERE workspace_sid = $workspace_sid".exec() catch { e => fail store.broken(e) }
+}
+
+/// The paths in which pictures differ, for each pair.
+pub fn differ(w: Workspace, pairs: Vec<(str, str)>) -> Vec<Set<str>> needs { agent.Home, agent.Hands, std.sys.Fs } fails { rpcbin.Fault } {
+    let out: Vec<Set<str>> = []
+    if pairs.is_empty() { return out }
+    let words: Vec<str> = ["sh", "-c", "set -e; export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null; while [ $$# -gt 0 ]; do git --git-dir=/store/git diff-tree -r -z --no-renames --name-only \"$$1\" \"$$2\"; printf '\\n//\\n'; shift 2; done", "sh"]
+    for (a, b) in pairs { words.push(a.clone()); words.push(b.clone()) }
+    let r = agent.Hands.run(words_in(walls_for_store(w, false), words)?, 60)?
+    if r.code != 0 { fail rpcbin.Fault { status: 1, code: -32603, text: "the pictures cannot be compared: ${agent.cut(r.err, 400)}" } }
+    let parts = r.out.split("\n//\n")
+    for i in 0..pairs.len() {
+        let names = Set.new<str>()
+        for n in parts[i].split("\0") { if !n.is_empty() { let _ = names.insert(n.clone()) } }
+        out.push(names)
+    }
+    out
+}
+
+/// First what is too much goes, then what was there is put back: so a folder can stand where a file was, and the reverse.
+priv const BACK: str = "
+set -eu
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+exec 9>/store/lock; flock 9
+# A path that is a folder now was a file before: what lies in it is in the list too, and the empty folder goes below.
+xargs -0 -r rm -f -- < /in/back_all 2>/dev/null || true
+xargs -0 -r -n 1 dirname -z -- < /in/back_all | sort -zur | xargs -0 -r -n 1 rmdir -p --ignore-fail-on-non-empty -- 2>/dev/null || true
+export GIT_INDEX_FILE=/store/back_index
+rm -f $$GIT_INDEX_FILE
+g() { git --git-dir=/store/git --work-tree=\"$$PWD\" \"$$@\"; }
+g read-tree \"$$1\"
+g ls-files -z | sort -z > /tmp/there
+sort -z /in/back_all | comm -z -12 - /tmp/there | g checkout-index -f -z --stdin
+rm -f $$GIT_INDEX_FILE
+"
+
+pub struct Back { pub back: Vec<str>, pub left: Vec<str> }
+
+/// The files as they were before the step of point `nr`. Only what the employee changed since then; what the person
+/// changed too stays as it is, and is named.
+pub fn go_back(w: Workspace, nr: u32, task_sid: str, step: u32) -> Back needs { agent.Home, agent.Hands, sql.Db, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let all = [p.clone() for p in points_of(w.sid ?? "")? if p.nr >= nr]
+    if all.is_empty() || all[0].nr != nr { fail agent.missing("there is no moment $nr to go back to") }
+    let now = picture(w)?
+    let pairs: Vec<(str, str)> = []
+    for i in 0..all.len() { pairs.push((all[i].before.clone(), all[i].after.clone())); pairs.push((all[i].after.clone(), if i + 1 < all.len() { all[i + 1].before.clone() } else { now.clone() })) }
+    let sets = differ(w, pairs)?
+    let ours = Set.new<str>()
+    let theirs = Set.new<str>()
+    for i in 0..sets.len() { for n in sets[i].items() { let _ = if i % 2 == 0 { ours.insert(n.clone()) } else { theirs.insert(n.clone()) } } }
+    let back: Vec<str> = []
+    let left: Vec<str> = []
+    for n in ours.items() { if theirs.contains(n) { left.push(n.clone()) } else { back.push(n.clone()) } }
+    if !back.is_empty() {
+        let own = own_of(w.sid ?? "")
+        std.sys.Fs.write("$own/in/back_all", std.bytes.of_str("${std.text.join(back, "\0")}\0")) catch { std.sys.IoError { kind, .. } => fail broken("$own/in", kind) }
+        let r = agent.Hands.run(words_in(walls_for_store(w, true), ["sh", "-c", BACK, "sh", all[0].before.clone()])?, 120)?
+        let m = agent.Hands.run(words_in(walls_for_store(w, true), ["bash", "-c", MODES, "bash", all[0].before.clone()])?, 60)?
+        if m.code != 0 { r.code = m.code; r.err = m.err.clone() }
+        let after = picture(w)?
+        // Going back is a change like any other, so it can be taken back too.
+        keep_point(w.sid ?? "", task_sid, step, now, after)?
+        if r.code != 0 { fail rpcbin.Fault { status: 1, code: -32603, text: "not everything could be put back: ${agent.cut(r.err, 400)}" } }
+    }
+    back.sort()
+    left.sort()
+    Back { back, left }
+}

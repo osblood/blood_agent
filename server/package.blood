@@ -8,6 +8,7 @@ Package {
         Dep { name: "rpcbin" },
         Dep { name: "command_line" },
         Dep { name: "gate" },
+        Dep { name: "room" },
         Dep { name: "models" },
         Dep { name: "office" },
         Dep { name: "messenger" },

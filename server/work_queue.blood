@@ -13,13 +13,21 @@ priv fn taken(only_people: bool) -> Option<Task> needs { sql.Db, store.Place, st
         if e.state != .Working { continue }
         let busy: u32 = 0
         for r in running { if r.employee_sid == t.employee_sid { busy += 1 } }
-        if busy >= e.limits.parallel { continue }
+        if busy >= e.limits.parallel || is_held(t, running)? { continue }
         let x = t.clone()
         x.state = .Running
         if x.started_at is .None { x.started_at = .Some(agent.now()) }
         return .Some(store.put<Task>(x)?)
     }
     .None
+}
+
+/// One task at a time changes a workspace; one that waits for a yes keeps it.
+priv fn is_held(t: Task, running: Vec<Task>) -> bool needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if t.workspace_sid.is_empty() { return false }
+    for r in running { if r.workspace_sid == t.workspace_sid { return true } }
+    for r in store.having<Task>([store.word_cell("state", "waiting")])? { if r.workspace_sid == t.workspace_sid { return true } }
+    false
 }
 
 pub fn take(only_people: bool) -> Option<Task> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
@@ -50,14 +58,14 @@ priv fn minutes_of(t: Task) -> i64 needs { sql.Db, store.Place } {
 }
 
 priv fn done_or_why(t: Task) -> str
-    needs { agent.Model, agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
+    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
 {
     try { go_on(t)?; "" } catch { rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln("task ${(t.sid ?? "").clone()}: $text"); "it broke off: $text" } }
 }
 
 /// One task that was taken, to its end.
 pub fn run_one(t: Task)
-    needs { agent.Model, agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
     let minutes = minutes_of(t)
     let why = race { done_or_why(t), watch(t, minutes) }
@@ -67,7 +75,7 @@ pub fn run_one(t: Task)
 
 /// A worker, until it is told to stop.
 pub fn work(only_people: bool)
-    needs { agent.Model, agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
+    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
 {
     while (try std.tasks.sleep(std.time.millis(200))) is .Ok(_) {
         try { if take(only_people)? is .Some(t) { run_one(t)? } } catch { rpcbin.Fault { text, .. } => std.sys.Stdio.eprintln("a worker: $text") }
@@ -102,6 +110,7 @@ pub fn stop_all_of(employee_sid: str, waiting_too: bool, why: str) needs { sql.D
         x.ended_at = .Some(agent.now())
         let _ = store.set<Task>(x)?
         agent.approval.drop_of(x.sid ?? "")?
+        agent.workspace.stop_all_of(x.sid ?? "")?
     }
 }
 

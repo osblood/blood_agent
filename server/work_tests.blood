@@ -23,6 +23,9 @@ layer agent.Others.Book(book: std.sync.Mutex<Vec<str>>): agent.Others {
     fn shown(method: str, args: str, person: str) -> Vec<Item> fails { rpcbin.Fault } { [] }
 }
 
+/// For tasks without files: nothing may be started.
+layer agent.Hands.Nobody: agent.Hands { fn run(words: Vec<str>, most_s: i64) -> agent.Ran fails { rpcbin.Fault } { fail store.refused("this test starts nothing") } }
+
 layer rpcbin.Live.Nobody: rpcbin.Live {
     fn publish(topic: str, name: str, json: str) { () }
     fn finish(topic: str, name: str, json: str) { () }
@@ -112,7 +115,7 @@ pub fn request(text: str) -> TaskReq { TaskReq { employee: "Mira", text: text.cl
 priv fn work_once(script: std.sync.Mutex<Script>, book: std.sync.Mutex<Vec<str>>)
     needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault }
 {
-    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }), agent.Model.Script(script), agent.Others.Book(book) } {
+    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }, "/none"), agent.Model.Script(script), agent.Others.Book(book), agent.Hands.Nobody } {
         let .Some(t) = take(false)? else { fail agent.missing("no task waits") }
         run_one(t)?
     }
@@ -287,7 +290,7 @@ test "a key does not stay in the steps, and a long result can be read further" {
         let long = Kept { step: blank(t, .Tool, DOCS), message: .None }
         long.step.nr = 7
         long.step.output = "abcdef"
-        provide { agent.Home.At("/data", rpcbin.Peer { r#service: "", path: "", session: [] }) } {
+        provide { agent.Home.At("/data", rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
             long.step.full = keep_text("abcdefghij")?
             assert read_again([long.clone()], "{\"step\":7,\"from\":4}").text == "efghij"
             assert read_again([long], "{\"step\":8}").decision.starts_with("refused")

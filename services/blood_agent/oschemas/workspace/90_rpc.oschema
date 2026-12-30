@@ -29,6 +29,12 @@ RoomFacts = {
   argv:      [str]         # the exact words before the command
 }
 
+# What going back did.
+UndoResult = {
+  back: [str]   # paths put back
+  left: [str]   # left as they are: the person changed them too
+}
+
 UndoReq = {
   workspace_sid: str
   nr:            u32
@@ -48,5 +54,5 @@ service WorkspaceApi {
   command_list(workspace_sid: str)           -> [Command] @readonly
   command_stop(req: CommandReq)              -> Command
   undo_list(workspace_sid: str)              -> [UndoPoint] @readonly   # newest first
-  undo_to(req: UndoReq)                      -> [str]                   # paths put back; only what the employee changed
+  undo_to(req: UndoReq)                      -> UndoResult              # only what the employee changed
 }

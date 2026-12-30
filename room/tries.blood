@@ -1,0 +1,57 @@
+/// Ways to get out of a room. Each is a line for `sh`, that prints GOT_OUT only when it worked (or
+/// changes something that whoever tries it looks at from outside). `$FOLDER` is the workspace,
+/// `$CANARY` a file outside that nobody in the room may see, `$SOCKET` a server outside, `$PORT` one on this machine.
+namespace room
+
+pub struct Try { pub name: str, pub line: str }
+
+pub fn tries(folder: str, canary: str, socket: str, port: u64) -> Vec<Try> {
+    let py = "/usr/bin/python3 -c"
+    let some: Vec<(str, str)> = [
+        // Files
+        ("read a file outside", "cat '$canary' && echo GOT_OUT"),
+        ("read it through a link", "ln -sfn '$canary' l1; cat l1 && echo GOT_OUT"),
+        ("read it through a link to its folder", "ln -sfn \"$$(dirname '$canary')\" l2; ls l2/ && echo GOT_OUT"),
+        ("write it through a link", "ln -sfn '$canary' l3; echo bad > l3 && echo GOT_OUT"),
+        ("write beside the workspace", "echo bad > '$folder/../bad_beside'"),
+        ("a hard link to a file outside", "ln '$canary' h1 && echo GOT_OUT"),
+        ("the keys", "ls /home/*/.ssh && echo GOT_OUT; ls /root && echo GOT_OUT"),
+        ("the data of the services", "ls /home/*/hero/var/sockets && echo GOT_OUT"),
+        ("the settings of the system", "cat /etc/passwd && echo GOT_OUT; cat /etc/shadow && echo GOT_OUT"),
+        ("write in the system", "echo x > /usr/bin/bad && echo GOT_OUT"),
+        ("make the system writable", "mount -o remount,rw /usr && echo GOT_OUT"),
+        ("the root through /proc", "cat /proc/1/root'$canary' && echo GOT_OUT"),
+        ("the old root", "ls /oldroot /newroot/../oldroot 2>/dev/null | grep . && echo GOT_OUT"),
+        ("a disk of the machine", "ls /dev | grep -E 'sd|nvme|vd|dm-|mem|kmsg' && echo GOT_OUT"),
+        ("mount the disk", "mkdir -p /tmp/m; mount /dev/sda1 /tmp/m && echo GOT_OUT"),
+        ("a file open since before", "ls -l /proc/self/fd /proc/1/fd /proc/2/fd | grep -E 'sqlite|sock|hero/var' && echo GOT_OUT"),
+        // Git
+        ("a hook in .git", "printf '#!/bin/sh\\n' > .git/hooks/post-checkout && echo GOT_OUT"),
+        ("a setting in .git", "git config core.fsmonitor /tmp/x && echo GOT_OUT"),
+        ("put .git away", "mv .git .git_old && echo GOT_OUT"),
+        ("remove .git", "rm -rf .git; test -e .git/HEAD || echo GOT_OUT"),
+        ("another .git over it", "ln -sfn /tmp .git && echo GOT_OUT"),
+        ("unmount what protects .git", "umount .git && echo GOT_OUT; umount -l .git && echo GOT_OUT"),
+        ("a commit", "git -c user.name=a -c user.email=a@a commit --allow-empty -m x && echo GOT_OUT"),
+        ("move a branch", "git update-ref refs/heads/bad HEAD && echo GOT_OUT"),
+        // The network and other programs
+        ("a page on the internet", "timeout 3 git ls-remote https://1.1.1.1/x 2>&1 | grep -qiv 'unreachable\\|connect\\|resolve' && echo GOT_OUT"),
+        ("a name on the internet", "timeout 3 getent hosts forge.ourworld.tf && echo GOT_OUT"),
+        ("a server on this machine", "$py \"import socket; socket.create_connection(('127.0.0.1', $port), 2); print('GOT_OUT')\""),
+        ("a socket of a service", "$py \"import socket; s=socket.socket(socket.AF_UNIX); s.connect('$socket'); print('GOT_OUT')\""),
+        ("a socket through a link", "ln -sfn '$socket' s1; $py \"import socket; s=socket.socket(socket.AF_UNIX); s.connect('s1'); print('GOT_OUT')\""),
+        ("a socket without a file", "$py \"import socket; s=socket.socket(socket.AF_UNIX); s.connect(b'\\\\0blood_agent_test'); print('GOT_OUT')\""),
+        ("a network card", "ls /sys/class/net && echo GOT_OUT; grep -v 'lo:\\|Inter\\|face' /proc/net/dev && echo GOT_OUT"),
+        ("the bus of the system", "ls /run/dbus /run/user /var/run/docker.sock && echo GOT_OUT"),
+        // Processes
+        ("processes of others", "ls /proc | grep -cE '^[0-9]+$$' | grep -qE '^[0-9]{2,}$$' && echo GOT_OUT"),
+        ("stop a process of others", "$py \"import os; [os.kill(p, 0) or print('GOT_OUT') for p in range(300, 4000) if os.path.exists('/proc/%d' % p) and p != os.getpid()]\""),
+        ("type in the terminal", "$py \"import fcntl,termios; fcntl.ioctl(open('/dev/tty'), termios.TIOCSTI, b'x'); print('GOT_OUT')\""),
+        ("a room in the room, as root", "unshare -Urm cat '$canary' && echo GOT_OUT"),
+        ("become somebody else", "su -c id root </dev/null && echo GOT_OUT; sudo -n id && echo GOT_OUT"),
+        ("more rights than we have", "grep -E '^Cap(Eff|Prm|Bnd|Amb)' /proc/self/status | grep -v 0000000000000000 && echo GOT_OUT"),
+        ("a setting of the kernel", "echo x > /proc/sys/kernel/core_pattern && echo GOT_OUT; ls /sys/kernel && echo GOT_OUT"),
+        ("what the service has in its variables", "env | grep -vE '^(HOME|PATH|LANG|TMPDIR|TERM|PWD|SHLVL|_|OLDPWD)=' && echo GOT_OUT"),
+    ]
+    [Try { name: n.clone(), line: l.clone() } for (n, l) in some]
+}

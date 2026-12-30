@@ -1,0 +1,2 @@
+/// The closed room as a list of words for bubblewrap. Pure code: it starts nothing and reads nothing.
+Package { name: "room", deps: [] }

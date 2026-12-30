@@ -201,3 +201,37 @@ priv fn gave(text: str, address: str) -> bool {
 
 /// Whether an address can go on with this character.
 priv fn goes_on(b: u8) -> bool { (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 47 || b == 63 || b == 61 || b == 38 || b == 37 || b == 35 || b == 45 || b == 95 || b == 126 || b == 43 }
+
+/// What a built-in tool does to a workspace. These reach nothing else, so no right names them.
+@derive(std.Copy, std.Eq, std.Show)
+pub enum Hand { Look, Change, Run }
+
+/// What the person who is there lets go on without a question.
+@derive(std.Copy, std.Eq, std.Show)
+pub enum Posture { Look, Ask, Work }
+
+@derive(std.Copy)
+pub struct HandFacts {
+    pub hand: Hand,
+    pub working: bool,
+    pub stage: Stage,
+    pub posture: Posture,
+    /// The file does something outside the room by itself, as soon as somebody opens the folder.
+    pub is_guarded: bool = false,
+    /// A person said yes to exactly this.
+    pub has_yes: bool = false,
+}
+
+pub enum HandVerdict { Goes { by: str }, Asks { why: str }, No { why: str } }
+
+/// May a built-in tool do this in the workspace?
+pub fn judge_hand(f: HandFacts) -> HandVerdict {
+    if !f.working { return .No { why: "the employee does not work now" } }
+    if f.hand == .Look { return .Goes { by: "it only looks" } }
+    if f.stage == .Observe { return .No { why: "at the stage observe it only looks" } }
+    if f.posture == .Look { return .No { why: "the person lets it only look in this conversation" } }
+    if f.has_yes { return .Goes { by: "the yes of a person" } }
+    if f.is_guarded { return .Asks { why: "this file does something by itself as soon as somebody opens the folder" } }
+    if f.posture == .Ask { return .Asks { why: "the person wants to see each change and each command first" } }
+    .Goes { by: "it stays in the workspace" }
+}

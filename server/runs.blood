@@ -1,0 +1,247 @@
+/// Commands in the room. A command is a row; a runner takes it, and whoever wants to know looks at the row.
+///
+/// A runner waits for its command. When this program ends, however it ends, the kernel ends the room with it.
+namespace agent.workspace
+
+priv const COMMANDS_TABLE: str = "
+CREATE TABLE IF NOT EXISTS agent_command (workspace_sid TEXT NOT NULL, nr INTEGER NOT NULL, task_sid TEXT NOT NULL, call_id TEXT NOT NULL, begun INTEGER NOT NULL, ended INTEGER NOT NULL, stop INTEGER NOT NULL, row TEXT NOT NULL, PRIMARY KEY (workspace_sid, nr));
+CREATE INDEX IF NOT EXISTS agent_command_open ON agent_command (ended, begun);
+"
+pub fn make_command_table() needs { sql.Db } fails { rpcbin.Fault } { sql.exec_script(COMMANDS_TABLE) catch { e => fail store.broken(e) } }
+
+/// More output than this stops a command: nobody reads it, and it fills the disk.
+priv const OUTPUT_MOST: u64 = 67_108_864
+/// What is shown of a long output: its beginning, and more of its end.
+priv const HEAD: u64 = 16_384
+priv const TAIL: u64 = 32_768
+
+@derive(sql.Row)
+priv struct CommandRow { row: str }
+
+priv fn read(r: CommandRow) -> Command fails { rpcbin.Fault } { std.json.decode<Command>(r.row) catch { e => fail rpcbin.Fault { status: 1, code: -32603, text: "a command cannot be read: $e" } } }
+
+pub fn commands_of(workspace_sid: str) -> Vec<Command> needs { sql.Db } fails { rpcbin.Fault } {
+    let rows: Vec<CommandRow> = sql"SELECT row FROM agent_command WHERE workspace_sid = $workspace_sid ORDER BY nr".query_as<CommandRow>() catch { e => fail store.broken(e) }
+    let out: Vec<Command> = []
+    for r in rows { out.push(read(r)?) }
+    out
+}
+
+pub fn command_of(workspace_sid: str, nr: u32) -> Command needs { sql.Db } fails { rpcbin.Fault } {
+    let n = nr.to_i64()
+    let rows: Vec<CommandRow> = sql"SELECT row FROM agent_command WHERE workspace_sid = $workspace_sid AND nr = $n".query_as<CommandRow>() catch { e => fail store.broken(e) }
+    if rows.is_empty() { fail agent.missing("there is no command $nr") }
+    read(rows[0])?
+}
+
+/// Puts a command in the row for a runner. The same call of a model gives the same command: it is never run twice.
+pub fn begin_command(w: Workspace, task_sid: str, call_id: str, line: str, background: bool) -> Command needs { sql.Db, std.sys.Clock } fails { rpcbin.Fault } {
+    let sid = (w.sid ?? "").clone()
+    if !call_id.is_empty() {
+        let same: Vec<CommandRow> = sql"SELECT row FROM agent_command WHERE workspace_sid = $sid AND task_sid = $task_sid AND call_id = $call_id".query_as<CommandRow>() catch { e => fail store.broken(e) }
+        if !same.is_empty() { return read(same[0])? }
+    }
+    let nr = ((sql"SELECT COALESCE(MAX(nr), 0) FROM agent_command WHERE workspace_sid = $sid".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0) + 1
+    let c = Command { workspace_sid: sid.clone(), nr: nr.to_u32(), task_sid: task_sid.clone(), line: line.clone(), background, state: .Running, exit_code: -1, started_at: agent.now() }
+    let row = std.json.encode(c)
+    let _ = sql"INSERT INTO agent_command (workspace_sid, nr, task_sid, call_id, begun, ended, stop, row) VALUES ($sid, $nr, $task_sid, $call_id, 0, 0, 0, $row)".exec() catch { e => fail store.broken(e) }
+    c
+}
+
+/// Asks the runner to stop it. The row says when it did.
+pub fn stop_command(workspace_sid: str, nr: u32) needs { sql.Db } fails { rpcbin.Fault } {
+    let n = nr.to_i64()
+    let _ = sql"UPDATE agent_command SET stop = 1 WHERE workspace_sid = $workspace_sid AND nr = $n AND ended = 0".exec() catch { e => fail store.broken(e) }
+}
+
+/// At the end of a task all its commands end. In the transaction of the caller.
+pub fn stop_all_of(task_sid: str) needs { sql.Db } fails { rpcbin.Fault } {
+    if task_sid.is_empty() { return }
+    let _ = sql"UPDATE agent_command SET stop = 1 WHERE task_sid = $task_sid AND ended = 0".exec() catch { e => fail store.broken(e) }
+}
+
+priv fn write(c: Command) needs { sql.Db } fails { rpcbin.Fault } {
+    let row = std.json.encode(c)
+    let sid = c.workspace_sid.clone()
+    let n = c.nr.to_i64()
+    let ended: i64 = if c.state == .Running { 0 } else { 1 }
+    let _ = sql"UPDATE agent_command SET row = $row, ended = $ended WHERE workspace_sid = $sid AND nr = $n".exec() catch { e => fail store.broken(e) }
+}
+
+/// After a stop of this program: what ran is gone, because the room ended with us. Nothing is run again by itself.
+pub fn recover_commands() needs { sql.Db } fails { rpcbin.Fault } {
+    let rows: Vec<CommandRow> = sql"SELECT row FROM agent_command WHERE ended = 0".query_as<CommandRow>() catch { e => fail store.broken(e) }
+    for r in rows {
+        let c = read(r)?
+        c.state = .Stopped
+        c.output = "[the program that runs commands was stopped, and this command with it. How far it came is not known]"
+        write(c)?
+    }
+}
+
+priv fn is_told_to_stop(c: Command) -> bool needs { sql.Db } {
+    let sid = c.workspace_sid.clone()
+    let n = c.nr.to_i64()
+    // The database is busy: it is asked again in a moment.
+    let told: Result<Option<i64>, sql.Error> = try sql"SELECT stop FROM agent_command WHERE workspace_sid = $sid AND nr = $n".scalar_opt<i64>()
+    match told { .Ok(x) => (x ?? 0) != 0, .Err(_) => false }
+}
+
+/// How a program ended, or why we ended it.
+priv struct Ended { state: CommandState, code: i32, why: str = "" }
+
+priv fn waited(words: Vec<str>, log: str, most_s: i64, c: Command) -> Ended needs { sql.Db, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault } {
+    let cmd = agent.command_of(words)
+    let out = std.sys.Stream.File { path: log.clone() }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: out.clone(), stderr: out, own_group: true, reset_sigpipe: true }) catch { std.sys.IoError { kind, .. } => fail rpcbin.Fault { status: 1, code: -32603, text: "the room cannot be made: $kind. Nothing was run" } }
+    let until = std.time.wall_ns() + most_s * 1_000_000_000
+    let end: Option<Ended> = .None
+    while end is .None {
+        match try std.sys.IoChild.wait_within(mut child, 60_000_000) {
+            .Ok(.Some(e)) => end = .Some(Ended { state: .Ended, code: agent.code_of(e) }),
+            .Err(_) => end = .Some(Ended { state: .Stopped, code: -1, why: "nobody knows how it ended" }),
+            .Ok(.None) => {
+                let size = match try std.sys.Fs.stat(log) { .Ok(s) => s.len, .Err(_) => 0 }
+                if (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { end = .Some(Ended { state: .Stopped, code: -1, why: "the service stops" }) }
+                else if is_told_to_stop(c) { end = .Some(Ended { state: .Stopped, code: -1, why: "stopped" }) }
+                else if std.time.wall_ns() > until { end = .Some(Ended { state: .Timeout, code: -1, why: "stopped after $most_s seconds" }) }
+                else if size > OUTPUT_MOST { end = .Some(Ended { state: .Stopped, code: -1, why: "stopped: it wrote more than ${OUTPUT_MOST / 1_048_576} MB" }) }
+            },
+        }
+    }
+    // Also when it ended by itself: this takes the handle back, and ends what is left of the group.
+    std.sys.IoChild.abort(move child)
+    end ?? Ended { state: .Stopped, code: -1 }
+}
+
+/// Head and tail of an output, and whether something is missing in between.
+pub fn ends_of(text: str) -> (str, bool) {
+    if text.len() <= HEAD + TAIL { return (text.clone(), false) }
+    let from = text.floor_char_boundary(text.len() - TAIL)
+    ("${agent.cut(text, HEAD)}\n[${from - HEAD} bytes are left out here]\n${text[from..text.len()].clone()}", true)
+}
+
+/// Files that do nothing in the room, and much outside it, as soon as somebody opens the folder.
+pub const GUARDED: [str; 14] = [".git", ".envrc", ".vscode", ".idea", ".claude", ".cursor", ".zed", ".devcontainer", ".forgejo", ".github", ".gitea", ".gitlab-ci.yml", ".gitmodules", ".gitattributes"]
+
+/// Whether a path in the workspace is guarded: by one of the fixed names, anywhere in it, or by a pattern of the profile.
+pub fn is_guarded(path: str, more: Vec<str>) -> bool {
+    let low = std.text.lower(path)
+    let parts = low.split("/")
+    for p in parts { for g in GUARDED { if p == g { return true } } }
+    for m in more {
+        let x = std.text.lower(m)
+        if x.ends_with("/**") { let head = x[0..x.len() - 3].clone(); if low == head || low.starts_with("$head/") { return true } }
+        else if x.starts_with("*") { if parts[parts.len() - 1].ends_with(x[1..x.len()].clone()) { return true } }
+        else if low == x || parts[parts.len() - 1] == x { return true }
+    }
+    false
+}
+
+/// A Git folder that a command made, and that would start a program as soon as somebody uses Git in it, is moved out of
+/// the workspace. Only when it changed since `$1`; one with nothing but the usual settings stays.
+priv const ASIDE: str = "
+find . -path ./.git -prune -o \\( -name config -o -name config.worktree \\) -type f -print0 | while IFS= read -r -d '' c; do
+    d=$$(dirname \"$$c\")
+    [ -e \"$$d/HEAD\" ] && { [ -d \"$$d/objects\" ] || [ -e \"$$d/commondir\" ]; } || continue
+    [ -n \"$$(find \"$$d/config\" \"$$d/HEAD\" \"$$d/hooks\" \"$$d\" -maxdepth 1 -newerct \"@$$1\" -print -quit 2>/dev/null)\" ] || continue
+    bad=$$(grep -vE '^[[:space:]]*([#;].*)?$$|^[[:space:]]*\\[(core|init|user|remote \"[^\"]*\"|branch \"[^\"]*\")\\][[:space:]]*$$|^[[:space:]]*(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|url|fetch|remote|merge|name|email|defaultBranch)[[:space:]]*=' \"$$c\"; grep -E 'ext::' \"$$c\"; find \"$$d/hooks\" -type f ! -name '*.sample' 2>/dev/null)
+    [ -n \"$$bad\" ] || continue
+    mkdir -p /store/aside
+    n=/store/aside/$$(date +%s%N)
+    mv \"$$d\" \"$$n\" && printf '%s\\0' \"$$d\"
+done
+"
+
+priv fn put_aside(w: Workspace, since: i64) -> Vec<str> needs { agent.Home, agent.Hands, std.sys.Fs } fails { rpcbin.Fault } {
+    let r = agent.Hands.run(words_in(walls_for_store(w, true), ["bash", "-c", ASIDE, "bash", "${since - 1}"])?, 120)?
+    if r.code != 0 && r.code != 1 { fail rpcbin.Fault { status: 1, code: -32603, text: "the folder could not be looked through after the command: ${agent.cut(r.err, 300)}" } }
+    [p.clone() for p in r.out.split("\0") if !p.is_empty()]
+}
+
+/// One command, from its row to its end. What it changed is a moment to go back to.
+priv fn ran(c: Command) -> Command
+    needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Process, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault }
+{
+    let w = store.get<Workspace>(c.workspace_sid)?
+    still_there(w)?
+    let before = picture(w)?
+    let words = words_in(walls_of(w), ["sh", "-c", c.line.clone()])?
+    let log = "${own_of(c.workspace_sid)}/out/${c.nr}.log"
+    let begun = agent.now().secs
+    let from = std.time.wall_ns()
+    let end = waited(words, log, w.room.command_s.to_i64(), c)?
+    let ms = ((std.time.wall_ns() - from) / 1_000_000).to_u32()
+    let bytes = std.sys.Fs.read(log) catch { std.sys.IoError { .. } => [] }
+    std.sys.Fs.remove(log) ?? ()
+    let text = agent.without_keys(std.text.from_utf8_lossy(bytes))
+    let aside = put_aside(w, begun)?
+    let after = picture(w)?
+    keep_point(c.workspace_sid, c.task_sid, c.nr, before, after)?
+    let notes: Vec<str> = []
+    if !end.why.is_empty() { notes.push("[${end.why}]") }
+    for a in aside { notes.push("[$a is a Git folder that would start a program outside this room. It was moved away]") }
+    if before != after {
+        let changed = differ(w, [(before, after)])?
+        let guarded = [n.clone() for n in changed[0].items() if is_guarded(n, w.room.guarded)]
+        if !guarded.is_empty() { notes.push("[it changed files that need the eye of a person: ${std.text.join(guarded, ", ")}]") }
+    }
+    let x = c.clone()
+    x.state = end.state
+    x.exit_code = end.code
+    x.ms = ms
+    let (short, is_cut) = ends_of(text)
+    x.output = if notes.is_empty() { short } else { "$short\n${std.text.join(notes, "\n")}" }
+    if is_cut { x.full = agent.work.keep_text(text)? }
+    x
+}
+
+priv fn take_command() -> Option<Command> needs { sql.Db } fails { rpcbin.Fault } {
+    let open = (sql"SELECT COUNT(*) FROM agent_command WHERE ended = 0 AND begun = 0".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
+    if open == 0 { return .None }
+    let rows: Vec<CommandRow> = sql"UPDATE agent_command SET begun = 1 WHERE rowid = (SELECT rowid FROM agent_command WHERE ended = 0 AND begun = 0 ORDER BY rowid LIMIT 1) RETURNING row".query_as<CommandRow>() catch { e => fail store.broken(e) }
+    if rows.is_empty() { .None } else { .Some(read(rows[0])?) }
+}
+
+/// Runs commands until it is told to stop.
+pub fn run_commands()
+    needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks }
+{
+    while (try std.tasks.sleep(std.time.millis(50))) is .Ok(_) {
+        try {
+            if take_command()? is .Some(c) {
+                let done = ran(c) catch { rpcbin.Fault { text, .. } => { let x = c.clone(); x.state = .Stopped; x.output = "[$text]"; x } }
+                write(done)?
+            }
+        } catch { rpcbin.Fault { text, .. } => std.sys.Stdio.eprintln("a command: $text") }
+    }
+}
+
+/// Waits until a command is over, at most so long. Gives it as it is then.
+pub fn wait_command(workspace_sid: str, nr: u32, most_ms: i64) -> Command needs { agent.Home, sql.Db, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } fails { rpcbin.Fault } {
+    let until = std.time.wall_ns() + most_ms * 1_000_000
+    let c = command_of(workspace_sid, nr)?
+    while c.state == .Running && std.time.wall_ns() < until {
+        if (try std.tasks.sleep(std.time.millis(40))) is .Err(_) { break }
+        c = command_of(workspace_sid, nr)?
+    }
+    if c.state == .Running {
+        let bytes = std.sys.Fs.read("${own_of(workspace_sid)}/out/$nr.log") catch { std.sys.IoError { .. } => [] }
+        let (short, _) = ends_of(agent.without_keys(std.text.from_utf8_lossy(bytes)))
+        c.output = short
+        c.ms = ((agent.now().secs - c.started_at.secs) * 1000).to_u32()
+    }
+    c
+}
+
+test "the end of a long output is there" {
+    let (all, a) = ends_of("short")
+    assert all == "short" && !a
+    let (cut, b) = ends_of("${"a".repeat(60_000)}THE END")
+    assert b && cut.ends_with("THE END") && cut.starts_with("aaa") && cut.len() < 50_000
+}
+
+test "files that start something outside are guarded, wherever they are" {
+    for p in [".git/config", "sub/.git/hooks/x", ".envrc", "a/.vscode/tasks.json", ".GIT/config", ".forgejo/workflows/x.yml", "Makefile", "sub/Makefile", "repo.mk"] { assert is_guarded(p, ["Makefile", "*.mk", ".forgejo/**"]) }
+    for p in ["src/main.rs", "git/config", "a.git.txt", "makefiles/x", "environment"] { assert !is_guarded(p, ["Makefile", "*.mk"]) }
+}

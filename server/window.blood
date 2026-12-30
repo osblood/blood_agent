@@ -1,0 +1,107 @@
+/// The windows of a person: the plain terminal (`talk`) and an editor (`acp`). They hold nothing: the work is in the
+/// server and goes on when a window closes. A stream only says that there is something to look at; what it is, is read
+/// from the rows. So a stream that breaks loses nothing but the live text.
+namespace agent.window
+
+/// What can come in while we wait.
+pub enum Come { Line { text: str }, Closed, Text { task: str, text: str }, Look { task: str } }
+
+@derive(std.Json)
+priv struct TextEvent { text: str = "" }
+
+/// Gives each line of the input. The end of it comes as `Closed`.
+priv fn read_lines(to: std.sync.Channel<Come>) needs { std.sys.Stdio } {
+    // Whole lines only: a character can come in two parts.
+    let rest: Vec<u8> = []
+    while true {
+        let new = std.bytes.Bytes.new()
+        let n = std.sys.Stdio.read_in(mut new) catch { std.sys.IoError { .. } => 0 }
+        if n == 0 { break }
+        for b in std.bytes.Bytes.into_vec(move new) {
+            if b != 10 { rest.push(b); continue }
+            let _ = to.try_send(Come.Line { text: std.text.trim(std.text.from_utf8_lossy(rest)) })
+            rest = []
+        }
+    }
+    let _ = to.try_send(Come.Closed)
+}
+
+priv fn stream_id() -> Vec<u8> { for m in agent.rpc_methods(agent.NAME) { if m.full == "${agent.NAME}/work/task_follow" { return m.id.clone() } }; [] }
+
+/// Says when there is something new in a task, until the task is over or nobody wants to know.
+priv fn follow(peer: rpcbin.Peer, task: str, to: std.sync.Channel<Come>) needs { std.sys.Net, std.tasks.Tasks } {
+    while true {
+        let is_over = followed(peer, task, to) catch { rpcbin.Fault { .. } => false }
+        let _ = to.try_send(Come.Look { task: task.clone() })
+        if is_over || (try std.tasks.sleep(std.time.millis(400))) is .Err(_) { return }
+    }
+}
+
+priv fn followed(peer: rpcbin.Peer, task: str, to: std.sync.Channel<Come>) -> bool needs { std.sys.Net } fails { rpcbin.Fault } {
+    let l = rpcbin.listen(peer, stream_id(), [("task_sid", task.clone())], "")?
+    defer rpcbin.Listening.close(move l)
+    let _ = to.try_send(Come.Look { task: task.clone() })
+    while l.next()? is .Some(e) {
+        if e.name == "task.text" {
+            let t = std.json.decode<TextEvent>(e.json) catch { std.json.Bad { .. } => continue }
+            if !t.text.is_empty() { let _ = to.try_send(Come.Text { task: task.clone(), text: t.text.clone() }) }
+        } else { let _ = to.try_send(Come.Look { task: task.clone() }) }
+        if e.name == "task.done" { return true }
+    }
+    false
+}
+
+priv fn one_window(peer: rpcbin.Peer, come: std.sync.Channel<Come>, args: Vec<str>) -> u8
+    needs { agent.chat.ChatApi, agent.work.WorkApi, agent.work.WorkRows, agent.approval.ApprovalApi, agent.workspace.WorkspaceApi, std.sys.Net, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault }
+{ if args[0] == "acp" { serve_editor(peer, come)? } else { talk(peer, come, args)? } }
+
+/// `talk` or `acp`. Ends the program itself: a read of the input cannot be stopped.
+pub fn open(peer: rpcbin.Peer, args: Vec<str>) -> u8
+    needs { agent.chat.ChatApi, agent.work.WorkApi, agent.work.WorkRows, agent.approval.ApprovalApi, agent.workspace.WorkspaceApi, std.sys.Net, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Process, std.tasks.Tasks } fails { rpcbin.Fault }
+{
+    let come: std.sync.Channel<Come> = std.sync.Channel.new(0)
+    let r: Result<u8, rpcbin.Fault> = scope {
+        let lines = fork { read_lines(come) }
+        let r = try one_window(peer, come, args)
+        if r is .Err(f) { std.sys.Stdio.eprintln(f.text) }
+        std.sys.Process.exit(match r { .Ok(n) => n, .Err(_) => 1 })
+        std.tasks.Task.cancel(move lines)
+        r
+    }
+    std.sync.Channel.release(move come)
+    r?
+}
+
+/// What is new in a task since the last look.
+pub struct News { pub steps: Vec<agent.work.Step>, pub task: agent.work.Task, pub question: Option<agent.approval.Proposal> }
+
+priv fn news_of(task: str, mut seen: u32) -> News needs { agent.work.WorkApi, agent.work.WorkRows, agent.approval.ApprovalApi } fails { rpcbin.Fault } {
+    let out: Vec<agent.work.Step> = []
+    // The row first: a step that comes after it is seen at the next look.
+    let t = agent.work.WorkRows.task_get(task)?
+    while true {
+        let some = agent.work.WorkApi.task_steps(agent.work.StepsReq { task_sid: task.clone(), after: seen, limit: 200 })?
+        if some.is_empty() { break }
+        for s in some { seen = s.nr; out.push(s.clone()) }
+    }
+    let q: Option<agent.approval.Proposal> = .None
+    if t.state == .Waiting { for p in agent.approval.ApprovalApi.proposal_mine()? { if p.sid == .Some(t.waits_for.clone()) { q = .Some(p.clone()) } } }
+    News { steps: out, task: t, question: q }
+}
+
+/// One line for one thing that was done.
+pub fn short_step(s: agent.work.Step) -> str {
+    let v = std.json.Value.parse(s.input) ?? std.json.Value.Null
+    let what = ""
+    for k in ["line", "path", "pattern", "name", "nr"] { if what.is_empty() { if v.get_first_view(k) is .Some(x) { what = x.as_str() ?? x.encode() } } }
+    let first = ""
+    for l in s.output.split("\n") { if first.is_empty() { first = l.clone() } }
+    "${s.what} ${agent.cut(what.replace("\n", " "), 120)}  ${agent.cut(first, 100)}"
+}
+
+/// Old and new of an edit, or nothing.
+pub fn change_in(s: agent.work.Step) -> Option<(str, str, str)> {
+    if (s.what != "edit_file" && s.what != "write_file") || !s.output.contains(" is written") { return .None }
+    let v = std.json.Value.parse(s.input) ?? std.json.Value.Null
+    .Some((text_in(v, "path"), text_in(v, "old"), if s.what == "edit_file" { text_in(v, "new") } else { text_in(v, "text") }))
+}

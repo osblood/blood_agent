@@ -1,0 +1,61 @@
+namespace room
+
+priv fn walls() -> Walls { Walls { folder: "/home/ann/hero/code/x" } }
+priv fn refused(w: Walls) -> bool { let r: Result<Vec<str>, Unsafe> = try words(w, ["true"]); r is .Err(_) }
+
+test "the walls are always there" {
+    let w = words(walls(), ["sh", "-c", "id"])?
+    for must in ["--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--cap-drop"] { assert w.contains(must) }
+    assert !w.contains("--share-net") && !w.contains("--dev-bind")
+    // The command is behind the end of the options, whatever it is.
+    let end = w.len() - 3
+    assert w[end] == "sh" && w[end - 1] == "--"
+    let odd = words(walls(), ["--share-net", "--bind", "/", "/"])?
+    let first: u64 = 0
+    while odd[first] != "--" { first += 1 }
+    assert !odd.slice(0, first).contains("--share-net")
+}
+
+test "only the workspace can be written" {
+    let w = walls()
+    w.has_git = true
+    let all = words(w, ["true"])?
+    let written: Vec<str> = []
+    for i in 0..all.len() { if all[i] == "--bind" { written.push(all[i + 1].clone()) } }
+    assert written == ["/home/ann/hero/code/x"]
+    // `.git` is laid over the workspace, after it.
+    let at: u64 = 0
+    for i in 0..all.len() { if all[i] == "/home/ann/hero/code/x/.git" { at = i } }
+    assert at > 0 && all[at - 2] == "--ro-bind"
+    w.writes = false
+    assert !words(w, ["true"])?.contains("--bind")
+}
+
+test "no place with keys or sockets comes in" {
+    for p in ["/", "/home", "/home/ann", "/home/ann/hero", "/home/ann/hero/var", "/home/ann/hero/var/x", "/home/ann/.ssh", "/home/ann/.config/x", "/etc/x", "/run/user", "/proc/1", "/root", "/tmp", "relative", "/a/../b", "/a//b", "/a/", ""] {
+        let w = walls()
+        w.folder = p.clone()
+        assert refused(w)
+        let r = walls()
+        r.reads = [Seen { outside: p.clone(), inside: "/opt/x" }]
+        assert refused(r)
+    }
+    assert wrong_place("/home/ann/.sshx") == "" && wrong_place("/home/ann/hero/code/y") == ""
+}
+
+test "nothing lies over the workspace, the system or the home" {
+    for p in ["/home/ann/hero/code/x", "/home/ann/hero/code/x/sub", "/home/ann", "/usr", "/usr/bin", "/proc", "/dev/x"] {
+        let w = walls()
+        w.reads = [Seen { outside: "/home/ann/hero/code/y", inside: p.clone() }]
+        assert refused(w)
+    }
+    let w = walls()
+    w.home = "/home/ann/hero/var"
+    assert refused(w)
+    w.home = "/home/ann/hero/var/blood_agent/workspaces/0001/home"
+    assert !refused(w)
+    w.store = "/home/ann/.ssh"
+    assert refused(w)
+}
+
+test "there are forty tries" { assert tries("/a", "/b", "/c", 1).len() == 40 }

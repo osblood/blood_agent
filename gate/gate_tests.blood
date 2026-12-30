@@ -169,3 +169,18 @@ test "the permission is for these arguments" {
     let .Yes { passed } = judge(f) else { assert false; return }
     assert passed.args() == f.args && passed.method() == FETCH && passed.right() == FETCH
 }
+
+priv fn hand_word(f: HandFacts) -> str { match judge_hand(f) { .Goes { .. } => "goes", .Asks { .. } => "asks", .No { .. } => "no" } }
+
+test "the hands: who may look, change and run" {
+    let base = HandFacts { hand: .Look, working: true, stage: .Observe, posture: .Look }
+    assert hand_word(base) == "goes"
+    for h in [Hand.Change, Hand.Run] {
+        for (stage, posture, guarded, yes, want) in [
+            (Stage.Observe, Posture.Work, false, true, "no"), (Stage.Act, Posture.Look, false, true, "no"),
+            (Stage.Propose, Posture.Work, false, false, "goes"), (Stage.Propose, Posture.Ask, false, false, "asks"), (Stage.Act, Posture.Work, true, false, "asks"),
+            (Stage.Propose, Posture.Ask, true, true, "goes"),
+        ] { assert hand_word(HandFacts { hand: h, working: true, stage, posture, is_guarded: guarded, has_yes: yes }) == want }
+        assert hand_word(HandFacts { hand: h, working: false, stage: .Act, posture: .Work }) == "no"
+    }
+}

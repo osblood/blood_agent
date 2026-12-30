@@ -1,12 +1,155 @@
-/// What the domain `chat` does. This file is yours: `oschema` made it once, and never writes it again.
+/// Conversations. What a person says becomes a task, and the answer of the task a message. All work goes the one way.
 namespace agent.chat
 
-pub layer ChatApi.Live: ChatApi {
-    fn chat_open(req: OpenReq) -> Conversation fails { rpcbin.Fault } { rpcbin.not_made("chat_open")? }
-    fn chat_posture(req: PostureReq) -> Conversation fails { rpcbin.Fault } { rpcbin.not_made("chat_posture")? }
-    fn chat_say(req: SayReq) -> SayResult fails { rpcbin.Fault } { rpcbin.not_made("chat_say")? }
-    fn chat_read(req: ReadReq) -> std.Vec<Message> fails { rpcbin.Fault } { rpcbin.not_made("chat_read")? }
-    fn chat_mine(archived: bool) -> std.Vec<Conversation> fails { rpcbin.Fault } { rpcbin.not_made("chat_mine")? }
-    fn chat_archive(conversation_sid: str) -> Conversation fails { rpcbin.Fault } { rpcbin.not_made("chat_archive")? }
-    fn chat_delete(conversation_sid: str) -> bool fails { rpcbin.Fault } { rpcbin.not_made("chat_delete")? }
+/// How much of what was said before goes along with a new question.
+priv const BEFORE_MOST: u64 = 24_000
+
+priv fn messages_of(conversation_sid: str) -> Vec<Message> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let all = store.having<Message>([store.word_cell("conversation_sid", conversation_sid)])?
+    all.sort_by() { a, b => a.nr.cmp(b.nr) }
+    all
+}
+
+priv fn put(m: Message) -> Message needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let last: u32 = 0
+    for x in messages_of(m.conversation_sid)? { last = x.nr }
+    let x = m.clone()
+    x.nr = last + 1
+    store.put<Message>(x)?
+}
+
+/// The answer of a task, as a message of its conversation. In the transaction that ends the task.
+pub fn answered(t: agent.work.Task) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    if t.source != .Person || t.source_sid.is_empty() || store.find<Conversation>(t.source_sid)? is .None { return }
+    let is_answer = t.state == .Done
+    let _ = put(Message { conversation_sid: t.source_sid.clone(), nr: 0, speaker: if is_answer { .Employee } else { .Note }, employee_sid: t.employee_sid.clone(), text: if is_answer { t.answer.clone() } else { t.error.clone() }, items: [], task_sid: (t.sid ?? "").clone() })?
+}
+
+/// What was said before this task, as one message for the model. The newest that fit.
+pub fn before(t: agent.work.Task) -> Option<models.AiChatMessage> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let lines: Vec<str> = []
+    let size: u64 = 0
+    let all = [m.clone() for m in messages_of(t.source_sid)? if (rpcbin.number_of(m.task_sid) ?? 0) < (rpcbin.number_of(t.sid ?? "") ?? 0)]
+    for i in 0..all.len() {
+        let m = all[all.len() - 1 - i]
+        let line = "${match m.speaker { .Person => "They said", .Employee => "You answered", .Note => "Note" }}: ${agent.cut(m.text, 6000)}"
+        size += line.len()
+        if size > BEFORE_MOST { break }
+        lines.push(line)
+    }
+    if lines.is_empty() { return .None }
+    lines.reverse()
+    .Some(agent.work.user("# What was said before in this conversation\n\n${std.text.join(lines, "\n\n")}"))
+}
+
+priv fn mine(conversation_sid: str) -> Conversation needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
+    let c = store.get<Conversation>(conversation_sid)?
+    if c.person != agent.person()? { fail store.not_found("conversation", conversation_sid) }
+    c
+}
+
+/// The one who answers: by name, or the first who works for this person and has a skill of the right kind.
+priv fn who_answers(name: str, person: str, with_folder: bool) -> agent.staff.Employee needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let want: agent.persona.Place = if with_folder { .Beside } else { .None }
+    let some: Vec<agent.staff.Employee> = if name.is_empty() { store.all<agent.staff.Employee>()? } else { let one: Vec<agent.staff.Employee> = [agent.staff.named(name)?]; one }
+    for e in some {
+        if e.state != .Working || !(person == agent.BOX || e.reports_to == person || e.deputy == person || e.works_for.contains(person)) { continue }
+        for s in store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile.skills { if s.place == want && agent.work.not_yet(s) is .None { return e.clone() } }
+    }
+    let what = if with_folder { "works with a person in a folder" } else { "talks" }
+    fail store.refused(if name.is_empty() { "nobody who works for you $what. Hire one: blood_agent hire coder NAME --all" } else { "$name does not work for you, or is not one who $what" })
+}
+
+/// The work under way in a conversation, when there is any.
+priv fn now_on(c: Conversation) -> Option<agent.work.Task> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    for t in store.having<agent.work.Task>([store.word_cell("source_sid", c.sid ?? "")])? { if t.source == .Person && !agent.work.is_over(t.state) { return .Some(t.clone()) } }
+    .None
+}
+
+pub layer ChatApi.Live: ChatApi needs { rpcbin.Caller, rpcbin.Live, agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } {
+    fn chat_open(req: OpenReq) -> Conversation fails { rpcbin.Fault } {
+        let me = agent.person()?
+        let e = who_answers(req.employee, me, !req.folder.is_empty())?
+        let w: Option<agent.workspace.Workspace> = if req.folder.is_empty() { .None } else {
+            // The folder is one of this Hero, so who opens it must be who works on this Hero.
+            if !rpcbin.Caller.who().box { fail agent.not_allowed("folder: only from this Hero itself") }
+            .Some(agent.workspace.open_beside(e, me, req.folder, req.r#test)?)
+        }
+        let place = match w { .Some(x) => (x.sid ?? "").clone(), .None => "" }
+        if !place.is_empty() {
+            for c in store.having<Conversation>([store.word_cell("workspace_sid", place)])? {
+                if c.person == me && c.employee_sid == (e.sid ?? "") && !c.archived {
+                    let x = c.clone()
+                    x.posture = req.posture
+                    x.client = req.client.clone()
+                    return store.put<Conversation>(x)?
+                }
+            }
+        }
+        store.put<Conversation>(Conversation { person: me.clone(), employee_sid: (e.sid ?? "").clone(), title: if req.folder.is_empty() { "with ${e.name}" } else { req.folder.clone() }, workspace_sid: place, posture: req.posture, client: req.client.clone(), last_at: agent.now() })?
+    }
+
+    fn chat_posture(req: PostureReq) -> Conversation fails { rpcbin.Fault } {
+        let c = mine(req.conversation_sid)?
+        c.posture = req.posture
+        store.put<Conversation>(c)?
+    }
+
+    fn chat_say(req: SayReq) -> SayResult fails { rpcbin.Fault } {
+        let me = agent.person()?
+        let c = if req.conversation_sid.is_empty() {
+            let e = who_answers(req.employee, me, false)?
+            store.put<Conversation>(Conversation { person: me.clone(), employee_sid: (e.sid ?? "").clone(), title: agent.cut(req.text, 60), workspace_sid: "", client: "", last_at: agent.now() })?
+        } else { mine(req.conversation_sid)? }
+        if c.archived { fail store.refused("the conversation is put away") }
+        let sid = (c.sid ?? "").clone()
+        let text = agent.without_keys(req.text)
+        // Something said while it works goes to that work, and not beside it.
+        if now_on(c)? is .Some(t) {
+            if !req.items.is_empty() { fail store.refused("items: it works now. Wait until it is ready") }
+            let _ = agent.work.say_to(t, text)?
+            let m = put(Message { conversation_sid: sid, nr: 0, speaker: .Person, employee_sid: "", text, items: [], task_sid: (t.sid ?? "").clone() })?
+            return SayResult { message: m, task_sid: (t.sid ?? "").clone() }
+        }
+        let e = store.get<agent.staff.Employee>(c.employee_sid)?
+        let skill = ""
+        let want: agent.persona.Place = if c.workspace_sid.is_empty() { .None } else { .Beside }
+        for s in store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile.skills { if skill.is_empty() && s.place == want && agent.work.not_yet(s) is .None { skill = s.name.clone() } }
+        let t = agent.work.task_of(agent.work.TaskReq { employee: c.employee_sid.clone(), skill, text: text.clone(), inputs: req.items.clone(), source: .Person, source_sid: sid.clone(), workspace_sid: c.workspace_sid.clone() }, me)?
+        t.live = true
+        let done = store.put<agent.work.Task>(t)?
+        c.last_at = agent.now()
+        let _ = store.put<Conversation>(c)?
+        let m = put(Message { conversation_sid: sid, nr: 0, speaker: .Person, employee_sid: "", text, items: done.inputs.clone(), task_sid: (done.sid ?? "").clone() })?
+        SayResult { message: m, task_sid: (done.sid ?? "").clone() }
+    }
+
+    fn chat_read(req: ReadReq) -> std.Vec<Message> fails { rpcbin.Fault } {
+        let _ = mine(req.conversation_sid)?
+        let all = [m.clone() for m in messages_of(req.conversation_sid)? if req.before == 0 || m.nr < req.before]
+        let most = std.num.min(req.limit.to_u64(), 200)
+        if all.len() <= most { all } else { [all[i].clone() for i in all.len() - most..all.len()] }
+    }
+
+    fn chat_mine(archived: bool) -> std.Vec<Conversation> fails { rpcbin.Fault } {
+        let out = store.having<Conversation>([store.word_cell("person", agent.person()?)])?
+        out = [c.clone() for c in out if c.archived == archived]
+        out.sort_by() { a, b => b.last_at.secs.cmp(a.last_at.secs) }
+        out
+    }
+
+    fn chat_archive(conversation_sid: str) -> Conversation fails { rpcbin.Fault } {
+        let c = mine(conversation_sid)?
+        if now_on(c)? is .Some(_) { fail store.refused("it works now: stop that first") }
+        c.archived = true
+        store.put<Conversation>(c)?
+    }
+
+    fn chat_delete(conversation_sid: str) -> bool fails { rpcbin.Fault } {
+        let c = mine(conversation_sid)?
+        if now_on(c)? is .Some(_) { fail store.refused("it works now: stop that first") }
+        for m in messages_of(conversation_sid)? { let _ = store.delete<Message>(m.sid ?? "")? }
+        for t in store.having<agent.work.Task>([store.word_cell("source_sid", conversation_sid)])? { if t.source == .Person { agent.work.forget(t.sid ?? "")? } }
+        store.delete<Conversation>(conversation_sid)?
+    }
 }

@@ -1,0 +1,121 @@
+/// What a command of an employee can reach. What is not named here does not exist for it.
+///
+/// One wrong word is a hole, so this is small and touches nothing: walls in, words out. Whoever starts a command has no
+/// other way to make these words.
+namespace room
+
+/// The home in the room. Its place outside belongs to one workspace.
+pub const HOME: str = "/home/agent"
+
+/// Something from outside that can be read in the room, at this place.
+pub struct Seen { pub outside: str, pub inside: str }
+
+pub struct Walls {
+    /// The workspace, where it really is. It has the same path in the room, so that messages name real files.
+    pub folder: str,
+    /// Whether a command may write in it.
+    pub writes: bool = true,
+    /// Its `.git` is there, and can only be read.
+    pub has_git: bool = false,
+    /// Becomes [[HOME]]: caches that stay. Empty: an empty one, each time.
+    pub home: str = "",
+    pub reads: Vec<Seen> = [],
+    /// The only other place that can be written, for our own programs and never for a command of a model.
+    pub store: str = "",
+    /// Where programs are looked for, before the system.
+    pub path: Vec<str> = [],
+    /// Beside the fixed ones. No name twice.
+    pub variables: Vec<(str, str)> = [],
+    pub memory_mb: u64 = 4096,
+    pub disk_mb: u64 = 8192,
+}
+
+pub struct Unsafe { pub why: str }
+
+/// Folders of the system that nothing may be put in or taken from.
+priv const SYSTEM: [str; 12] = ["/", "/usr", "/etc", "/proc", "/sys", "/dev", "/run", "/var", "/boot", "/root", "/home", "/tmp"]
+/// What never comes in, below any home: keys, settings, and everything with a socket in it.
+priv const SECRET: [str; 11] = ["/.ssh", "/.gnupg", "/.config", "/.aws", "/.kube", "/.docker", "/.netrc", "/.git-credentials", "/.cargo/credentials", "/hero/var", "/hero/cfg"]
+
+/// `a` is `b`, or lies in it.
+pub fn is_in(a: str, b: str) -> bool { a == b || a.starts_with("$b/") }
+
+priv fn is_plain(path: str) -> bool {
+    if !path.starts_with("/") || path.contains("\0") || path.contains("\n") { return false }
+    let rest = path[1..path.len()].clone()
+    for p in rest.split("/") { if p.is_empty() || p == "." || p == ".." { return false } }
+    true
+}
+
+/// Why this place may not be in a room, or nothing.
+pub fn wrong_place(path: str) -> str {
+    if !is_plain(path) { return "$path is not a whole path" }
+    for s in SYSTEM { if path == s { return "$path is a folder of the system" } }
+    for s in ["/proc", "/sys", "/dev", "/run", "/boot", "/root", "/etc", "/var/run", "/var/lib"] { if is_in(path, s) { return "$path is in $s" } }
+    // A home is `/home/<name>`: as a whole it holds the keys.
+    let rest = path[1..path.len()].clone()
+    let parts = rest.split("/")
+    if parts.len() == 2 && parts[0] == "home" { return "$path is a whole home" }
+    if parts.len() >= 2 && parts[0] == "home" {
+        let home = "/home/${parts[1]}"
+        for s in SECRET { if is_in(path, "$home$s") || is_in("$home$s", path) { return "$path holds keys or sockets" } }
+    }
+    ""
+}
+
+/// The data of this service is in `~/hero/var`, and only these two folders of it can be in a room: see [[words]].
+priv fn wrong_own(path: str) -> str { if !is_plain(path) || !path.contains("/blood_agent/workspaces/") { "$path is no folder of a workspace" } else { "" } }
+
+priv fn put(mut out: Vec<str>, more: Vec<str>) { for m in more { out.push(m.clone()) } }
+
+/// The names of the variables in the room.
+pub fn variables(w: Walls) -> Vec<str> { let out: Vec<str> = ["HOME", "PATH", "LANG", "TMPDIR", "TERM"]; for (k, _) in w.variables { out.push(k.clone()) }; out }
+
+/// The words that start `command` in the room. The first is the program.
+pub fn words(w: Walls, command: Vec<str>) -> Vec<str> fails { Unsafe } {
+    // The copies of employees lie in the folder of this service.
+    let why = if wrong_own(w.folder).is_empty() { "" } else { wrong_place(w.folder) }
+    if !why.is_empty() { fail Unsafe { why: "the workspace: $why" } }
+    if is_in(w.folder, HOME) || is_in(HOME, w.folder) { fail Unsafe { why: "the workspace lies where the home of the room is" } }
+    if command.is_empty() { fail Unsafe { why: "there is no command" } }
+    // Limits for all of it: no file larger than the disk it may use, and no dump of its memory.
+    let out: Vec<str> = ["/usr/bin/prlimit", "--core=0", "--fsize=${w.disk_mb * 1_048_576}", "/usr/bin/nice", "-n", "5", "/usr/bin/bwrap"]
+    // No network, no processes of others, nobody to talk with. When we end, so does it.
+    put(mut out, ["--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--cap-drop", "ALL"])
+    put(mut out, ["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64"])
+    put(mut out, ["--ro-bind-try", "/etc/alternatives", "/etc/alternatives", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache"])
+    put(mut out, ["--proc", "/proc", "--dev", "/dev", "--size", "${(if w.disk_mb > 2048 { 2048 } else { w.disk_mb }) * 1_048_576}", "--tmpfs", "/tmp"])
+    if w.home.is_empty() { put(mut out, ["--tmpfs", HOME]) } else {
+        let wrong = wrong_own(w.home)
+        if !wrong.is_empty() { fail Unsafe { why: wrong } }
+        put(mut out, ["--bind", w.home.clone(), HOME])
+    }
+    for r in w.reads {
+        // One text that we wrote ourselves may come from our own folder; everything else follows the rule.
+        let wrong = if wrong_own(r.outside).is_empty() { "" } else { wrong_place(r.outside) }
+        if !wrong.is_empty() { fail Unsafe { why: wrong } }
+        if !is_plain(r.inside) || is_in(r.inside, w.folder) || is_in(w.folder, r.inside) || is_in("/usr", r.inside) || is_in(r.inside, "/usr") || is_in(r.inside, "/proc") || is_in(r.inside, "/dev") { fail Unsafe { why: "${r.inside}: nothing can be put there" } }
+        put(mut out, ["--ro-bind", r.outside.clone(), r.inside.clone()])
+    }
+    // Last, so that nothing above lies over it.
+    put(mut out, [(if w.writes { "--bind" } else { "--ro-bind" }), w.folder.clone(), w.folder.clone()])
+    if w.has_git && w.writes { put(mut out, ["--ro-bind", "${w.folder}/.git", "${w.folder}/.git"]) }
+    if !w.store.is_empty() {
+        let wrong = wrong_own(w.store)
+        if !wrong.is_empty() { fail Unsafe { why: wrong } }
+        put(mut out, ["--bind", w.store.clone(), "/store"])
+    }
+    let path: Vec<str> = [p.clone() for p in w.path]
+    path.push("/usr/bin")
+    path.push("/bin")
+    put(mut out, ["--setenv", "HOME", HOME, "--setenv", "PATH", std.text.join(path, ":"), "--setenv", "LANG", "C.UTF-8", "--setenv", "TMPDIR", "/tmp", "--setenv", "TERM", "dumb"])
+    for (k, v) in w.variables {
+        if k.is_empty() || k.contains("=") || k.contains("\0") || v.contains("\0") { fail Unsafe { why: "$k is no name for a variable" } }
+        put(mut out, ["--setenv", k.clone(), v.clone()])
+    }
+    put(mut out, ["--chdir", w.folder.clone(), "--"])
+    // In the room, where the processes of others are not counted.
+    put(mut out, ["/usr/bin/prlimit", "--nproc=4096", "--nofile=65536", "--data=${w.memory_mb * 1_048_576}", "--"])
+    put(mut out, command)
+    out
+}

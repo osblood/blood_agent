@@ -31,33 +31,54 @@ pub fn line_of(s: agent.work.Step) -> str {
 
 priv fn one_line(text: str, most: u64) -> str { let flat = std.text.trim(text.replace("\n", " ")); if flat.len() > most { "${cut(flat, most)}…" } else { flat } }
 
+/// The one line of `ask --json`.
+@derive(std.Json)
+priv struct Outcome { task_sid: str, state: agent.work.TaskState, ok: bool, answer: str, error: str, proposal_sid: str, cost_usd: f64 }
+
+/// What a script gets: 0 good, 1 failed, 3 a limit, 4 it waits for a yes, 130 stopped.
+pub fn code_for(state: agent.work.TaskState, ok: bool, error: str) -> u8 {
+    match state { .Done => if ok { 0 } else { 1 }, .Waiting => 4, .Stopped => if error.starts_with("limit") { 3 } else { 130 }, _ => 1 }
+}
+
 /// Gives a task, shows its steps on the side, and prints only the answer as output.
-priv fn ask(args: Vec<str>) -> u8 needs { agent.work.WorkApi, std.sys.Stdio } fails { rpcbin.Fault } {
+priv fn ask(args: Vec<str>) -> u8 needs { agent.work.WorkApi, agent.work.WorkRows, agent.chat.ChatApi, std.sys.Stdio, std.sys.Fs } fails { rpcbin.Fault } {
     let rest = args.clone()
     let skill = option(mut rest, "--skill") ?? ""
     let most = option(mut rest, "--usd") ?? "0"
-    let shape = option(mut rest, "--json") ?? ""
-    let quiet = flag(mut rest, "--quiet")
-    if rest.len() != 3 { fail store.refused("ask NAME TEXT") }
-    let usd = std.num.parse_f64(most) catch { _ => fail store.refused("--usd: a number") }
-    let t = agent.work.WorkApi.task_start(agent.work.TaskReq { employee: rest[1].clone(), text: rest[2].clone(), skill, answer_shape: shape, max_usd: usd, source: .Person, source_sid: "" })?
-    let sid = t.sid ?? ""
+    let shape = option(mut rest, "--shape") ?? ""
+    let folder = option(mut rest, "--in") ?? ""
+    let is_json = flag(mut rest, "--json")
+    let quiet = flag(mut rest, "--quiet") || is_json
+    if rest.len() != 3 || rest[2].starts_with("--") { std.sys.Stdio.eprintln("ask NAME TEXT"); return 2 }
+    let usd = std.num.parse_f64(most) catch { _ => { std.sys.Stdio.eprintln("--usd: a number"); return 2 } }
+    let req = agent.work.TaskReq { employee: rest[1].clone(), text: rest[2].clone(), skill, answer_shape: shape, max_usd: usd, source: .Person, source_sid: "" }
+    if !folder.is_empty() { req.workspace_sid = agent.chat.ChatApi.chat_open(agent.chat.OpenReq { employee: rest[1].clone(), folder: whole_path(folder), client: "ask", posture: .Work })?.workspace_sid.clone() }
+    let sid = agent.work.WorkApi.task_start(req)?.sid ?? ""
     if !quiet { std.sys.Stdio.eprintln("task $sid") }
     let seen: u32 = 0
     let told = false
     while true {
         let r = agent.work.WorkApi.task_wait(agent.work.TaskWaitReq { task_sid: sid.clone(), wait_ms: 700 })?
         if !quiet { for s in agent.work.WorkApi.task_steps(agent.work.StepsReq { task_sid: sid.clone(), after: seen, limit: 100 })? { std.sys.Stdio.eprintln(line_of(s)); seen = s.nr } }
-        if r.state == .Waiting && !told { std.sys.Stdio.eprintln("it waits for a yes: blood_agent mine"); told = true }
+        if r.state == .Waiting && !told && !is_json { std.sys.Stdio.eprintln("it waits for a yes: blood_agent mine"); told = true }
         if r.state != .Waiting { told = false }
-        if !r.ended { continue }
+        // A script does not wait for a person. It gets the number of the question, and can come back.
+        if !r.ended && !(is_json && r.state == .Waiting) { continue }
+        let code = code_for(r.state, r.ok, r.error)
+        if is_json {
+            let question = if r.state == .Waiting { agent.work.WorkRows.task_get(sid)?.waits_for.clone() } else { "" }
+            say(std.json.encode(Outcome { task_sid: sid.clone(), state: r.state, ok: r.ok, answer: r.answer.clone(), error: r.error.clone(), proposal_sid: question, cost_usd: r.cost_usd }))
+            return code
+        }
         if !r.answer.is_empty() { say(r.answer) }
         if !quiet { std.sys.Stdio.eprintln("${store.word(r.state)}, ${agent.audit.usd(r.cost_usd)}") }
         if !r.error.is_empty() { std.sys.Stdio.eprintln(r.error) }
-        return if r.ok { 0 } else { 1 }
+        return code
     }
     1
 }
+
+priv fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
 
 /// One question, with the exact thing.
 pub fn question_of(p: agent.approval.Proposal) -> str {
@@ -82,7 +103,7 @@ priv fn employee(name: str) -> str needs { agent.staff.StaffApi } fails { rpcbin
 
 /// `None`: no such command.
 priv fn own(args: Vec<str>) -> Option<u8>
-    needs { agent.persona.PersonaRows, agent.persona.PersonaApi, agent.staff.StaffApi, agent.work.WorkApi, agent.audit.AuditApi, agent.approval.ApprovalApi, std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { rpcbin.Fault }
+    needs { agent.persona.PersonaRows, agent.persona.PersonaApi, agent.staff.StaffApi, agent.work.WorkApi, agent.audit.AuditApi, agent.approval.ApprovalApi, agent.chat.ChatApi, agent.workspace.WorkspaceApi, agent.work.WorkRows, std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { rpcbin.Fault }
 {
     let n = args.len()
     let first = if n > 0 { args[0].clone() } else { "" }
@@ -156,15 +177,28 @@ priv fn own(args: Vec<str>) -> Option<u8>
         let c = agent.audit.AuditApi.audit_check()?
         say(if c.good { "good: ${c.entries} lines" } else { "BROKEN at line ${c.broken_at}" })
         return .Some(if c.good { 0 } else { 1 })
+    } else if first == "places" && n == 1 { for w in agent.workspace.WorkspaceApi.workspace_mine()? { say("${w.sid ?? ""}  ${store.word(w.kind)}  ${w.path}  ${w.repo}  ${w.branch}") } }
+    else if first == "room" && n == 2 {
+        let r = agent.workspace.WorkspaceApi.room_show(args[1])?
+        say("can write:\n  ${std.text.join(r.writable, "\n  ")}\ncan read:\n  ${std.text.join(r.readable, "\n  ")}\nnetwork: ${if r.network { "yes" } else { "none" }}\nsockets: none\nvariables: ${std.text.join(r.variables, ", ")}\n\n${std.text.join(r.argv, " ")}")
+    } else if first == "room-try" && n == 1 {
+        let out = agent.workspace.WorkspaceApi.room_try()?
+        if out.is_empty() { say("40 ways to get out were tried, and none works") } else { for o in out { say("GOT OUT: $o") }; return .Some(1) }
+    } else if first == "undo" && n == 2 {
+        for p in agent.workspace.WorkspaceApi.undo_list(args[1])? { say("${p.nr}  ${day_of(p.at)} ${two((p.at.secs % 86_400) / 3600)}:${two((p.at.secs % 3600) / 60)}  ${if p.task_sid.is_empty() { "a person went back" } else { "task ${p.task_sid}" }}  ${p.files} files differ from now") }
+    } else if first == "undo" && n == 3 {
+        let r = agent.workspace.WorkspaceApi.undo_to(agent.workspace.UndoReq { workspace_sid: args[1].clone(), nr: number(args[2], "the moment")?.to_u32() })?
+        say("put back: ${std.text.join(r.back, ", ")}")
+        if !r.left.is_empty() { say("left as they are, because you changed them too: ${std.text.join(r.left, ", ")}") }
     } else { return .None }
     .Some(0)
 }
 
-priv fn call(args: Vec<str>) -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+priv fn call(args: Vec<str>) -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Process, std.tasks.Tasks } {
     try {
         let peer = command_line.connect(NAME)?
         defer { command_line.disconnect(peer) ?? () }
-        let code = provide { agent.persona.PersonaRows.Remote(peer), agent.persona.PersonaApi.Remote(peer), agent.staff.StaffApi.Remote(peer), agent.work.WorkApi.Remote(peer), agent.audit.AuditApi.Remote(peer), agent.approval.ApprovalApi.Remote(peer) } { own(args)? }
+        let code = provide { agent.chat.ChatApi.Remote(peer), agent.workspace.WorkspaceApi.Remote(peer), agent.work.WorkRows.Remote(peer), agent.persona.PersonaRows.Remote(peer), agent.persona.PersonaApi.Remote(peer), agent.staff.StaffApi.Remote(peer), agent.work.WorkApi.Remote(peer), agent.audit.AuditApi.Remote(peer), agent.approval.ApprovalApi.Remote(peer) } { if args.len() > 0 && (args[0] == "acp" || args[0] == "talk") { let n: Option<u8> = .Some(agent.window.open(peer, args)?); n } else { own(args)? } }
         code ?? command_line.wrong_command(NAME)
     } catch { rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln(text); 1 } }
 }

@@ -15,7 +15,12 @@ priv const OWN: str = "
   staff                    who works here, and what they cost
   tools NAME               what an employee can call
   ask NAME TEXT            give it a task, show each step, and print the answer
-        --skill SKILL   --usd MOST   --json SCHEMA   --quiet (only the answer)
+        --skill SKILL   --usd MOST   --shape SCHEMA (the form of the answer)   --in FOLDER   --quiet (only the answer)
+        --json: one line for a script. Exit code: 0 good, 1 failed, 3 a limit, 4 waits for a yes, 130 stopped
+  talk [FOLDER] [--with NAME] [--test COMMAND] [--posture look|ask|work]    work together in a folder, from the terminal
+  acp                      the same for an editor or the Navigator: ACP over standard input and output
+  places                   the folders that are open;  room PLACE  what a command there can reach;  room-try  try to get out
+  undo PLACE [MOMENT]      the moments to go back to, or go back to one
   tasks [NAME]             the newest tasks
   mine                     what waits for your yes, with what exactly would be sent
   yes QUESTION [NOTE]      it may;  no QUESTION [NOTE]  it may not
@@ -72,7 +77,7 @@ pub fn may_call(m: rpcbin.Method, who: rpcbin.SessionInfo) fails { rpcbin.Fault 
 }
 
 /// What runs for each call. A call that writes is one transaction: all of it, or nothing.
-priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Hands, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
     fn run(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> fails { rpcbin.Fault, rpcbin.Malformed } {
         may_call(methods[index], who)?
         if methods[index].reads { return answer(index, who, params)? }
@@ -89,7 +94,7 @@ priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { rpcbin.Live,
 }
 
 /// Every domain with the layer that does its work: `Rows.Stored` is made by `oschema`, `Api.Live` is ours.
-priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> needs { rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
+priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> needs { Home, Hands, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
     provide { rpcbin.Caller.Is(who) } {
         provide {
             agent.approval.ApprovalRows.Stored, agent.approval.ApprovalApi.Live,
@@ -108,7 +113,7 @@ priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> 
     }
 }
 
-priv fn follow_for(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow needs { rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
+priv fn follow_for(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow needs { Home, Hands, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
     provide { rpcbin.Caller.Is(who) } {
         provide {
             agent.approval.ApprovalRows.Stored, agent.approval.ApprovalApi.Live,
@@ -130,9 +135,11 @@ priv fn follow_for(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> 
 /// How many tasks run at once, and how many of these places are only for people who wait.
 priv const WORKERS: u64 = 8
 priv const FOR_PEOPLE: u64 = 2
+/// How many commands run at once, in all workspaces.
+priv const RUNNERS: u64 = 6
 
 priv fn listen(server: rpcbin.Server, watch: std.sys.SignalWatcher) -> u8
-    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
 {
     let bus = rpcbin.Bus.new()
     defer rpcbin.Bus.close(move bus)
@@ -141,35 +148,37 @@ priv fn listen(server: rpcbin.Server, watch: std.sys.SignalWatcher) -> u8
 
 /// A layer can only lend what came in as a parameter.
 priv fn listen_on(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.SignalWatcher) -> u8
-    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
 {
     provide { rpcbin.Live.On(bus.state, bus.due) } { with_workers(server, bus, watch) }
 }
 
 priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.SignalWatcher) -> u8
-    needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+    needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
 {
     scope {
         let crew = fork { work_all() }
-        let code = provide { App(server.methods) } { rpcbin.serve_until_told(server, bus, watch) }
+        let code = provide { Hands.Real } { provide { App(server.methods) } { rpcbin.serve_until_told(server, bus, watch) } }
         // A call that is under way is dropped; after the start it is asked again.
         std.tasks.Task.cancel(move crew)
         code
     }
 }
 
-priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
-    provide { Model.Live, Others.Live } {
+priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
+    provide { Model.Live, Others.Live, Hands.Real } {
         scope {
             let clock = fork { agent.approval.keep_time() }
+            let runs = fork { runners_of(RUNNERS) }
             crew_of(WORKERS)
+            std.tasks.Task.cancel(move runs)
             std.tasks.Task.cancel(move clock)
         }
     }
 }
 
 /// This many workers, each in a task of its own.
-priv fn crew_of(n: u64) needs { Home, Model, Others, rpcbin.Live, sql.Db, store.Place, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
+priv fn crew_of(n: u64) needs { Home, Model, Others, Hands, rpcbin.Live, sql.Db, store.Place, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
     if n == 0 { return }
     scope {
         let one = fork { agent.work.work(n <= FOR_PEOPLE) }
@@ -178,11 +187,21 @@ priv fn crew_of(n: u64) needs { Home, Model, Others, rpcbin.Live, sql.Db, store.
     }
 }
 
+priv fn runners_of(n: u64) needs { Home, Hands, sql.Db, store.Place, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
+    if n == 0 { return }
+    scope {
+        let one = fork { agent.workspace.run_commands() }
+        runners_of(n - 1)
+        let _ = std.tasks.Task.join(move one)
+    }
+}
+
 /// The server, with the workers and the task that brings the rows to the disk.
 priv fn run(server: rpcbin.Server) -> u8
-    needs { Home, sql.Db, sql.sqlite.Sqlite, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+    needs { Home, sql.Db, sql.sqlite.Sqlite, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError, rpcbin.Fault }
 {
+    agent.workspace.recover_commands()?
     agent.work.recover()?
     let watch = rpcbin.stop_signals()?
     let code: u8 = scope {
@@ -199,6 +218,9 @@ pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio
     store.make_tables() catch { e => fail store.broken(e) }
     agent.work.make_step_tables()?
     agent.audit.make_log_tables()?
+    agent.workspace.make_undo_table()?
+    agent.workspace.make_command_table()?
+    agent.workspace.make_seen_table()?
     agent.approval.open_rows()?
     agent.audit.open_rows()?
     agent.change.open_rows()?
@@ -215,14 +237,14 @@ pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio
 
 /// `--server`: opens the rows and serves until it is told to stop.
 priv fn serve(about: command_line.About) -> u8
-    needs { std.sys.Signals, std.sys.Env, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.tasks.Tasks }
+    needs { std.sys.Signals, std.sys.Env, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
 {
     let folder = "${std.sys.Env.var("PATH_VAR") ?? "${std.sys.Env.var("HOME") ?? ""}/hero/var"}/$NAME"
     let file = "$folder/$NAME.sqlite"
     let server = rpcbin.Server { path: rpcbin.socket_of(NAME), router: rpcbin.router(), service: NAME, version: VERSION, commit: about.commit_bytes(), methods: rpc_methods(NAME), carried: about.carried.clone() }
     try {
         std.sys.Fs.make_dir_all(folder)?
-        provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(NAME, 0), Home.At(folder, rpcbin.router()) } {
+        provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(NAME, 0), Home.At(folder, rpcbin.router(), std.sys.Env.var("HOME") ?? "") } {
             open_all_rows()?
             run(server)?
         }

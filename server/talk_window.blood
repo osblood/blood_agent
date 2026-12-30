@@ -1,0 +1,108 @@
+/// The plain terminal: lines that scroll. What is typed while it works goes to the work.
+namespace agent.window
+
+priv fn say(text: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(text) }
+priv fn print(text: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out(std.bytes.of_str(text)) ?? () }
+
+/// The value of `--name VALUE`, or "".
+priv fn after(args: Vec<str>, name: str) -> str { for i in 0..args.len() { if args[i] == name && i + 1 < args.len() { return args[i + 1].clone() } }; "" }
+
+priv const KEYS: str = "Type what you want. While it works, what you type goes to it.
+/stop     stop what it does now          /undo [N]  go back; without N the moments
+/look /ask /work    how far it may go    /quit      leave; its work goes on"
+
+priv fn talk(peer: rpcbin.Peer, come: std.sync.Channel<Come>, args: Vec<str>) -> u8
+    needs { agent.chat.ChatApi, agent.work.WorkApi, agent.work.WorkRows, agent.approval.ApprovalApi, agent.workspace.WorkspaceApi, std.sys.Net, std.sys.Stdio, std.sys.Fs, std.tasks.Tasks } fails { rpcbin.Fault }
+{
+    let folder = if args.len() > 1 && !args[1].starts_with("--") { args[1].clone() } else { "." }
+    let c = agent.chat.ChatApi.chat_open(agent.chat.OpenReq { employee: after(args, "--with"), folder: std.sys.Fs.resolve(folder) ?? folder, r#test: after(args, "--test"), posture: posture_named(after(args, "--posture"))?, client: "terminal" })?
+    let sid = (c.sid ?? "").clone()
+    say("${c.title}   (${store.word(c.posture)})\n$KEYS")
+    for m in agent.chat.ChatApi.chat_read(agent.chat.ReadReq { conversation_sid: sid.clone(), before: 0, limit: 6 })? { say("${if m.speaker == .Person { "> " } else { "" }}${m.text}") }
+    while true {
+        print("\n> ")
+        match come.recv() catch { std.sync.ChannelClosed => return 0 } {
+            .Closed => return 0,
+            .Line { text } => {
+                if text.is_empty() { continue }
+                if text.starts_with("/") { if order(text, c, "") catch { rpcbin.Fault { text, .. } => { say(text); false } } { return 0 }; continue }
+                let r = agent.chat.ChatApi.chat_say(agent.chat.SayReq { conversation_sid: sid.clone(), employee: "", text, items: [] }) catch { rpcbin.Fault { text, .. } => { say(text); continue } }
+                let is_left = scope {
+                    let one = fork { follow(peer, r.task_sid, come) }
+                    let left = try watched(come, c, r.task_sid)
+                    std.tasks.Task.cancel(move one)
+                    left
+                }
+                if is_left? { return 0 }
+            },
+            _ => (),
+        }
+    }
+    0
+}
+
+pub fn posture_named(name: str) -> agent.chat.Posture fails { rpcbin.Fault } { match name { "" => .Work, "work" => .Work, "ask" => .Ask, "look" => .Look, _ => fail store.refused("--posture: look, ask or work") } }
+
+/// A line with a `/`. True: the person leaves.
+priv fn order(text: str, c: agent.chat.Conversation, task: str) -> bool needs { agent.chat.ChatApi, agent.work.WorkApi, agent.workspace.WorkspaceApi, std.sys.Stdio } fails { rpcbin.Fault } {
+    let parts = text.split(" ")
+    match parts[0] {
+        "/quit" => return true,
+        "/look" | "/ask" | "/work" => { let p = posture_named(parts[0].replace("/", ""))?; let _ = agent.chat.ChatApi.chat_posture(agent.chat.PostureReq { conversation_sid: (c.sid ?? "").clone(), posture: p })?; say("from the next step on: ${store.word(p)}") },
+        "/stop" => if task.is_empty() { say("nothing runs") } else { let _ = agent.work.WorkApi.task_stop(task)? },
+        "/undo" => if parts.len() < 2 {
+            for p in agent.workspace.WorkspaceApi.undo_list(c.workspace_sid)? { say("${p.nr}  ${p.files} files differ from now  (task ${p.task_sid})") }
+        } else {
+            let nr = std.num.parse_u64(parts[1]) catch { _ => fail store.refused("/undo N: a number") }
+            let r = agent.workspace.WorkspaceApi.undo_to(agent.workspace.UndoReq { workspace_sid: c.workspace_sid.clone(), nr: nr.to_u32() })?
+            say("put back: ${std.text.join(r.back, ", ")}")
+            if !r.left.is_empty() { say("left, because you changed them too: ${std.text.join(r.left, ", ")}") }
+        },
+        _ => say(KEYS),
+    }
+    false
+}
+
+/// Shows one task until it is over. True: the person leaves, and the work goes on.
+priv fn watched(come: std.sync.Channel<Come>, c: agent.chat.Conversation, task: str) -> bool
+    needs { agent.chat.ChatApi, agent.work.WorkApi, agent.work.WorkRows, agent.approval.ApprovalApi, agent.workspace.WorkspaceApi, std.sys.Stdio } fails { rpcbin.Fault }
+{
+    let seen: u32 = 0
+    let live = false
+    let asked = ""
+    while true {
+        match come.recv() catch { std.sync.ChannelClosed => return true } {
+            .Closed => return true,
+            .Text { text, .. } => { print(text); live = true },
+            .Look { .. } => {
+                let n = news_of(task, mut seen)?
+                for s in n.steps {
+                    if live { print("\n"); live = false }
+                    if s.kind == .Tool { say("  · ${short_step(s)}"); if change_in(s) is .Some((p, old, new)) { say(coloured(agent.workspace.as_diff(p, old, new))) } }
+                    if !s.error.is_empty() { say("  ! ${agent.cut(s.error, 300)}") }
+                }
+                if n.question is .Some(q) && (q.sid ?? "") != asked { asked = (q.sid ?? "").clone(); say("\n${agent.question_of(q)}\n\nyes, or no and why?") }
+                if agent.work.is_over(n.task.state) {
+                    if n.task.state != .Done { say("${store.word(n.task.state)}: ${n.task.error}") }
+                    say("  ${agent.audit.usd(n.task.spent_usd)}")
+                    return false
+                }
+            },
+            .Line { text } => {
+                if text.is_empty() { continue }
+                if text.starts_with("/") { if order(text, c, task)? { return true }; continue }
+                let low = std.text.lower(text)
+                if !asked.is_empty() && (low == "y" || low == "yes" || low == "n" || low == "no" || low.starts_with("no ")) {
+                    let is_yes = low.starts_with("y")
+                    let _ = agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: asked.clone(), yes: is_yes, note: if low.starts_with("no ") { text[3..text.len()].clone() } else { "" } }) catch { rpcbin.Fault { text, .. } => { say(text); continue } }
+                    asked = ""
+                } else { let _ = agent.chat.ChatApi.chat_say(agent.chat.SayReq { conversation_sid: (c.sid ?? "").clone(), employee: "", text, items: [] })? }
+            },
+        }
+    }
+    false
+}
+
+priv fn coloured(diff: str) -> str {
+    std.text.join([if l.starts_with("+") { "    \u{1b}[32m$l\u{1b}[0m" } else if l.starts_with("---") { "    $l" } else if l.starts_with("-") { "    \u{1b}[31m$l\u{1b}[0m" } else { "    $l" } for l in diff.split("\n")], "\n")
+}

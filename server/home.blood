@@ -5,10 +5,13 @@ pub shareable service Home {
     /// `$PATH_VAR/blood_agent`
     fn folder() -> str
     fn router() -> rpcbin.Peer
+    /// The home of the account that runs this Hero: its toolchains are there.
+    fn user() -> str
 }
-pub layer Home.At(path: str, peer: rpcbin.Peer): Home {
+pub layer Home.At(path: str, peer: rpcbin.Peer, home: str): Home {
     fn folder() -> str { path.clone() }
     fn router() -> rpcbin.Peer { peer.clone() }
+    fn user() -> str { home.clone() }
 }
 
 /// A session at `service` of this Hero, in the name of a person. [[BOX]]: as this Hero itself, because it asked.

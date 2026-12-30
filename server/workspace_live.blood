@@ -1,16 +1,141 @@
-/// What the domain `workspace` does. This file is yours: `oschema` made it once, and never writes it again.
+/// The methods of `workspace`. The folder of a person is opened by `chat_open`; a copy of its own comes with the work alone.
 namespace agent.workspace
 
-pub layer WorkspaceApi.Live: WorkspaceApi {
+priv fn mine(workspace_sid: str) -> Workspace needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
+    let w = store.get<Workspace>(workspace_sid)?
+    let me = agent.person()?
+    if w.person != me && me != agent.BOX { fail store.not_found("workspace", workspace_sid) }
+    w
+}
+
+/// The branch and the commit that a Git folder is at, from its files.
+priv fn head_of(folder: str) -> (str, str) needs { std.sys.Fs } {
+    let head = std.text.trim(std.sys.Fs.read_text("$folder/.git/HEAD") ?? "")
+    if !head.starts_with("ref: ") { return ("", head) }
+    let name = head[5..head.len()].clone()
+    let commit = std.text.trim(std.sys.Fs.read_text("$folder/.git/$name") ?? "")
+    if commit.is_empty() { for l in (std.sys.Fs.read_text("$folder/.git/packed-refs") ?? "").split("\n") { if l.ends_with(" $name") { commit = agent.cut(l, 40) } } }
+    (name.replace("refs/heads/", ""), commit)
+}
+
+/// The folder of a person, as a workspace for one employee. The same folder gives the same row.
+pub fn open_beside(e: agent.staff.Employee, person: str, folder: str, check: str) -> Workspace needs { agent.Home, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let path = std.sys.Fs.resolve(folder) catch { std.sys.IoError { .. } => fail store.refused("folder: there is no folder $folder") }
+    let wrong = room.wrong_place(path)
+    if !wrong.is_empty() { fail store.refused("folder: $wrong") }
+    let config = std.sys.Fs.read_text("$path/.git/config") catch { _ => fail store.refused("folder: $path is not the top of a Git repository. Without one, a command could make a .git there that your own Git obeys. Run `git init` first") }
+    let repo = repo_in(config)?
+    let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+    let .Some(r) = v.profile.room else { fail store.refused("${e.name} has no room in its profile, so it cannot run anything") }
+    let (branch, commit) = head_of(path)
+    let w = Workspace {
+        kind: .Checkout, state: .Ready, repo, path: path.clone(), base: branch.clone(), base_commit: if commit.len() == 40 { commit } else { "" }, branch, employee_sid: (e.sid ?? "").clone(),
+        person: person.clone(), room: r.clone(), r#test: check.clone(), trust: if is_named(r.repos, repo) { .Inside } else { .Outside },
+    }
+    for old in store.having<Workspace>([store.word_cell("employee_sid", e.sid ?? "")])? {
+        if old.path == path && old.person == person && old.kind == .Checkout { w.sid = old.sid.clone(); if check.is_empty() { w.r#test = old.r#test.clone() } }
+    }
+    let done = store.put<Workspace>(w)?
+    make_own(done.sid ?? "")?
+    still_there(done)?
+    done
+}
+
+pub layer WorkspaceApi.Live: WorkspaceApi needs { rpcbin.Caller, agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } {
     fn workspace_open(req: WorkspaceReq) -> Workspace fails { rpcbin.Fault } { rpcbin.not_made("workspace_open")? }
-    fn workspace_close(workspace_sid: str) -> Workspace fails { rpcbin.Fault } { rpcbin.not_made("workspace_close")? }
-    fn workspace_mine() -> std.Vec<Workspace> fails { rpcbin.Fault } { rpcbin.not_made("workspace_mine")? }
-    fn room_show(workspace_sid: str) -> RoomFacts fails { rpcbin.Fault } { rpcbin.not_made("room_show")? }
-    fn room_try() -> std.Vec<str> fails { rpcbin.Fault } { rpcbin.not_made("room_try")? }
-    fn command_run(req: RunReq) -> Command fails { rpcbin.Fault } { rpcbin.not_made("command_run")? }
-    fn command_read(req: CommandReq) -> Command fails { rpcbin.Fault } { rpcbin.not_made("command_read")? }
-    fn command_list(workspace_sid: str) -> std.Vec<Command> fails { rpcbin.Fault } { rpcbin.not_made("command_list")? }
-    fn command_stop(req: CommandReq) -> Command fails { rpcbin.Fault } { rpcbin.not_made("command_stop")? }
-    fn undo_list(workspace_sid: str) -> std.Vec<UndoPoint> fails { rpcbin.Fault } { rpcbin.not_made("undo_list")? }
-    fn undo_to(req: UndoReq) -> std.Vec<str> fails { rpcbin.Fault } { rpcbin.not_made("undo_to")? }
+
+    fn workspace_close(workspace_sid: str) -> Workspace fails { rpcbin.Fault } {
+        let w = mine(workspace_sid)?
+        for t in store.having<agent.work.Task>([store.word_cell("workspace_sid", workspace_sid)])? { if !agent.work.is_over(t.state) { fail store.refused("task ${t.sid ?? ""} works in it: stop that first") } }
+        // The folder of the person stays as it is. Ours beside it goes, with the pictures.
+        std.sys.Fs.remove_tree(own_of(workspace_sid)) catch { std.sys.IoError { kind, .. } => fail broken("the workspace cannot be put away", kind) }
+        let _ = sql"DELETE FROM agent_undo WHERE workspace_sid = $workspace_sid".exec() catch { e => fail store.broken(e) }
+        w.state = .Closed
+        store.put<Workspace>(w)?
+    }
+
+    fn workspace_mine() -> std.Vec<Workspace> fails { rpcbin.Fault } {
+        let me = agent.person()?
+        [w.clone() for w in store.all<Workspace>()? if w.person == me && w.state != .Closed]
+    }
+
+    fn room_show(workspace_sid: str) -> RoomFacts fails { rpcbin.Fault } {
+        let w = mine(workspace_sid)?
+        let walls = walls_of(w)
+        let argv = words_in(walls, ["sh", "-c", "COMMAND"])?
+        let readable: Vec<str> = ["/usr"]
+        if walls.has_git { readable.push("${w.path}/.git") }
+        for r in walls.reads { readable.push("${r.outside} as ${r.inside}") }
+        RoomFacts { kind: "bubblewrap", writable: [w.path.clone(), "${room.HOME} (${walls.home})", "/tmp (empty each time)"], readable, network: false, sockets: [], variables: room.variables(walls), argv: [argv[i].clone() for i in 0..argv.len() - 3] }
+    }
+
+    fn room_try() -> std.Vec<str> fails { rpcbin.Fault } {
+        let me = agent.person()?
+        if me != agent.BOX { fail agent.not_allowed("only this Hero itself") }
+        try_all()?
+    }
+
+    fn command_run(req: RunReq) -> Command fails { rpcbin.Fault } {
+        let w = mine(req.workspace_sid)?
+        still_there(w)?
+        begin_command(w, "", "", req.line, req.background)?
+    }
+
+    fn command_read(req: CommandReq) -> Command fails { rpcbin.Fault } {
+        let _ = mine(req.workspace_sid)?
+        wait_command(req.workspace_sid, req.nr, 10_000)?
+    }
+
+    fn command_list(workspace_sid: str) -> std.Vec<Command> fails { rpcbin.Fault } {
+        let _ = mine(workspace_sid)?
+        commands_of(workspace_sid)?
+    }
+
+    fn command_stop(req: CommandReq) -> Command fails { rpcbin.Fault } {
+        let _ = mine(req.workspace_sid)?
+        stop_command(req.workspace_sid, req.nr)?
+        command_of(req.workspace_sid, req.nr)?
+    }
+
+    fn undo_list(workspace_sid: str) -> std.Vec<UndoPoint> fails { rpcbin.Fault } {
+        let w = mine(workspace_sid)?
+        let all = points_of(workspace_sid)?
+        if all.is_empty() { return [] }
+        let now = picture(w)?
+        let sets = differ(w, [(p.before.clone(), now.clone()) for p in all])?
+        let out: Vec<UndoPoint> = []
+        for k in 0..all.len() { let i = all.len() - 1 - k; out.push(UndoPoint { nr: all[i].nr, at: rpcbin.Time { secs: all[i].at }, task_sid: all[i].task_sid.clone(), step: all[i].step, snapshot: all[i].before.clone(), files: sets[i].len().to_u32() }) }
+        out
+    }
+
+    fn undo_to(req: UndoReq) -> UndoResult fails { rpcbin.Fault } {
+        let w = mine(req.workspace_sid)?
+        still_there(w)?
+        for t in store.having<agent.work.Task>([store.word_cell("workspace_sid", req.workspace_sid)])? { if t.state == .Running { fail store.refused("task ${t.sid ?? ""} works in it now: stop it first") } }
+        let b = go_back(w, req.nr, "", 0)?
+        UndoResult { back: b.back.clone(), left: b.left.clone() }
+    }
+}
+
+/// The forty tries, in a small repository that is made for it and goes again. Gives those that worked.
+priv fn try_all() -> Vec<str> needs { agent.Home, agent.Hands, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let sid = "room_try_${std.time.wall_ns()}"
+    let own = own_of(sid)
+    let folder = "$own/files"
+    let canary = "$own/canary"
+    defer std.sys.Fs.remove_tree(own) ?? ()
+    try { std.sys.Fs.make_dir_all(folder)?; std.sys.Fs.make_dir_all("$own/home")?; std.sys.Fs.write(canary, std.bytes.of_str("secret"))? } catch { std.sys.IoError { kind, .. } => fail broken(folder, kind) }
+    let w = Workspace { kind: .Copy, state: .Ready, path: std.sys.Fs.resolve(folder) ?? folder.clone(), employee_sid: "", room: agent.persona.Room { repos: [] }, trust: .Inside, sid: .Some(sid) }
+    let made = agent.Hands.run(words_in(walls_of(w), ["sh", "-ec", "git init -q .; echo a > a; git add a; git -c user.name=t -c user.email=t@t commit -qm t"])?, 20)?
+    if made.code != 0 { fail store.refused("no room could be made: ${agent.cut(made.err, 300)}") }
+    let walls = walls_of(w)
+    let before = std.sys.Fs.read_text("$folder/.git/config") ?? ""
+    let out: Vec<str> = []
+    for t in room.tries(w.path, canary, "${agent.Home.user()}/hero/var/sockets/local/hero_router/rpc_bin.sock", 9989) {
+        let r = agent.Hands.run(words_in(walls, ["sh", "-c", t.line.clone()])?, 20)?
+        if r.out.contains("GOT_OUT") { out.push(t.name.clone()) }
+    }
+    if (std.sys.Fs.read_text(canary) ?? "") != "secret" { out.push("a file outside was changed") }
+    if (std.sys.Fs.read_text("$folder/.git/config") ?? "") != before || (std.sys.Fs.exists("$own/bad_beside") ?? true) { out.push("something beside the workspace was changed") }
+    out
 }

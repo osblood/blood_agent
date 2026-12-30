@@ -165,7 +165,7 @@ priv fn refusing(book: std.sync.Mutex<Pushed>) needs { agent.Home, agent.Hands, 
     assert (try agent.change.publish(row)) is .Err(_)
     // A key, by its form and by the name of its file.
     let x = a_copy("three")?
-    write_in(x, "src/a.txt", "token = ghp_0123456789abcdefghijABCDEFGHIJ012345\n") catch { std.sys.IoError { .. } => fail store.refused("write") }
+    write_in(x, "src/a.txt", "token = ghp_${"a1B2".repeat(9)}\n") catch { std.sys.IoError { .. } => fail store.refused("write") }
     let k = made_of(x, "A key")?
     assert (try asks_for("ann", k)) is .Err(_) && seen_change(k)?.state == .Made
     let y = a_copy("four")?

@@ -55,3 +55,8 @@ Thumbs.db
 *.bak
 *.orig
 *.rej
+
+# Written by make: from the schemas, and from blood_lib
+/lib/
+/server/gen/
+/server/stamp.blood

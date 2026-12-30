@@ -1,0 +1,12 @@
+/// What the domain `shadow` does. This file is yours: `oschema` made it once, and never writes it again.
+namespace agent.shadow
+
+pub layer ShadowApi.Live: ShadowApi {
+    fn shadow_start(req: ShadowReq) -> Shadow fails { rpcbin.Fault } { rpcbin.not_made("shadow_start")? }
+    fn shadow_consent(shadow_sid: str) -> Shadow fails { rpcbin.Fault } { rpcbin.not_made("shadow_consent")? }
+    fn shadow_stop(shadow_sid: str) -> Shadow fails { rpcbin.Fault } { rpcbin.not_made("shadow_stop")? }
+    fn shadow_seen(seen: Seen) -> ShadowCase fails { rpcbin.Fault } { rpcbin.not_made("shadow_seen")? }
+    fn case_judge(verdict: CaseVerdict) -> ShadowCase fails { rpcbin.Fault } { rpcbin.not_made("case_judge")? }
+    fn shadow_report(shadow_sid: str) -> ShadowReport fails { rpcbin.Fault } { rpcbin.not_made("shadow_report")? }
+    fn draft_write(shadow_sid: str) -> ShadowDraft fails { rpcbin.Fault } { rpcbin.not_made("draft_write")? }
+}

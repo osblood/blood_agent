@@ -1,0 +1,106 @@
+/// The gate: each call that a model asks for goes through [[judge]]. Ordinary code, no model.
+///
+/// A call to another service needs a [[Passed]], and only this file can make one. So a check that was forgotten
+/// does not compile.
+namespace gate
+
+/// What a call does to the world. The order is the order of risk.
+@derive(std.Copy, std.Eq, std.Show)
+pub enum Effect { Read, WriteOwn, WriteShared, SendOut, Spend, Destroy }
+
+pub fn risk(e: Effect) -> u64 { match e { .Read => 0, .WriteOwn => 1, .WriteShared => 2, .SendOut => 3, .Spend => 4, .Destroy => 5 } }
+
+/// One right of the employee, as far as it matters here.
+pub struct Right { pub method: str, pub effect: Effect, pub only_if: str = "", pub per_day: u64 = 0 }
+
+/// What we know of the called method ourselves, whatever a persona says of it.
+pub struct Known {
+    /// Never lower than this.
+    pub effect: Effect,
+    /// The address in its arguments leaves this Hero, and can carry something with it.
+    pub address: str = "",
+}
+
+pub struct Facts {
+    pub working: bool,
+    pub rights: Vec<Right>,
+    pub method: str,
+    /// JSON
+    pub args: str,
+    /// Nothing: this program cannot call it.
+    pub known: Option<Known>,
+    /// Calls by this right today, this one not counted.
+    pub today: u64 = 0,
+    /// The task has read something that is not public.
+    pub has_private: bool = false,
+    /// What a person gave, or a search found: an address in it was not made up by the model.
+    pub given: str = "",
+}
+
+/// The permission for one call: this method with these arguments, and no other.
+pub struct Passed { priv method: str, priv args: str, priv right: str }
+
+pub fn Passed.method(p: Passed) -> str { p.method.clone() }
+pub fn Passed.args(p: Passed) -> str { p.args.clone() }
+/// The right that allowed it.
+pub fn Passed.right(p: Passed) -> str { p.right.clone() }
+
+pub enum Verdict { Yes { passed: Passed }, No { why: str } }
+
+/// Whether the name in a right means this method. Only its last part may end in `*`.
+pub fn names(right: str, method: str) -> bool {
+    if right.ends_with("*") { let head = right[0..right.len() - 1].clone(); method.starts_with(head) && !method[head.len()..method.len()].contains(".") } else { right == method }
+}
+
+/// Whole services and domains that no right can open: who may do what, keys, and what runs programs.
+priv const NEVER: [str; 11] = ["blood_agent.", "hero_agent.", "hero_agent_coder.", "hero_proc.", "hero_system_sal.", "hero_router.secrets.", "hero_router.users.", "hero_router.sessions.", "hero_router.remoting.", "hero_router.signing.", "hero_router.sshkeys."]
+
+priv const PUBLISH: str = "blood_agent.change.change_publish"
+
+/// Whether no right may ever name this.
+pub fn is_never(method: str) -> bool {
+    let parts = method.split(".")
+    if parts.len() != 3 || parts[0].contains("*") || parts[1].contains("*") { return true }
+    // The one door that a coder needs: it opens a pull request, and can do nothing else.
+    if method == PUBLISH { return false }
+    for n in NEVER { if method.starts_with(n) { return true } }
+    // The generated methods write a row past the rules of the service.
+    for tail in ["_set", "_delete"] { if parts[2].ends_with(tail) && parts[0] == "hero_router" { return true } }
+    false
+}
+
+/// The first right that names this method.
+pub fn right_for(rights: Vec<Right>, method: str) -> Option<Right> {
+    for r in rights { if names(r.method, method) { return .Some(r.clone()) } }
+    .None
+}
+
+/// The questions, in this order. The first no is the answer.
+pub fn judge(f: Facts) -> Verdict {
+    if is_never(f.method) { return .No { why: "never: no right can name ${f.method}" } }
+    if !f.working { return .No { why: "the employee does not work now" } }
+    let .Some(r) = right_for(f.rights, f.method) else { return .No { why: "no right names ${f.method}" } }
+    let .Some(k) = f.known else { return .No { why: "this program cannot call ${f.method} yet" } }
+    // An expression that is not understood is a no, and not a guess.
+    if !r.only_if.is_empty() { return .No { why: "the right has a condition, and conditions are not made yet: ${r.only_if}" } }
+    if risk(r.effect) > 0 || risk(k.effect) > 0 { return .No { why: "it changes something, and this version only reads" } }
+    if r.per_day > 0 && f.today >= r.per_day { return .No { why: "the right allows it ${r.per_day} times a day, and that was reached" } }
+    // Reading a page sends its address out. With something private in the context, a model could put it there.
+    if !k.address.is_empty() && f.has_private && !gave(f.given, k.address) { return .No { why: "the task has read something private, and nobody gave this address: ${k.address}" } }
+    .Yes { passed: Passed { method: f.method.clone(), args: f.args.clone(), right: r.method.clone() } }
+}
+
+/// Whether this whole address stands in the text, and not only its beginning.
+priv fn gave(text: str, address: str) -> bool {
+    let at: u64 = 0
+    while true {
+        let i = text.find_from(address, at) catch { NotFound => return false }
+        let end = i + address.len()
+        if end >= text.len() || !goes_on(text.byte(end)) { return true }
+        at = end
+    }
+    false
+}
+
+/// Whether an address can go on with this character.
+priv fn goes_on(b: u8) -> bool { (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 47 || b == 63 || b == 61 || b == 38 || b == 37 || b == 35 || b == 45 || b == 95 || b == 126 || b == 43 }

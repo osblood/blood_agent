@@ -1,0 +1,5 @@
+/// The calls to models that we make. `make clients` writes api.blood.
+Package {
+    name: "models"
+    deps: [Dep { name: "rpcbin" }]
+}

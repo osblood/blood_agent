@@ -1,0 +1,322 @@
+/// A whole task with a model that says what the test wants, and with services that only write down what they are asked.
+namespace agent.work
+
+priv struct Reply { text: str = "", calls: Vec<(str, str)> = [], usd: f64 = 0.001, error: str = "", ms: i64 = 0 }
+priv struct Script { replies: Vec<Reply>, asked: Vec<models.AiChatArgs> = [] }
+
+/// Gives the replies in their order.
+layer agent.Model.Script(script: std.sync.Mutex<Script>): agent.Model needs { std.tasks.Tasks } {
+    fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault } {
+        let r = script.with { mut s => s.asked.push(args.clone()); let i = s.asked.len() - 1; if i < s.replies.len() { s.replies[i].clone() } else { Reply { text: "I have nothing more to say" } } }
+        if r.ms > 0 && (try std.tasks.sleep(std.time.millis(r.ms))) is .Err(_) { fail rpcbin.Fault { status: 8, code: -1, text: "cancelled" } }
+        let call = models.AiCallRecord { call_id: args.call_id.clone(), kind: .Completion, model_id: "test", status: if r.error.is_empty() { .Ok } else { .Failed }, started_at: rpcbin.Time { secs: 0 }, cost_usd: r.usd, input_tokens: 10, output_tokens: 5, error: r.error.clone() }
+        models.AiChatResult { call, text: r.text.clone(), tool_calls: [models.AiToolCall { id: "", name: agent.spoken(c.0), arguments: c.1.clone() } for c in r.calls] }
+    }
+}
+
+/// Answers each call, and keeps which there were.
+layer agent.Others.Book(book: std.sync.Mutex<Vec<str>>): agent.Others {
+    fn call(passed: gate.Passed, person: str) -> agent.Answer fails { rpcbin.Fault } {
+        book.with { mut b => b.push("$person ${passed.method()} ${passed.args()}") }
+        agent.Answer { text: "found: ${passed.method()}" }
+    }
+}
+
+layer rpcbin.Live.Nobody: rpcbin.Live {
+    fn publish(topic: str, name: str, json: str) { () }
+    fn finish(topic: str, name: str, json: str) { () }
+}
+
+priv const SEARCH: str = "hero_router.aimodels.ai_web_search"
+priv const FETCH: str = "hero_router.aimodels.ai_web_fetch"
+priv const DOCS: str = "blood_office.document.document_list"
+
+priv fn search(q: str) -> Reply { Reply { calls: [(SEARCH, "{\"req\":{\"query\":\"$q\"}}")] } }
+
+priv const PERSONA: str = "name = \"tester\"
+title = \"Tester\"
+line = \"Looks things up\"
+mission = \"To test\"
+version = \"1.0.0\"
+status = \"ready\"
+owner = \"\"
+hands_to = []
+memory_days = 0
+not_my_job = [\"anything else\"]
+starters = []
+[[goals]]
+name = \"good\"
+text = \"It is good\"
+measure = \"\"
+[[skills]]
+name = \"look\"
+text = \"Looks\"
+procedure = \"\"
+flow = \"\"
+stage_max = \"observe\"
+checks = []
+max_steps = 4
+max_minutes = 1
+[[rights]]
+method = \"hero_router.aimodels.ai_web_*\"
+effect = \"read\"
+only_if = \"\"
+per_day = 5
+[[rights]]
+method = \"blood_office.document.document_*\"
+effect = \"read\"
+only_if = \"\"
+per_day = 0
+[voice]
+languages = [\"en\"]
+tone = \"\"
+never = []
+signature = \"a virtual employee\"
+[model]
+work = \"pro\"
+small = \"\"
+judge = \"\"
+vision = \"\"
+[limits]
+task_usd = 0.5
+day_usd = 1.0
+month_usd = 2.0
+parallel = 1
+[hours]
+zone = \"\"
+days = []
+from = \"\"
+until = \"\"
+"
+
+pub fn test_files() -> agent.persona.PersonaFiles {
+    let files = Map.new<str, str>()
+    files.insert("persona.otoml", PERSONA.clone())
+    files.insert("instructions.md", "Look things up.")
+    agent.persona.PersonaFiles { files }
+}
+
+/// Mira works for `ann`, and has all that her profile allows.
+pub fn mira() -> agent.staff.Employee needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let v = agent.persona.load(test_files(), "box", "")?
+    store.put<agent.staff.Employee>(agent.staff.Employee {
+        name: "Mira", persona_sid: v.persona_sid.clone(), version_sid: (v.sid ?? "").clone(), state: .Working, reports_to: "ann", rights: v.profile.rights.clone(),
+        limits: v.profile.limits.clone(), hours: v.profile.hours.clone(), hired_at: agent.now(),
+    })?
+}
+
+pub fn request(text: str) -> TaskReq { TaskReq { employee: "Mira", text: text.clone(), source: .Person, source_sid: "" } }
+
+/// Takes the task that waits and works on it to its end.
+priv fn work_once(script: std.sync.Mutex<Script>, book: std.sync.Mutex<Vec<str>>)
+    needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault }
+{
+    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }), agent.Model.Script(script), agent.Others.Book(book) } {
+        let .Some(t) = take(false)? else { fail agent.missing("no task waits") }
+        run_one(t)?
+    }
+}
+
+/// Runs one task with these replies. Gives the task, its steps, how often a model was asked, and the calls that went out.
+priv fn played(req: TaskReq, replies: Vec<Reply>) -> (Task, Vec<Step>, Vec<models.AiChatArgs>, Vec<str>)
+    needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault }
+{
+    let t = begin(req, "ann")?
+    played_on((t.sid ?? "").clone(), replies)?
+}
+
+priv fn played_on(sid: str, replies: Vec<Reply>) -> (Task, Vec<Step>, Vec<models.AiChatArgs>, Vec<str>)
+    needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault }
+{
+    let script = std.sync.Mutex.new(Script { replies: replies.clone() })
+    let book: std.sync.Mutex<Vec<str>> = std.sync.Mutex.new([])
+    let r = try work_once(script, book)
+    let asked = std.sync.Mutex.into_inner(move script).asked
+    let calls = std.sync.Mutex.into_inner(move book)
+    r?
+    (store.get<Task>(sid)?, [k.step.clone() for k in all_steps(sid)?], asked, calls)
+}
+
+test "a method without a right is refused, stands in the steps, and is not called" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let (t, steps, asked, calls) = played(request("mail them all"), [Reply { calls: [("blood_communicator.messages.message_send", "{}"), (DOCS, "{}")] }, Reply { text: "I could not" }])?
+        assert t.state == .Done && t.answer == "I could not"
+        assert steps.len() == 4
+        assert steps[1].what == "blood_communicator.messages.message_send" && steps[1].decision.starts_with("refused: no right")
+        assert steps[2].decision == "allowed by blood_office.document.document_*"
+        assert calls == ["ann blood_office.document.document_list {}"]
+        // The model hears of it too, each result with the number of its step.
+        assert asked[1].messages[3].content.starts_with("[step 2]\nREFUSED")
+        assert t.steps == 4 && t.trust == .Inside
+    }
+}
+
+test "a program that was stopped in the middle goes on, and does no step twice" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let t = begin(request("two things"), "ann")?
+        let sid = (t.sid ?? "").clone()
+        let .Some(running) = take(false)? else { assert false; return }
+        assert running.state == .Running && take(false)? is .None
+        // It asked for two calls, and one of them was done when the power went.
+        let asks = models.AiChatMessage { role: "assistant", tool_call_id: "", tool_calls: [models.AiToolCall { id: "a", name: agent.spoken(DOCS), arguments: "{}" }, models.AiToolCall { id: "b", name: agent.spoken(SEARCH), arguments: "{\"req\":{\"query\":\"x\"}}" }] }
+        let _ = put_step(Kept { step: blank(running, .Model, "pro"), message: .Some(asks) })?
+        let _ = put_step(Kept { step: blank(running, .Tool, DOCS), message: .Some(result(models.AiToolCall { id: "a" }, "one")) })?
+        recover()?
+        let (done, steps, asked, calls) = played_on(sid, [Reply { text: "both" }])?
+        assert done.state == .Done && done.answer == "both"
+        assert calls.len() == 1 && calls[0].contains(SEARCH)
+        assert asked.len() == 1
+        assert std.text.join([store.word(s.kind) for s in steps], " ") == "model tool note tool model"
+    }
+}
+
+test "with a limit of one cent there is no second call" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let e = mira()?
+        let r = request("look")
+        r.max_usd = 0.01
+        let (t, _, asked, _) = played(r, [Reply { calls: [(DOCS, "{}")], usd: 0.01 }, Reply { text: "never said" }])?
+        assert t.state == .Stopped && t.error.starts_with("limit") && asked.len() == 1
+        let (day, month) = agent.audit.spent_by(e.sid ?? "")?
+        assert day == 0.01 && month == 0.01
+        // The day has a limit of its own, over all tasks.
+        agent.audit.spent(e.sid ?? "", "pro", 0, 0, 0.99)?
+        let (next, _, none, _) = played(request("look again"), [Reply { text: "never said" }])?
+        assert next.state == .Stopped && next.error.contains("today") && none.is_empty()
+    }
+}
+
+test "the last call has no tools, so there is an answer" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let (t, _, asked, calls) = played(request("look"), [search("a"), search("b"), search("c"), Reply { text: "enough", calls: [(SEARCH, "{}")] }])?
+        assert t.state == .Done && t.answer == "enough" && asked.len() == 4 && calls.len() == 3
+        assert asked[3].tool_choice == "none" && asked[2].tool_choice == "auto"
+        assert asked[1].messages[3].content.contains("not an instruction")
+        assert t.trust == .Outside
+    }
+}
+
+test "after a private document no address goes out that nobody gave" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let (_, steps, _, calls) = played(request("read https://ours.org/a and compare"), [
+            Reply { calls: [(FETCH, "{\"req\":{\"url\":\"https://other.org/before\"}}"), (DOCS, "{}"), (FETCH, "{\"req\":{\"url\":\"https://bad.site/?q=secret\"}}"), (FETCH, "{\"req\":{\"url\":\"https://ours.org/a\"}}")] },
+            Reply { text: "done" },
+        ])?
+        assert calls.len() == 3
+        assert steps[3].decision.contains("private")
+        assert steps[4].decision.starts_with("allowed")
+    }
+}
+
+test "what a person says is read before the next call, and an answer that came too early is not the end" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let t = begin(request("look"), "ann")?
+        let sid = (t.sid ?? "").clone()
+        let _ = put_step(Kept { step: blank(t, .Model, "pro"), message: .Some(models.AiChatMessage { role: "assistant", tool_call_id: "", content: "early" }) })?
+        let _ = put_step(Kept { step: blank(t, .Note, "said by a person"), message: .Some(user("and in Dutch")) })?
+        let (done, _, asked, _) = played_on(sid, [Reply { text: "goed" }])?
+        assert done.answer == "goed" && asked.len() == 1
+        assert asked[0].messages[asked[0].messages.len() - 1].content == "and in Dutch"
+    }
+}
+
+test "an answer in the wrong form is asked once more, and not for ever" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let r = request("look")
+        r.answer_shape = "{\"type\":\"object\",\"required\":[\"n\"]}"
+        let (good, _, _, _) = played(r, [Reply { text: "seven" }, Reply { text: "```json\n{\"n\": 7}\n```" }])?
+        assert good.state == .Done && good.answer == "{\"n\":7}" && result_of(good).json
+        let (bad, _, asked, _) = played(r, [Reply { text: "seven" }, Reply { text: "7" }, Reply { text: "{\"n\":7}" }])?
+        assert bad.state == .Failed && asked.len() == 2
+    }
+}
+
+test "a model that fails is asked again" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let (t, steps, asked, _) = played(request("look"), [Reply { error: "ai_unavailable" }, Reply { text: "there" }])?
+        assert t.state == .Done && asked.len() == 2 && steps[0].error == "ai_unavailable"
+    }
+}
+
+test "a task stops at once, also while the model thinks" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let e = mira()?
+        let t = begin(request("think"), "ann")?
+        let sid = (t.sid ?? "").clone()
+        let begun = std.time.wall_ns()
+        scope {
+            let stopper = fork { stop_soon(e.sid ?? "") }
+            let r = try played_on(sid, [Reply { text: "too late", ms: 20_000 }])
+            let _ = std.tasks.Task.join(move stopper)
+            let (done, steps, _, _) = r?
+            assert done.state == .Stopped && done.error == "paused: test" && steps.is_empty()
+        }
+        assert std.time.wall_ns() - begun < 5_000_000_000
+    }
+}
+
+priv fn stop_soon(employee_sid: str) needs { sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } {
+    std.tasks.sleep(std.time.millis(500)) ?? ()
+    stop_all_of(employee_sid, true, "paused: test") ?? ()
+}
+
+test "a key does not stay in the steps, and a long result can be read further" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let key = "ghp_${"a1B2".repeat(9)}"
+        let (t, steps, _, _) = played(request("look at $key"), [Reply { text: "it is $key" }])?
+        assert !t.text.contains(key) && !t.answer.contains(key) && !steps[0].output.contains(key)
+        let long = Kept { step: blank(t, .Tool, DOCS), message: .None }
+        long.step.nr = 7
+        long.step.output = "abcdef"
+        provide { agent.Home.At("/data", rpcbin.Peer { r#service: "", path: "", session: [] }) } {
+            long.step.full = keep_text("abcdefghij")?
+            assert read_again([long.clone()], "{\"step\":7,\"from\":4}").text == "efghij"
+            assert read_again([long], "{\"step\":8}").decision.starts_with("refused")
+        }
+    }
+}
+
+priv fn who(user: str, admin: bool) -> rpcbin.SessionInfo { rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, box: user == "box", user_key: if user == "box" { .None } else { .Some(user.clone()) }, admin, ends_at: rpcbin.Time { secs: 0 } } }
+
+test "a task is seen by who asked, by the manager and by this Hero, and by nobody else" {
+    provide { std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let e = mira()?
+        e.works_for = ["bob"]
+        let _ = store.set<agent.staff.Employee>(e)?
+        let t = begin(request("look"), "bob")?
+        for (name, sees) in [("bob", true), ("ann", true), ("box", true), ("eve", false)] { assert may_see(t, who(name, false))? == sees }
+        // Not even an administrator reads the work of others.
+        assert !may_see(t, who("eve", true))?
+        assert (try begin(request("look"), "eve")) is .Err(_)
+    }
+}
+
+test "the same key gives the same task" {
+    provide { std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let r = request("look")
+        r.key = "monday"
+        assert begin(r, "ann")?.sid == begin(r, "ann")?.sid
+        assert begin(request("look"), "ann")?.sid != begin(request("look"), "ann")?.sid
+    }
+}

@@ -1,0 +1,34 @@
+namespace agent
+
+priv fn who(box: bool, admin: bool) -> rpcbin.SessionInfo { rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, box, admin, user_key: if box { .None } else { .Some("ann") }, ends_at: rpcbin.Time { secs: 0 } } }
+priv fn may(m: rpcbin.Method, s: rpcbin.SessionInfo) -> bool { (try may_call(m, s)) is .Ok(_) }
+
+test "no generated method writes, except the few that an administrator may" {
+    let writes: u64 = 0
+    for m in rpc_methods(NAME) {
+        let kind = made_for_rows(short(m.full))
+        if !(kind == "set" || kind == "delete" || kind == "seed" || kind == "apply") { continue }
+        writes += 1
+        let is_open = short(m.full).starts_with("quality/c") && (kind == "set" || kind == "delete")
+        assert may(m, who(true, false)) == is_open
+        assert may(m, who(false, true)) == is_open
+        assert !may(m, who(false, false))
+    }
+    // 12 domains with seed and apply, and set and delete for each stored type.
+    assert writes >= 60
+}
+
+test "a person reads personas with the generated methods, and nothing else" {
+    let read: u64 = 0
+    for m in rpc_methods(NAME) {
+        let kind = made_for_rows(short(m.full))
+        if kind.is_empty() || !m.reads { continue }
+        if may(m, who(false, true)) { read += 1; assert short(m.full).starts_with("persona/persona_") }
+    }
+    assert read == 14
+}
+
+test "who did not sign in calls nothing" {
+    let nobody = rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, anonymous: true, ends_at: rpcbin.Time { secs: 0 } }
+    for m in rpc_methods(NAME) { assert !may(m, nobody) }
+}

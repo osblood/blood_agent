@@ -1,0 +1,92 @@
+/// What happened in a task, in order. These rows have a table of their own and no `_set`: no method can write one.
+///
+/// Beside each step stands the message that a model gets for it. So a conversation is made from the steps alone, and
+/// a task goes on after a stop with the same code as before it.
+namespace agent.work
+
+priv const TABLES: str = "
+CREATE TABLE IF NOT EXISTS agent_step (task_sid TEXT NOT NULL, nr INTEGER NOT NULL, step TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY (task_sid, nr));
+CREATE TABLE IF NOT EXISTS agent_calls (employee_sid TEXT NOT NULL, day TEXT NOT NULL, named TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (employee_sid, day, named));
+"
+
+pub fn make_step_tables() needs { sql.Db } fails { rpcbin.Fault } { sql.exec_script(TABLES) catch { e => fail store.broken(e) } }
+
+/// What a step keeps of a long text. The whole stands beside it, by its hash.
+pub const STEP_TEXT: u64 = 65_536
+
+pub struct Kept { pub step: Step, pub message: Option<models.AiChatMessage> }
+
+@derive(sql.Row)
+priv struct StepRow { step: str, message: str }
+
+priv fn read_row(r: StepRow) -> Kept fails { rpcbin.Fault } {
+    try {
+        Kept { step: std.json.decode<Step>(r.step)?, message: if r.message.is_empty() { .None } else { .Some(std.json.decode<models.AiChatMessage>(r.message)?) } }
+    } catch { e => fail rpcbin.Fault { status: 1, code: -32603, text: "a step cannot be read" } }
+}
+
+/// The steps after `after`, at most `most`.
+pub fn steps_of(task_sid: str, after: u32, most: u32) -> Vec<Kept> needs { sql.Db } fails { rpcbin.Fault } {
+    let from = after.to_i64()
+    let limit = most.to_i64()
+    let rows: Vec<StepRow> = sql"SELECT step, message FROM agent_step WHERE task_sid = $task_sid AND nr > $from ORDER BY nr LIMIT $limit".query_as<StepRow>() catch { e => fail store.broken(e) }
+    let out: Vec<Kept> = []
+    for r in rows { out.push(read_row(r)?) }
+    out
+}
+
+pub fn all_steps(task_sid: str) -> Vec<Kept> needs { sql.Db } fails { rpcbin.Fault } { steps_of(task_sid, 0, 100_000)? }
+
+priv fn last_nr(task_sid: str) -> i64 needs { sql.Db } fails { rpcbin.Fault } {
+    (sql"SELECT nr FROM agent_step WHERE task_sid = $task_sid ORDER BY nr DESC LIMIT 1".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
+}
+
+/// Puts one step at the end, inside the transaction of its caller. Gives it its number.
+pub fn put_step(k: Kept) -> Step needs { sql.Db, std.sys.Clock } fails { rpcbin.Fault } {
+    let s = k.step.clone()
+    let nr = last_nr(s.task_sid)? + 1
+    s.nr = nr.to_u32()
+    s.at = agent.now()
+    let task_sid = s.task_sid.clone()
+    let step = std.json.encode(s)
+    let message = match k.message {
+        // A model names a result by the number of its step.
+        .Some(m) => { let x = m.clone(); if x.role == "tool" { x.content = "[step $nr]\n${x.content}" }; std.json.encode(x) },
+        .None => "",
+    }
+    let _ = sql"INSERT INTO agent_step (task_sid, nr, step, message) VALUES ($task_sid, $nr, $step, $message)".exec() catch { e => fail store.broken(e) }
+    s
+}
+
+/// How often a right was used today.
+pub fn calls_today(employee_sid: str, right: str) -> u64 needs { sql.Db, std.sys.Clock } fails { rpcbin.Fault } {
+    let day = agent.day_of(agent.now())
+    let n = (sql"SELECT n FROM agent_calls WHERE employee_sid = $employee_sid AND day = $day AND named = $right".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
+    n.to_u64()
+}
+
+pub fn count_call(employee_sid: str, right: str) needs { sql.Db, std.sys.Clock } fails { rpcbin.Fault } {
+    let day = agent.day_of(agent.now())
+    let _ = sql"INSERT INTO agent_calls (employee_sid, day, named, n) VALUES ($employee_sid, $day, $right, 1) ON CONFLICT (employee_sid, day, named) DO UPDATE SET n = n + 1".exec() catch { e => fail store.broken(e) }
+}
+
+/// Where large texts lie: `<data>/texts/<first two>/<sha256>`.
+priv fn text_file(hash: str) -> str needs { agent.Home } { "${agent.Home.folder()}/texts/${hash[0..2]}/$hash" }
+
+/// Keeps a whole text beside the steps, and gives its hash.
+pub fn keep_text(text: str) -> str needs { agent.Home, std.sys.Fs } fails { rpcbin.Fault } {
+    let hash = agent.sha256_of(text)
+    let file = text_file(hash)
+    try {
+        if !std.sys.Fs.exists(file)? {
+            std.sys.Fs.make_dir_all("${agent.Home.folder()}/texts/${hash[0..2]}")?
+            std.sys.Fs.write(file, std.bytes.of_str(text))?
+        }
+    } catch { std.sys.IoError { kind, .. } => fail rpcbin.Fault { status: 1, code: -32603, text: "a long text cannot be kept: $kind" } }
+    hash
+}
+
+pub fn kept_text(hash: str) -> str needs { agent.Home, std.sys.Fs } fails { rpcbin.Fault } {
+    if hash.len() != 64 || !std.enc.is_lower_hex(hash) { fail store.refused("not a hash") }
+    std.sys.Fs.read_text(text_file(hash)) catch { _ => fail agent.missing("the whole text is not here any more") }
+}

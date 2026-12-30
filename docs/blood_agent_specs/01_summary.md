@@ -2,7 +2,7 @@
 
 **blood_agent is the one agent of a Hero, for all work, coding included. It replaces both hero_agent and hero_agent_coder.** It keeps virtual employees: who they are, what they may do, and what they did. A coder is one of them, a market researcher is another.
 
-This book is a specification. No program exists yet. The schemas in `services/blood_agent/oschemas` and the flows in `services/blood_agent/flows` are part of it: the schemas go through the `oschema` generator and the Blood compiler accepts what comes out; the flows pass the check of hero_reflex. Neither has run.
+**Phase 1 of [the plan](13_the_plan.md) runs since 30 December 2026: it answers, reads and shows each step, and cannot change anything.** The rest of this book is a specification. The flows pass the check of hero_reflex, and have not run.
 
 ![Who does what: blood_agent between people, hero_router, hero_reflex and the services](images/who_does_what.svg)
 

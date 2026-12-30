@@ -1,0 +1,10 @@
+/// What the domain `approval` does. This file is yours: `oschema` made it once, and never writes it again.
+namespace agent.approval
+
+pub layer ApprovalApi.Live: ApprovalApi {
+    fn proposal_open(req: ProposalReq) -> Proposal fails { rpcbin.Fault } { rpcbin.not_made("proposal_open")? }
+    fn proposal_decide(decision: Decision) -> Proposal fails { rpcbin.Fault } { rpcbin.not_made("proposal_decide")? }
+    fn proposal_mine() -> std.Vec<Proposal> fails { rpcbin.Fault } { rpcbin.not_made("proposal_mine")? }
+    fn proposal_withdraw(proposal_sid: str) -> Proposal fails { rpcbin.Fault } { rpcbin.not_made("proposal_withdraw")? }
+    fn proposal_follow() -> rpcbin.Follow fails { rpcbin.Fault } { rpcbin.not_made("proposal_follow")? }
+}

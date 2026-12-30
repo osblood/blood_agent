@@ -30,6 +30,22 @@ Small programs, thrown away afterwards. Each one can change this book.
 | **7** | `shadow` for mail, stages up and down | let it learn from you | nothing is recorded before the consent. A case with the answer in it is not counted. One harmful case: not ready. A wrong mail puts the skill back at `propose` |
 | **8** | `memory`, handing over, the other screens | work with it the whole day | the same 20 cases with and without notes: we keep memory only when it is better. "Forget me" leaves no trace in rows, index and files |
 
+## Where we are
+
+**Phase 1 is made.** Its tests are in `server/work_tests.blood`, `server/main_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model.
+
+| In phase 1 | State |
+|---|---|
+| hire, pause, resume, leave, stop everybody | made, also what the plan put later: a way to stop must be there first |
+| stages, a new version for an employee | not made: with one stage there is nothing to choose |
+| methods that an employee can call | seven that only read: two for the web, five for documents in blood_office |
+| the web | **not tried: hero_router has no role `web` here** |
+| a condition in a right (`only_if`) | the call is refused, until CEL is there |
+| `parallel`, limits per task, day and month | made. A day is a day in UTC, until the clock knows zones |
+| a session for a person at another service | made, and only tried as this Hero itself: no person is registered on this machine |
+
+Of the questions of phase 0, one is answered: **Blood reads the stream of a Rust service.** The roles `expert` and `proalt` work with tools; the comparison of ten tasks was not done.
+
 ## Why in this order
 
 - **The gate comes before the first effect,** not after it. And the room before the first command.

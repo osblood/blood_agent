@@ -1,0 +1,104 @@
+/// Which task is next, and who works on it.
+namespace agent.work
+
+/// The next task that may run now, taken. People who wait come first.
+priv fn taken(only_people: bool) -> Option<Task> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let waiting = store.having<Task>([store.word_cell("state", "queued")])?
+    if waiting.is_empty() { return .None }
+    waiting.sort_by() { a, b => if (a.source == .Person) == (b.source == .Person) { (rpcbin.number_of(a.sid ?? "") ?? 0).cmp(rpcbin.number_of(b.sid ?? "") ?? 0) } else if a.source == .Person { .Less } else { .Greater } }
+    let running = store.having<Task>([store.word_cell("state", "running")])?
+    for t in waiting {
+        if only_people && t.source != .Person { continue }
+        let .Some(e) = store.find<agent.staff.Employee>(t.employee_sid)? else { continue }
+        if e.state != .Working { continue }
+        let busy: u32 = 0
+        for r in running { if r.employee_sid == t.employee_sid { busy += 1 } }
+        if busy >= e.limits.parallel { continue }
+        let x = t.clone()
+        x.state = .Running
+        x.started_at = .Some(agent.now())
+        return .Some(store.put<Task>(x)?)
+    }
+    .None
+}
+
+pub fn take(only_people: bool) -> Option<Task> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    // Looking costs little; only when there is one do we ask for the right to write.
+    if store.having<Task>([store.word_cell("state", "queued")])?.is_empty() { return .None }
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { taken(only_people)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+}
+
+/// Waits until somebody stops the task, or its time is over. Then it says why.
+priv fn watch(t: Task, minutes: i64) -> str needs { sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } {
+    let until = (t.started_at ?? agent.now()).secs + minutes * 60
+    while (try std.tasks.sleep(std.time.millis(300))) is .Ok(_) {
+        let now = store.find<Task>((t.sid ?? "").clone()) catch { rpcbin.Fault { .. } => continue }
+        if now is .Some(x) && x.state == .Running { if agent.now().secs > until { return "limit: $minutes minutes" } } else { return "" }
+    }
+    ""
+}
+
+priv fn minutes_of(t: Task) -> i64 needs { sql.Db, store.Place } {
+    let v: Option<agent.persona.PersonaVersion> = store.find<agent.persona.PersonaVersion>(t.version_sid) catch { rpcbin.Fault { .. } => .None }
+    let most: i64 = 0
+    if v is .Some(x) { for s in x.profile.skills { if s.name == t.skill || t.skill.is_empty() { most = std.num.max(most, s.max_minutes.to_i64()) } } }
+    if most == 0 { 5 } else { most }
+}
+
+priv fn done_or_why(t: Task) -> str
+    needs { agent.Model, agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
+{
+    try { go_on(t)?; "" } catch { rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln("task ${(t.sid ?? "").clone()}: $text"); "it broke off: $text" } }
+}
+
+/// One task that was taken, to its end.
+pub fn run_one(t: Task)
+    needs { agent.Model, agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+{
+    let minutes = minutes_of(t)
+    let why = race { done_or_why(t), watch(t, minutes) }
+    if why.is_empty() || (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { return }
+    let _ = end((t.sid ?? "").clone(), if why.starts_with("limit") { .Stopped } else { .Failed }, "", why, .None)?
+}
+
+/// A worker, until it is told to stop.
+pub fn work(only_people: bool)
+    needs { agent.Model, agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
+{
+    while (try std.tasks.sleep(std.time.millis(200))) is .Ok(_) {
+        try { if take(only_people)? is .Some(t) { run_one(t)? } } catch { rpcbin.Fault { text, .. } => std.sys.Stdio.eprintln("a worker: $text") }
+    }
+}
+
+/// After a stop in the middle: what ran goes back in the queue, and goes on from its steps.
+pub fn recover() needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    for t in store.having<Task>([store.word_cell("state", "running")])? {
+        try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { put_back(t)? } }? } catch {
+            rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+            e => fail store.broken(e),
+        }
+    }
+}
+
+priv fn put_back(t: Task) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let s = put_step(Kept { step: Step { task_sid: (t.sid ?? "").clone(), nr: 0, at: rpcbin.Time { secs: 0 }, kind: .Note, what: "started again", output: "The program was stopped here. A call of the model that was under way is asked again, and may be paid twice.", decision: "", effect: .Read, trust: .Person }, message: .None })?
+    let x = t.clone()
+    x.steps = s.nr
+    x.state = .Queued
+    let _ = store.set<Task>(x)?
+}
+
+/// Stops the tasks of an employee, in the transaction of the caller.
+pub fn stop_all_of(employee_sid: str, waiting_too: bool, why: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    for t in store.having<Task>([store.word_cell("employee_sid", employee_sid)])? {
+        if is_over(t.state) || (t.state == .Queued && !waiting_too) { continue }
+        let x = t.clone()
+        x.state = .Stopped
+        x.error = why.clone()
+        x.ended_at = .Some(agent.now())
+        let _ = store.set<Task>(x)?
+    }
+}

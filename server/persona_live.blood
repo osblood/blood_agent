@@ -1,0 +1,143 @@
+/// The methods of `persona`: check the files, keep them as a version that never changes, and compare two.
+namespace agent.persona
+
+/// The current version of a persona.
+pub fn current(name: str) -> PersonaVersion needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    for p in store.having<Persona>([store.word_cell("name", name)])? { return store.get<PersonaVersion>(p.version_sid)? }
+    fail agent.missing("there is no persona $name")
+}
+
+/// Keeps the files as a version, or gives back the version that has exactly these files.
+pub fn load(files: PersonaFiles, by: str, collection: str) -> PersonaVersion needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let c = check(files)
+    let .Some(p) = c.profile else { fail store.refused(c.first()) }
+    if !c.is_good() { fail store.refused(c.first()) }
+    let row = Persona { name: p.name.clone(), status: p.status, collection: collection.clone() }
+    for x in store.having<Persona>([store.word_cell("name", p.name)])? { row = x.clone() }
+    let hash = hash_of(files)
+    let v: Option<PersonaVersion> = .None
+    for x in store.having<PersonaVersion>([store.word_cell("hash", hash)])? { v = .Some(x.clone()) }
+    let kept = match v {
+        .Some(x) => x.clone(),
+        .None => {
+            for x in store.having<PersonaVersion>([store.word_cell("version", p.version)])? { if x.profile.name == p.name { fail store.refused("${p.name} ${p.version} is there already with other text: give it a new version") } }
+            // The version names its persona, so that one is first.
+            if row.sid is .None { row = store.put<Persona>(row)? }
+            let texts = Map.new<str, str>()
+            for (path, text) in files.files.entries() { if path.ends_with(".md") && path != "instructions.md" { texts.insert(path.clone(), text.clone()) } }
+            store.put<PersonaVersion>(PersonaVersion {
+                persona_sid: (row.sid ?? "").clone(), version: p.version.clone(), profile: p.clone(), instructions: files.files.lookup("instructions.md") ?? "", procedures: texts,
+                avatar_svg: files.files.lookup("avatar.svg") ?? "", hash, commit: files.commit.clone(), loaded_by: by.clone(),
+            })?
+        },
+    }
+    row.version_sid = (kept.sid ?? "").clone()
+    row.status = p.status
+    row.collection = collection.clone()
+    let _ = store.set<Persona>(row)?
+    kept
+}
+
+priv fn cannot(path: str, why: str) -> rpcbin.Fault { store.refused("$path: $why") }
+
+/// The files of one persona. A link that leads out of its folder is refused.
+pub fn files_of(folder: str) -> PersonaFiles needs { std.sys.Fs } fails { rpcbin.Fault } {
+    let out = Map.new<str, str>()
+    let root = std.sys.Fs.resolve(folder) catch { std.sys.IoError { kind, .. } => fail cannot(folder, "$kind") }
+    for name in ["persona.otoml", "instructions.md", "avatar.svg"] { read_in(root, name, mut out)? }
+    for sub in ["skills", "knowledge"] {
+        if !(std.sys.Fs.exists("$root/$sub") ?? false) { continue }
+        let all = std.sys.Fs.list("$root/$sub") catch { std.sys.IoError { kind, .. } => fail cannot("$folder/$sub", "$kind") }
+        for e in all { if e.name.ends_with(".md") && !e.name.starts_with(".") { read_in(root, "$sub/${e.name}", mut out)? } }
+    }
+    PersonaFiles { files: out }
+}
+
+priv fn read_in(root: str, name: str, mut out: Map<str, str>) needs { std.sys.Fs } fails { rpcbin.Fault } {
+    let path = "$root/$name"
+    if !(std.sys.Fs.exists(path) ?? false) { return }
+    try {
+        let real = std.sys.Fs.resolve(path)?
+        if !real.starts_with("$root/") { fail cannot(path, "it is a link that leads out of the folder") }
+        if std.sys.Fs.stat(real)?.len > MOST_BYTES { fail cannot(path, "more than $MOST_BYTES bytes") }
+        out.insert(name.clone(), std.sys.Fs.read_text(real)?)
+    } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        std.sys.IoError { kind, .. } => fail cannot(path, "$kind"),
+        std.Malformed { .. } => fail cannot(path, "not UTF-8"),
+    }
+}
+
+/// The folders of the personas in a collection, or the folder itself when it is one persona.
+pub fn folders_of(path: str) -> Vec<str> needs { std.sys.Fs } fails { rpcbin.Fault } {
+    if !path.starts_with("/") { fail store.refused("path: an absolute path") }
+    if std.sys.Fs.exists("$path/persona.otoml") ?? false { return [path.clone()] }
+    if !(std.sys.Fs.exists("$path/.collection_persona") ?? false) { fail store.refused("$path: no persona.otoml and no .collection_persona") }
+    let all = std.sys.Fs.list(path) catch { std.sys.IoError { kind, .. } => fail cannot(path, "$kind") }
+    let out = ["$path/${e.name}" for e in all if std.sys.Fs.exists("$path/${e.name}/persona.otoml") ?? false]
+    out.sort_by() { a, b => std.text.cmp(a, b) }
+    out
+}
+
+/// Whether a set of rights has more in it than another.
+priv fn not_in(new: Vec<Right>, old: Vec<Right>) -> Vec<Right> { let was = [std.json.encode(o) for o in old]; [r.clone() for r in new if !was.contains(std.json.encode(r))] }
+
+priv fn grew(old: Limits, new: Limits) -> bool { new.task_usd > old.task_usd || new.day_usd > old.day_usd || new.month_usd > old.month_usd || new.parallel > old.parallel }
+
+priv fn room_grew(old: Option<Room>, new: Option<Room>) -> bool {
+    let .Some(n) = new else { return false }
+    let .Some(o) = old else { return true }
+    for (a, b) in [(n.repos.clone(), o.repos.clone()), (n.toolchain.clone(), o.toolchain.clone()), (n.packages.clone(), o.packages.clone()), (o.guarded.clone(), n.guarded.clone())] { for x in a { if !b.contains(x) { return true } } }
+    n.cpus > o.cpus || n.memory_mb > o.memory_mb || n.disk_mb > o.disk_mb || n.command_s > o.command_s
+}
+
+priv fn texts_of(v: PersonaVersion) -> Map<str, str> {
+    let out = v.procedures.clone()
+    out.insert("instructions.md", v.instructions.clone())
+    out.insert("persona.otoml", std.json.encode_pretty(v.profile))
+    out
+}
+
+pub fn diff(old: PersonaVersion, new: PersonaVersion) -> VersionDiff {
+    let was = Map.new<str, str>()
+    for s in old.profile.skills { was.insert(s.name.clone(), "${std.json.encode(s)}${old.procedures.lookup(s.procedure) ?? ""}") }
+    let d = VersionDiff { rights_added: not_in(new.profile.rights, old.profile.rights), rights_removed: not_in(old.profile.rights, new.profile.rights), limits_grew: grew(old.profile.limits, new.profile.limits), room_grew: room_grew(old.profile.room, new.profile.room) }
+    for s in new.profile.skills {
+        match was.lookup(s.name) {
+            .None => d.skills_added.push(s.name.clone()),
+            .Some(x) => if x != "${std.json.encode(s)}${new.procedures.lookup(s.procedure) ?? ""}" { d.skills_changed.push(s.name.clone()) },
+        }
+    }
+    d.needs_yes = !d.rights_added.is_empty() || !d.skills_added.is_empty() || d.limits_grew || d.room_grew
+    let a = texts_of(old)
+    let b = texts_of(new)
+    let paths = [p.clone() for (p, _) in a.entries()]
+    for (p, _) in b.entries() { if !a.contains(p) { paths.push(p.clone()) } }
+    paths.sort_by() { x, y => std.text.cmp(x, y) }
+    let out: Vec<str> = []
+    for p in paths { let lines = lines_changed(a.lookup(p) ?? "", b.lookup(p) ?? ""); if !lines.is_empty() { out.push("--- $p\n+++ $p\n$lines") } }
+    d.text = std.text.join(out, "\n")
+    d
+}
+
+pub layer PersonaApi.Live: PersonaApi needs { rpcbin.Caller, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } {
+    fn persona_check(files: PersonaFiles) -> std.Vec<PersonaProblem> fails { rpcbin.Fault } { check(files).problems }
+
+    fn persona_load(files: PersonaFiles) -> PersonaVersion fails { rpcbin.Fault } {
+        rpcbin.Caller.who().require_admin()?
+        load(files, agent.person()?, "")?
+    }
+
+    // One transaction: when one persona is wrong, none is loaded.
+    fn persona_load_folder(path: str) -> std.Vec<PersonaVersion> fails { rpcbin.Fault } {
+        rpcbin.Caller.who().require_admin()?
+        let by = agent.person()?
+        let out: Vec<PersonaVersion> = []
+        for f in folders_of(path)? { out.push(load(files_of(f)?, by, path)?) }
+        out
+    }
+
+    fn persona_current(name: str) -> PersonaVersion fails { rpcbin.Fault } { current(name)? }
+    fn persona_diff(pair: VersionPair) -> VersionDiff fails { rpcbin.Fault } { diff(store.get<PersonaVersion>(pair.old_sid)?, store.get<PersonaVersion>(pair.new_sid)?) }
+    fn persona_prompt(version_sid: str) -> str fails { rpcbin.Fault } { prompt_of(store.get<PersonaVersion>(version_sid)?) }
+}

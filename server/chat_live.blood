@@ -1,0 +1,12 @@
+/// What the domain `chat` does. This file is yours: `oschema` made it once, and never writes it again.
+namespace agent.chat
+
+pub layer ChatApi.Live: ChatApi {
+    fn chat_open(req: OpenReq) -> Conversation fails { rpcbin.Fault } { rpcbin.not_made("chat_open")? }
+    fn chat_posture(req: PostureReq) -> Conversation fails { rpcbin.Fault } { rpcbin.not_made("chat_posture")? }
+    fn chat_say(req: SayReq) -> SayResult fails { rpcbin.Fault } { rpcbin.not_made("chat_say")? }
+    fn chat_read(req: ReadReq) -> std.Vec<Message> fails { rpcbin.Fault } { rpcbin.not_made("chat_read")? }
+    fn chat_mine(archived: bool) -> std.Vec<Conversation> fails { rpcbin.Fault } { rpcbin.not_made("chat_mine")? }
+    fn chat_archive(conversation_sid: str) -> Conversation fails { rpcbin.Fault } { rpcbin.not_made("chat_archive")? }
+    fn chat_delete(conversation_sid: str) -> bool fails { rpcbin.Fault } { rpcbin.not_made("chat_delete")? }
+}

@@ -1,0 +1,11 @@
+/// What the domain `duty` does. This file is yours: `oschema` made it once, and never writes it again.
+namespace agent.duty
+
+pub layer DutyApi.Live: DutyApi {
+    fn duty_arm(duty_sid: str) -> Duty fails { rpcbin.Fault } { rpcbin.not_made("duty_arm")? }
+    fn duty_disarm(duty_sid: str) -> Duty fails { rpcbin.Fault } { rpcbin.not_made("duty_disarm")? }
+    fn duty_fire(req: DutyFire) -> DutyRun fails { rpcbin.Fault } { rpcbin.not_made("duty_fire")? }
+    fn duty_try(duty_sid: str) -> DutyRun fails { rpcbin.Fault } { rpcbin.not_made("duty_try")? }
+    fn duty_end(req: DutyEnd) -> DutyRun fails { rpcbin.Fault } { rpcbin.not_made("duty_end")? }
+    fn duty_due(days: u32) -> std.Vec<DutyRun> fails { rpcbin.Fault } { rpcbin.not_made("duty_due")? }
+}

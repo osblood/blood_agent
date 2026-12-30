@@ -1,0 +1,51 @@
+/// What employees spent, and whether they may spend more.
+namespace agent.audit
+
+/// Adds what one call cost to the row of this employee, day and model role. In the transaction of its caller.
+pub fn spent(employee_sid: str, alias: str, tokens_in: u64, tokens_out: u64, usd: f64) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let day = agent.day_of(agent.now())
+    let row = Spend { employee_sid: employee_sid.clone(), day: day.clone(), alias: alias.clone() }
+    for s in store.having<Spend>([store.word_cell("employee_sid", employee_sid), store.word_cell("day", day)])? { if s.alias == alias { row = s.clone() } }
+    row.calls += 1
+    row.tokens_in += tokens_in
+    row.tokens_out += tokens_out
+    row.cost_usd += usd
+    let _ = store.set<Spend>(row)?
+}
+
+/// What an employee spent today and this month, in USD.
+pub fn spent_by(employee_sid: str) -> (f64, f64) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let today = agent.day_of(agent.now())
+    let day = 0.0
+    let month = 0.0
+    for s in store.having<Spend>([store.word_cell("employee_sid", employee_sid)])? {
+        if s.day == today { day += s.cost_usd }
+        if s.day.starts_with(today[0..7]) { month += s.cost_usd }
+    }
+    (day, month)
+}
+
+/// Why there is no money for another call, or nothing.
+pub fn no_money(task_spent: f64, task_most: f64, day: f64, month: f64, l: agent.persona.Limits) -> Option<str> {
+    if task_spent >= task_most { return .Some("limit: the task spent ${usd(task_spent)} of ${usd(task_most)}") }
+    if day >= l.day_usd { return .Some("limit: ${usd(day)} of ${usd(l.day_usd)} was spent today") }
+    if month >= l.month_usd { return .Some("limit: ${usd(month)} of ${usd(l.month_usd)} was spent this month") }
+    .None
+}
+
+/// `$0.0123`, rounded up: never less than it was.
+pub fn usd(x: f64) -> str {
+    let parts = (x * 10_000.0).ceil().to_u64()
+    let small = "${parts % 10_000}"
+    "$$${parts / 10_000}.${"0".repeat(4 - small.len())}$small"
+}
+
+test "money stops the next call" {
+    let l = agent.persona.Limits { task_usd: 0.5, day_usd: 1.0, month_usd: 10.0, parallel: 1 }
+    assert no_money(0.009, 0.01, 0.0, 0.0, l) is .None
+    assert no_money(0.01, 0.01, 0.0, 0.0, l) is .Some(_)
+    assert no_money(0.0, 0.5, 1.0, 1.0, l) is .Some(_)
+    assert no_money(0.0, 0.5, 0.0, 10.5, l) is .Some(_)
+}
+
+test "an amount in dollars" { assert usd(0.0123) == "$$0.0123" && usd(12.5) == "$$12.5000" && usd(0.00001) == "$$0.0001" }

@@ -1,0 +1,121 @@
+/// The methods of `work`. They write and read rows; the workers do the tasks.
+namespace agent.work
+
+priv const TEXT_MOST: u64 = 65_536
+
+/// Whether this caller may see a task: who asked, who manages the employee, and this Hero itself.
+pub fn may_see(t: Task, who: rpcbin.SessionInfo) -> bool needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let me = agent.person_of(who)?
+    if me == agent.BOX || me == t.asked_by { return true }
+    match store.find<agent.staff.Employee>(t.employee_sid)? { .Some(e) => e.reports_to == me || e.deputy == me, .None => false }
+}
+
+priv fn mine(task_sid: str) -> Task needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
+    let t = store.get<Task>(task_sid)?
+    if !may_see(t, rpcbin.Caller.who())? { fail store.not_found("task", task_sid) }
+    t
+}
+
+pub fn result_of(t: Task) -> TaskResult {
+    TaskResult {
+        task_sid: (t.sid ?? "").clone(), state: t.state, workspace_sid: t.workspace_sid.clone(), ended: is_over(t.state), ok: t.state == .Done && t.verdict != "fail",
+        answer: t.answer.clone(), json: t.state == .Done && !t.answer_shape.is_empty(), outputs: t.outputs.clone(), verdict: t.verdict.clone(), error: t.error.clone(), cost_usd: t.spent_usd,
+    }
+}
+
+/// A request as a task that nobody has begun.
+pub fn task_of(req: TaskReq, asked_by: str) -> Task needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let e = agent.staff.named(req.employee)?
+    if asked_by != agent.BOX && e.reports_to != asked_by && e.deputy != asked_by && !e.works_for.contains(asked_by) { fail agent.not_allowed("${e.name} does not work for you") }
+    if e.state != .Working { fail store.refused("${e.name} does not work now${if e.paused_why.is_empty() { "" } else { ": ${e.paused_why}" }}") }
+    if !req.repo.is_empty() || !req.workspace_sid.is_empty() { fail store.refused("repo, workspace_sid: work with files is not made yet") }
+    if req.text.len() > TEXT_MOST { fail store.refused("text: at most $TEXT_MOST bytes") }
+    for i in req.inputs { if i.text.len() > TEXT_MOST { fail store.refused("inputs: ${i.name} has more than $TEXT_MOST bytes") } }
+    if !req.answer_shape.is_empty() && !(std.json.Value.parse(req.answer_shape) ?? std.json.Value.Null).is_object() { fail store.refused("answer_shape: a JSON schema") }
+    if req.source != .Person && asked_by != agent.BOX { fail store.refused("source: you are a person") }
+    if !(req.max_usd >= 0.0) { fail store.refused("max_usd: 0 or more") }
+    let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+    let skill = req.skill.clone()
+    let can = [s.name.clone() for s in v.profile.skills if not_yet(s) is .None]
+    if !skill.is_empty() {
+        let .Some(s) = skill_of(v, skill) else { fail store.refused("skill: ${e.name} has ${std.text.join([s.name.clone() for s in v.profile.skills], ", ")}") }
+        if not_yet(s) is .Some(why) { fail store.refused("skill: $why") }
+    } else if can.is_empty() { fail store.refused("skill: none of what ${e.name} does can be done yet") }
+    else if can.len() == 1 { skill = can[0].clone() }
+    Task {
+        employee_sid: e.sid ?? "", version_sid: e.version_sid.clone(), skill, text: agent.without_keys(req.text), done_when: req.done_when.clone(),
+        inputs: [Item { name: i.name.clone(), kind: i.kind.clone(), location: i.location.clone(), text: agent.without_keys(i.text) } for i in req.inputs],
+        answer_shape: req.answer_shape.clone(), source: req.source, source_sid: req.source_sid.clone(), key: req.key.clone(), asked_by: asked_by.clone(), state: .Queued, trust: .Person,
+        max_usd: if req.max_usd == 0.0 { e.limits.task_usd } else { std.num.min(req.max_usd, e.limits.task_usd) },
+    }
+}
+
+/// A new row, or the one that has this key already.
+pub fn begin(req: TaskReq, asked_by: str) -> Task needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let t = task_of(req, asked_by)?
+    if !t.key.is_empty() { for x in store.having<Task>([store.word_cell("key", t.key)])? { if x.employee_sid == t.employee_sid && x.asked_by == asked_by { return x.clone() } } }
+    store.put<Task>(t)?
+}
+
+pub layer WorkApi.Live: WorkApi needs { rpcbin.Caller, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } {
+    fn task_start(req: TaskReq) -> Task fails { rpcbin.Fault } { begin(req, agent.person()?)? }
+
+    fn task_wait(req: TaskWaitReq) -> TaskResult fails { rpcbin.Fault } {
+        let t = mine(req.task_sid)?
+        let until = std.time.wall_ns() + std.num.min(req.wait_ms.to_i64(), 25_000) * 1_000_000
+        while !is_over(t.state) && std.time.wall_ns() < until {
+            if (try std.tasks.sleep(std.time.millis(150))) is .Err(_) { break }
+            t = store.get<Task>(req.task_sid)?
+        }
+        result_of(t)
+    }
+
+    fn task_say(req: TaskSay) -> Task fails { rpcbin.Fault } {
+        let t = mine(req.task_sid)?
+        if is_over(t.state) { fail store.refused("the task is over: give a new one") }
+        if req.text.len() > TEXT_MOST { fail store.refused("text: at most $TEXT_MOST bytes") }
+        let text = agent.without_keys(req.text)
+        let s = put_step(Kept { step: Step { task_sid: req.task_sid.clone(), nr: 0, at: agent.now(), kind: .Note, what: "said by a person", input: text.clone(), decision: "", effect: .Read, trust: .Person }, message: .Some(user(text)) })?
+        t.steps = s.nr
+        store.put<Task>(t)?
+    }
+
+    fn task_stop(task_sid: str) -> Task fails { rpcbin.Fault } {
+        let t = mine(task_sid)?
+        if is_over(t.state) { return t }
+        t.state = .Stopped
+        t.error = "stopped by a person"
+        t.ended_at = .Some(agent.now())
+        let done = store.put<Task>(t)?
+        say_state(done)
+        done
+    }
+
+    fn task_again(task_sid: str) -> Task fails { rpcbin.Fault } {
+        let t = mine(task_sid)?
+        begin(TaskReq { employee: t.employee_sid.clone(), skill: t.skill.clone(), text: t.text.clone(), done_when: t.done_when.clone(), inputs: t.inputs.clone(), answer_shape: t.answer_shape.clone(), max_usd: t.max_usd, source: .Person, source_sid: "" }, agent.person()?)?
+    }
+
+    fn task_search(req: TaskSearch) -> std.Vec<Task> fails { rpcbin.Fault } {
+        let where: Vec<store.Cell> = []
+        if req.employee_sid is .Some(s) { where.push(store.word_cell("employee_sid", s)) }
+        if req.state is .Some(s) { where.push(store.word_cell("state", store.word(s))) }
+        if req.source_sid is .Some(s) { where.push(store.word_cell("source_sid", s)) }
+        let found = if where.is_empty() { store.all<Task>()? } else { store.having<Task>(where)? }
+        found.sort_by() { a, b => (rpcbin.number_of(b.sid ?? "") ?? 0).cmp(rpcbin.number_of(a.sid ?? "") ?? 0) }
+        let out: Vec<Task> = []
+        let most = std.num.min(req.limit.to_u64(), 200)
+        for t in found { if out.len() >= most { break }; if may_see(t, rpcbin.Caller.who())? { out.push(t.clone()) } }
+        out
+    }
+
+    fn task_steps(req: StepsReq) -> std.Vec<Step> fails { rpcbin.Fault } {
+        let _ = mine(req.task_sid)?
+        [k.step.clone() for k in steps_of(req.task_sid, req.after, std.num.min(req.limit, 500))?]
+    }
+
+    fn task_follow(task_sid: str) -> rpcbin.Follow fails { rpcbin.Fault } {
+        let _ = mine(task_sid)?
+        rpcbin.Follow { topic: topic_of(task_sid) }
+    }
+}

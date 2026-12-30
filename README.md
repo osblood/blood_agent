@@ -2,23 +2,39 @@
 
 The one agent of a Hero, for all work, coding included, in the language [Blood](https://github.com/anomalyco/blood). It keeps virtual employees: who they are, what they may do, and what they did. It is to replace both `hero_agent` and `hero_agent_coder`.
 
-**This repo is a specification. There is no program yet.** It takes the proven parts of both, makes the persona the centre, and works with `hero_reflex` for all work that comes back.
+It takes the proven parts of both, makes the persona the centre, and works with `hero_reflex` for all work that comes back.
 
-Read the book: [docs/blood_agent_specs](docs/blood_agent_specs/01_summary.md), and first its [open questions](docs/blood_agent_specs/14_open_questions.md).
+## What works
+
+**Phase 1 of [the plan](docs/blood_agent_specs/13_the_plan.md): it answers, reads, and shows each step. It cannot change anything.** No right makes it write, send, or run a command: that code is not in the program. A method that is not made yet says so.
+
+```bash
+make run                                  # build, install, start under hero_proc
+blood_agent load examples/personas        # five profiles; the librarian is ready, the others are drafts
+blood_agent hire librarian Mira           # you are its manager
+blood_agent ask Mira "What do my open documents say about the budget?"
+blood_agent steps 0001                    # what it did, and what the gate said of each call
+blood_agent stop --all "why"              # everybody stops
+```
+
+It reads its own files, documents that are open in blood_office, and the web when hero_router has a role `web`. Which model it uses stands in the persona, as a role of hero_router.
+
+## The code
 
 | Folder | What is in it |
 |---|---|
-| `docs/blood_agent_specs` | the book: research, design, plan |
-| `services/blood_agent/oschemas` | the contract: 12 domains, with `intent.otoml` |
-| `services/blood_agent/flows` | the flow that starts a duty, and five worked examples |
-| `examples/personas` | four complete personas, a coder among them |
-| `scripts` | the checks below |
+| `gate` | may this call be made? A package that can do nothing else, and the only one that can say yes |
+| `server` | the program. `turn.blood` is one task, `tools.blood` what a model may ask for |
+| `models`, `office` | clients of hero_router and blood_office, made by `make clients` |
+| `services/blood_agent` | the contract of 12 domains and six flows, inside the program |
+| `examples/personas` | five personas |
+| `docs/blood_agent_specs` | the book: research, design, plan. First read its [open questions](docs/blood_agent_specs/14_open_questions.md) |
 
 ```bash
-../blood_oschema/target/bin/oschema ids services/blood_agent/oschemas blood_agent   # are the schemas good
-scripts/check_flows.py       # the flows, by the hero_reflex that runs here. Nothing is stored or started
-scripts/check_personas.py    # the personas: fields, files, and rights against their flows
-hdocs build docs/blood_agent_specs --format html --strict --keep-source --no-publish --out target/book
+make check                   # unit tests, linter, and whether what is generated is right
+make test-integration        # the running service with a real model: a kill, a stop, a document with orders in it. A few cents
+scripts/check_flows.py       # the flows, by the hero_reflex that runs here
+scripts/check_personas.py    # the personas against the flows
 ```
 
 Work happens on the branch `development`.

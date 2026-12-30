@@ -1,0 +1,11 @@
+/// What the domain `memory` does. This file is yours: `oschema` made it once, and never writes it again.
+namespace agent.memory
+
+pub layer MemoryApi.Live: MemoryApi {
+    fn note_add(note: NoteNew) -> Note fails { rpcbin.Fault } { rpcbin.not_made("note_add")? }
+    fn note_search(req: NoteSearch) -> std.Vec<NoteHit> fails { rpcbin.Fault } { rpcbin.not_made("note_search")? }
+    fn note_accept(note_sid: str) -> Note fails { rpcbin.Fault } { rpcbin.not_made("note_accept")? }
+    fn note_refuse(note_sid: str) -> Note fails { rpcbin.Fault } { rpcbin.not_made("note_refuse")? }
+    fn notes_about_me() -> std.Vec<Note> fails { rpcbin.Fault } { rpcbin.not_made("notes_about_me")? }
+    fn notes_forget(about: str) -> u32 fails { rpcbin.Fault } { rpcbin.not_made("notes_forget")? }
+}

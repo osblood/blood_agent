@@ -1,0 +1,5 @@
+/// The calls to office that we make. `make clients` writes api.blood.
+Package {
+    name: "office"
+    deps: [Dep { name: "rpcbin" }]
+}

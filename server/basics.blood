@@ -1,0 +1,105 @@
+/// What all domains use: who calls, what time it is, and texts that are safe to keep.
+namespace agent
+
+pub fn now() -> rpcbin.Time needs { std.sys.Clock } { rpcbin.Time { secs: std.time.wall_ns() / 1_000_000_000 } }
+
+/// YYYY-MM-DD in UTC. The zone of the employee comes with the clock, in phase 4.
+pub fn day_of(t: rpcbin.Time) -> str { std.time.format_date(std.time.civil_from_days(t.secs / 86_400)) }
+
+/// This Hero itself, when nobody in particular calls: whoever has its account.
+pub const BOX: str = "box"
+
+/// The person behind a call. A person of another Hero comes with the key of that Hero.
+pub fn person_of(who: rpcbin.SessionInfo) -> str fails { rpcbin.Fault } {
+    if who.anonymous { fail not_allowed("sign in first") }
+    if who.user_key is .Some(k) && !k.is_empty() { return std.text.lower(k) }
+    if who.box { return BOX }
+    if who.router_key is .Some(k) && !k.is_empty() { return std.text.lower(k) }
+    fail not_allowed("nobody knows who you are")
+}
+
+pub fn person() -> str needs { rpcbin.Caller } fails { rpcbin.Fault } { person_of(rpcbin.Caller.who())? }
+pub fn is_admin(who: rpcbin.SessionInfo) -> bool { who.box || who.admin }
+
+pub fn not_allowed(text: str) -> rpcbin.Fault { rpcbin.Fault { status: 4, code: -32054, text: text.clone() } }
+pub fn missing(text: str) -> rpcbin.Fault { rpcbin.Fault { status: 1, code: -32002, text: text.clone() } }
+
+/// At most `most` bytes, never through the middle of a character.
+pub fn cut(text: str, most: u64) -> str { if text.len() <= most { text.clone() } else { text[0..text.floor_char_boundary(most)].clone() } }
+
+pub fn sha256_of(text: str) -> str { std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(text))) }
+
+/// A name in a persona: `[a-z][a-z0-9_]*`.
+pub fn is_name(s: str) -> bool {
+    if s.is_empty() || s.len() > 64 || s.byte(0) < 97 || s.byte(0) > 122 { return false }
+    for i in 0..s.len() { let b = s.byte(i); if !((b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 95) { return false } }
+    true
+}
+
+/// A file inside a folder: no way up, no absolute path, nothing hidden.
+pub fn is_inside(path: str) -> bool {
+    if path.is_empty() || path.len() > 200 || path.contains("\\") || path.contains("\0") { return false }
+    for p in path.split("/") { if p.is_empty() || p.starts_with(".") { return false } }
+    true
+}
+
+/// How keys begin that people really use.
+priv const KEYS: [str; 12] = ["sk-", "sk_live_", "rk_live_", "ghp_", "gho_", "github_pat_", "glpat-", "xoxb-", "xoxp-", "AKIA", "AIza", "eyJhbGci"]
+
+priv fn in_key(b: u8) -> bool { (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 45 || b == 95 || b == 46 }
+
+/// The text with everything that looks like a key replaced, before it is kept or sent to a model.
+pub fn without_keys(text: str) -> str {
+    let out = no_private_key(text)
+    for k in KEYS {
+        if !out.contains(k) { continue }
+        let made = std.bytes.Bytes.new()
+        let from: u64 = 0
+        let at: u64 = 0
+        while true {
+            let i = out.find_from(k, at) catch { NotFound => break }
+            let end = i + k.len()
+            while end < out.len() && in_key(out.byte(end)) { end += 1 }
+            // `sk-` is also the middle of a word, and too short is no key.
+            if (i > 0 && in_key(out.byte(i - 1))) || end - i < 20 { at = i + k.len(); continue }
+            made.push_str(out[from..i])
+            made.push_str("[a key was here]")
+            from = end
+            at = end
+        }
+        made.push_str(out[from..out.len()])
+        out = made.to_str() catch { std.Malformed { .. } => return "[this text held a key and could not be cleaned]" }
+    }
+    out
+}
+
+/// Without the lines of a private key in PEM.
+priv fn no_private_key(text: str) -> str {
+    if !text.contains("PRIVATE KEY-----") { return text.clone() }
+    let lines: Vec<str> = []
+    let inside = false
+    for l in text.split("\n") {
+        if l.contains("-----BEGIN") && l.contains("PRIVATE KEY-----") { inside = true; lines.push("[a key was here]") }
+        else if inside { if l.contains("-----END") { inside = false } }
+        else { lines.push(l.clone()) }
+    }
+    std.text.join(lines, "\n")
+}
+
+
+test "a key does not stay in a text" {
+    let key = "sk-${"a1B2".repeat(8)}"
+    assert without_keys("use $key, please") == "use [a key was here], please"
+    assert without_keys("$key") == "[a key was here]"
+    assert without_keys("risk-averse people ask-questions sk-short") == "risk-averse people ask-questions sk-short"
+    assert without_keys("a\n-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----\nb") == "a\n[a key was here]\nb"
+}
+
+test "a path stays in its folder" {
+    assert is_inside("skills/a.md") && is_inside("a")
+    for p in ["", "/a", "../a", "a/../b", "a//b", ".git/config", "a/"] { assert !is_inside(p) }
+}
+
+test "a cut never breaks a character" { assert cut("ab\u{e9}", 3) == "ab" && cut("ab", 3) == "ab" }
+
+test "a day is a day" { assert day_of(rpcbin.Time { secs: 1767052800 }) == "2025-12-30" }

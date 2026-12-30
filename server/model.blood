@@ -1,0 +1,58 @@
+/// The call to a model, through hero_router.
+namespace agent
+
+pub shareable service Model {
+    /// Asks, and says the text as it comes on `topic`. The answer is always whole: a stream that breaks costs nothing.
+    fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault }
+}
+
+/// A model may think for long. hero_router itself goes to the next one after a minute of silence.
+priv const MODEL_PATIENCE_S: i64 = 900
+
+/// The answer comes from `ai_chat`, and the live text beside it from `ai_chat_follow`. So when the stream breaks, only
+/// the live text is gone, and nothing is asked and paid twice.
+pub layer Model.Live: Model needs { Home, rpcbin.Live, std.sys.Net, std.tasks.Tasks } {
+    fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault } {
+        let peer = open_at("hero_router", BOX)?
+        defer close_at(peer)
+        let r: Result<models.AiChatResult, rpcbin.Fault> = scope {
+            let talk = fork { pass_on(peer, args.call_id, topic) }
+            let r = asked(peer, args)
+            std.tasks.Task.cancel(move talk)
+            r
+        }
+        r?
+    }
+}
+
+priv fn asked(peer: rpcbin.Peer, args: models.AiChatArgs) -> Result<models.AiChatResult, rpcbin.Fault> needs { std.sys.Net, std.tasks.Tasks } {
+    try { .Ok(with_timeout(std.time.seconds(MODEL_PATIENCE_S)) { provide { models.AimodelsCalls.Remote(peer) } { models.AimodelsCalls.ai_chat(args)? } }) } catch {
+        std.tasks.Timeout => .Err(late("the model", MODEL_PATIENCE_S)),
+        rpcbin.Fault { status, code, text, data } => .Err(rpcbin.Fault { status, code, text, data }),
+    }
+}
+
+priv fn stream_id() -> Vec<u8> {
+    for (_, name, id) in models.IDS { if name == "ai_chat_follow" { return std.enc.hex_decode_vec(id) ?? [] } }
+    []
+}
+
+/// Passes the text of a call on to who follows the task. When the stream breaks, only the live text ends:
+/// false.
+priv fn pass_on(peer: rpcbin.Peer, call_id: str, topic: str) -> bool needs { rpcbin.Live, std.sys.Net } { try { passed_on(peer, call_id, topic)?; true } catch { rpcbin.Fault { .. } => false } }
+
+priv fn passed_on(peer: rpcbin.Peer, call_id: str, topic: str) needs { rpcbin.Live, std.sys.Net } fails { rpcbin.Fault } {
+    let l = rpcbin.listen(peer, stream_id(), [("call_id", call_id.clone())], "")?
+    defer rpcbin.Listening.close(move l)
+    while l.next()? is .Some(e) {
+        match e.name {
+            "chat.delta" => rpcbin.Live.publish(topic, "task.text", e.json),
+            // Another model took over: its text begins again.
+            "chat.failover" => rpcbin.Live.publish(topic, "task.text", "{\"text\":\"\",\"again\":true}"),
+            "chat.done" => return,
+            _ => (),
+        }
+    }
+}
+
+test "the stream has an id" { assert stream_id().len() == 8 }

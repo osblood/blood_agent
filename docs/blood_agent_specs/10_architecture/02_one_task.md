@@ -6,16 +6,18 @@
 
 We use the domain `aimodels` of hero_router, with the types that `oschema` makes from its schema.
 
-1. Choose a `call_id` and follow it with `ai_chat_follow`.
-2. Then start with `ai_chat_start`: the role, the messages, the tools with their JSON schema, the longest answer, and `context_name = "blood_agent/<employee>"`.
-3. Pass `chat.delta` on to whoever follows the task.
-4. At `chat.failover` begin the text again: another model took over. At `chat.done` close, and write the cost.
+1. Choose a `call_id`, and follow it with `ai_chat_follow`. That gives only the text as it comes, for who watches.
+2. Beside it, ask with `ai_chat`: the role, the messages, the tools with their JSON schema, and `context_name = "blood_agent/<employee>"`. **The answer comes from this call, always whole.**
+3. Pass `chat.delta` on to whoever follows the task. At `chat.failover` the text begins again: another model took over.
+4. Write the step: the message, the calls it asks for, the cost.
 
-The order matters: hero_router does not repeat what was said before somebody listened. When the stream breaks, `ai_chat_follow` cannot go on where it was. Then the step is asked again, and the first one is paid too.
+First we wanted to take the answer from the stream. But hero_router does not repeat what was said before somebody listened, so a stream that breaks would mean asking and paying again. Now it only ends the live text.
+
+**The conversation is made from the steps, each time.** A round reads them and does the one thing that is missing: a result, an answer, or the next call. So going on after a restart is no special case. Only a call that was under way is asked again, and can be paid twice; the steps say so.
 
 | Limit of hero_router | What we do |
 |---|---|
-| no way to stop a call that runs | we stop listening. What it costs is counted |
+| no way to stop a call that runs | we stop waiting for it. **What it costs is then not in our count,** only in that of hero_router |
 | the reasoning of a model cannot be sent back with the next message | we test with the roles we use, if tools work well without it. If not, it is a request for hero_router |
 | no list of prices with the call | the price comes from its catalogue, once a day |
 

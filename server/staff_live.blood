@@ -1,0 +1,147 @@
+/// The methods of `staff`: hire, stop, let go, and see what an employee may do.
+namespace agent.staff
+
+/// An employee by name or by sid.
+pub fn named(name: str) -> Employee needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    for e in store.all<Employee>()? { if (e.sid ?? "") == name || std.text.lower(e.name) == std.text.lower(name) { return e.clone() } }
+    fail agent.missing("nobody here is called $name")
+}
+
+/// Those whom the caller may see.
+pub fn seen_by(who: rpcbin.SessionInfo) -> Vec<Employee> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let me = agent.person_of(who)?
+    [e.clone() for e in store.all<Employee>()? if agent.is_admin(who) || e.reports_to == me || e.deputy == me || e.works_for.contains(me)]
+}
+
+/// The employee, when the caller is its manager; or an administrator, when `admin_too`.
+priv fn managed(employee_sid: str, admin_too: bool) -> Employee needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
+    let e = store.get<Employee>(employee_sid)?
+    let who = rpcbin.Caller.who()
+    let me = agent.person_of(who)?
+    if me != e.reports_to && me != agent.BOX && !(admin_too && who.admin) { fail agent.not_allowed("only the manager of ${e.name} may do this") }
+    e
+}
+
+/// The part of a right that comes before its last star.
+priv fn covers(p: agent.persona.Right, r: agent.persona.Right) -> bool {
+    let named = p.method == r.method || (p.method.ends_with("*") && (r.method.starts_with(p.method[0..p.method.len() - 1]) && r.method.split(".").len() == 3))
+    named && r.effect == p.effect && (p.only_if.is_empty() || p.only_if == r.only_if) &&
+        (p.per_day == 0 || (r.per_day > 0 && r.per_day <= p.per_day)) && (p.after_outside == .Go || r.after_outside == .Ask)
+}
+
+/// What goes beyond the profile, or nothing.
+pub fn too_much(p: agent.persona.Profile, rights: Vec<agent.persona.Right>, l: agent.persona.Limits) -> Option<str> {
+    for r in rights { if !any_covers(p.rights, r) { return .Some("rights: the profile does not have ${r.method} in this form") } }
+    if !(l.task_usd > 0.0 && l.task_usd <= p.limits.task_usd && l.day_usd > 0.0 && l.day_usd <= p.limits.day_usd && l.month_usd > 0.0 && l.month_usd <= p.limits.month_usd) { return .Some("limits: above 0, and not above the profile") }
+    if l.parallel == 0 || l.parallel > p.limits.parallel { return .Some("limits: parallel is 1 to ${p.limits.parallel}") }
+    .None
+}
+
+priv fn any_covers(all: Vec<agent.persona.Right>, r: agent.persona.Right) -> bool { for p in all { if covers(p, r) { return true } }; false }
+
+/// Stops an employee, with what it does now.
+priv fn paused(e: Employee, why: str) -> Employee needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    if e.state == .Left { fail store.refused("${e.name} has left") }
+    let x = e.clone()
+    x.state = .Paused
+    x.paused_why = why.clone()
+    agent.work.stop_all_of(e.sid ?? "", false, "paused: $why")?
+    store.put<Employee>(x)?
+}
+
+pub layer StaffApi.Live: StaffApi needs { rpcbin.Caller, sql.Db, store.Place, std.sys.Clock } {
+    fn employee_hire(req: HireReq) -> Employee fails { rpcbin.Fault } {
+        let who = rpcbin.Caller.who()
+        let me = agent.person_of(who)?
+        let manager = if req.reports_to.is_empty() { me.clone() } else { std.text.lower(req.reports_to) }
+        if manager != me && !agent.is_admin(who) { fail agent.not_allowed("you can only hire for yourself") }
+        let name = std.text.trim(req.name)
+        if name.len() > 64 || name.contains("\n") { fail store.refused("name: one line, at most 64 bytes") }
+        if (try named(name)) is .Ok(_) { fail store.refused("name: there is a $name already") }
+        let v = agent.persona.current(req.persona)?
+        if v.profile.status != .Ready { fail store.refused("persona: ${req.persona} is ${store.word(v.profile.status)}, and only a ready one can be hired") }
+        let rights = if req.rights.is_empty() { [r.clone() for r in v.profile.rights if r.effect == .Read] } else { req.rights.clone() }
+        let limits = (req.limits ?? v.profile.limits).clone()
+        if too_much(v.profile, rights, limits) is .Some(why) { fail store.refused(why) }
+        if req.room is .Some(_) { fail store.refused("room: work with files is not made yet") }
+        let stages = Map.new<str, agent.persona.Stage>()
+        for s in v.profile.skills { stages.insert(s.name.clone(), .Observe) }
+        store.put<Employee>(Employee {
+            name, persona_sid: v.persona_sid.clone(), version_sid: v.sid ?? "", state: .Working, reports_to: manager,
+            stages,
+            rights, limits, hours: (req.hours ?? v.profile.hours).clone(), vault: req.vault, hired_at: agent.now(),
+        })?
+    }
+
+    fn employee_stage(req: StageReq) -> Employee fails { rpcbin.Fault } { rpcbin.not_made("employee_stage")? }
+    fn employee_upgrade(req: UpgradeReq) -> Employee fails { rpcbin.Fault } { rpcbin.not_made("employee_upgrade")? }
+
+    fn employee_pause(req: PauseReq) -> Employee fails { rpcbin.Fault } { paused(managed(req.employee_sid, true)?, req.why)? }
+
+    fn employee_resume(employee_sid: str) -> Employee fails { rpcbin.Fault } {
+        let e = managed(employee_sid, false)?
+        if e.state == .Left { fail store.refused("${e.name} has left") }
+        e.state = .Working
+        e.paused_why = ""
+        store.put<Employee>(e)?
+    }
+
+    fn employee_leave(employee_sid: str) -> Employee fails { rpcbin.Fault } {
+        let e = managed(employee_sid, false)?
+        if e.state == .Left { return e }
+        e.state = .Left
+        e.left_at = .Some(agent.now())
+        agent.work.stop_all_of(employee_sid, true, "${e.name} has left")?
+        store.put<Employee>(e)?
+    }
+
+    fn employee_pause_all(why: str) -> u32 fails { rpcbin.Fault } {
+        rpcbin.Caller.who().require_admin()?
+        if store.is_blank(why) { fail store.refused("why: it is empty") }
+        let n: u32 = 0
+        for e in store.having<Employee>([store.word_cell("state", "working")])? { let _ = paused(e, why)?; n += 1 }
+        n
+    }
+
+    fn right_ask(question: RightQuestion) -> RightAnswer fails { rpcbin.Fault } {
+        let e = seen(question.employee_sid)?
+        let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+        if !question.skill.is_empty() && !has_skill(v, question.skill) { fail store.refused("skill: ${e.name} does not have it") }
+        let rights = agent.rights_of(e.rights)
+        let right = match gate.right_for(rights, question.method) { .Some(r) => r.method.clone(), .None => "" }
+        // Without a task nobody knows what it read, so the strictest is taken.
+        let f = gate.Facts {
+            working: e.state == .Working, rights, method: question.method.clone(), args: question.args.clone(), known: agent.known(question.method, question.args),
+            today: if right.is_empty() { 0 } else { agent.work.calls_today(question.employee_sid, right)? }, has_private: question.trust != .Person,
+        }
+        match gate.judge(f) { .Yes { passed } => RightAnswer { allowed: true, why: "by ${passed.right()}" }, .No { why } => RightAnswer { allowed: false, why: why.clone() } }
+    }
+
+    fn tool_list(req: ToolReq) -> std.Vec<Tool> fails { rpcbin.Fault } {
+        let e = seen(req.employee_sid)?
+        agent.tools_for(e, store.get<agent.persona.PersonaVersion>(e.version_sid)?)
+    }
+
+    fn staff_overview() -> std.Vec<EmployeeCard> fails { rpcbin.Fault } {
+        let out: Vec<EmployeeCard> = []
+        for e in seen_by(rpcbin.Caller.who())? {
+            let sid = e.sid ?? ""
+            let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+            let (day, month) = agent.audit.spent_by(sid)?
+            let card = EmployeeCard { employee_sid: sid.clone(), name: e.name.clone(), title: v.profile.title.clone(), state: e.state, spent_day: day, spent_month: month }
+            for t in store.having<agent.work.Task>([store.word_cell("employee_sid", sid)])? {
+                if !agent.work.is_over(t.state) { card.open_tasks += 1 }
+                if t.ended_at is .Some(at) && (card.last_task_at is .None || at.secs > (card.last_task_at ?? at).secs) { card.last_task_at = .Some(at) }
+            }
+            out.push(card)
+        }
+        out
+    }
+}
+
+priv fn has_skill(v: agent.persona.PersonaVersion, name: str) -> bool { for s in v.profile.skills { if s.name == name { return true } }; false }
+
+priv fn seen(employee_sid: str) -> Employee needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
+    for e in seen_by(rpcbin.Caller.who())? { if (e.sid ?? "") == employee_sid { return e.clone() } }
+    fail store.not_found("employee", employee_sid)
+}

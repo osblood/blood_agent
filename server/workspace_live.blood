@@ -1,0 +1,16 @@
+/// What the domain `workspace` does. This file is yours: `oschema` made it once, and never writes it again.
+namespace agent.workspace
+
+pub layer WorkspaceApi.Live: WorkspaceApi {
+    fn workspace_open(req: WorkspaceReq) -> Workspace fails { rpcbin.Fault } { rpcbin.not_made("workspace_open")? }
+    fn workspace_close(workspace_sid: str) -> Workspace fails { rpcbin.Fault } { rpcbin.not_made("workspace_close")? }
+    fn workspace_mine() -> std.Vec<Workspace> fails { rpcbin.Fault } { rpcbin.not_made("workspace_mine")? }
+    fn room_show(workspace_sid: str) -> RoomFacts fails { rpcbin.Fault } { rpcbin.not_made("room_show")? }
+    fn room_try() -> std.Vec<str> fails { rpcbin.Fault } { rpcbin.not_made("room_try")? }
+    fn command_run(req: RunReq) -> Command fails { rpcbin.Fault } { rpcbin.not_made("command_run")? }
+    fn command_read(req: CommandReq) -> Command fails { rpcbin.Fault } { rpcbin.not_made("command_read")? }
+    fn command_list(workspace_sid: str) -> std.Vec<Command> fails { rpcbin.Fault } { rpcbin.not_made("command_list")? }
+    fn command_stop(req: CommandReq) -> Command fails { rpcbin.Fault } { rpcbin.not_made("command_stop")? }
+    fn undo_list(workspace_sid: str) -> std.Vec<UndoPoint> fails { rpcbin.Fault } { rpcbin.not_made("undo_list")? }
+    fn undo_to(req: UndoReq) -> std.Vec<str> fails { rpcbin.Fault } { rpcbin.not_made("undo_to")? }
+}

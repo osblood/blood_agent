@@ -1,0 +1,121 @@
+/// The commands of this service. They call the running server, and never open its rows.
+namespace agent
+
+priv fn say(text: str) needs { std.sys.Stdio } { command_line.say(text) }
+
+/// The value of `--name VALUE`, taken out of the arguments.
+priv fn option(mut args: Vec<str>, name: str) -> Option<str> {
+    for i in 0..args.len() {
+        if args[i] != name || i + 1 >= args.len() { continue }
+        let v = args[i + 1].clone()
+        args = [args[k].clone() for k in 0..args.len() if k != i && k != i + 1]
+        return .Some(v)
+    }
+    .None
+}
+
+priv fn flag(mut args: Vec<str>, name: str) -> bool { let there = args.contains(name); args = [a.clone() for a in args if a != name]; there }
+
+/// An absolute path, for the server has another working folder.
+priv fn whole_path(p: str) -> str needs { std.sys.Fs } { std.sys.Fs.resolve(p) ?? p }
+
+/// One line of a step.
+pub fn line_of(s: agent.work.Step) -> str {
+    let out = "${s.nr}  ${store.word(s.kind)}  ${s.what}"
+    if !s.input.is_empty() { out.push("  ${one_line(s.input, 160)}") }
+    if !s.decision.is_empty() { out.push("\n     ${s.decision}") }
+    if !s.error.is_empty() { out.push("\n     went wrong: ${one_line(s.error, 300)}") } else if !s.output.is_empty() { out.push("\n     ${one_line(s.output, 300)}") }
+    if s.cost_usd > 0.0 || s.ms > 0 { out.push("\n     ${agent.audit.usd(s.cost_usd)}, ${s.ms} ms") }
+    out
+}
+
+priv fn one_line(text: str, most: u64) -> str { let flat = std.text.trim(text.replace("\n", " ")); if flat.len() > most { "${cut(flat, most)}…" } else { flat } }
+
+/// Gives a task, shows its steps on the side, and prints only the answer as output.
+priv fn ask(args: Vec<str>) -> u8 needs { agent.work.WorkApi, std.sys.Stdio } fails { rpcbin.Fault } {
+    let rest = args.clone()
+    let skill = option(mut rest, "--skill") ?? ""
+    let most = option(mut rest, "--usd") ?? "0"
+    let shape = option(mut rest, "--json") ?? ""
+    let quiet = flag(mut rest, "--quiet")
+    if rest.len() != 3 { fail store.refused("ask NAME TEXT") }
+    let usd = std.num.parse_f64(most) catch { _ => fail store.refused("--usd: a number") }
+    let t = agent.work.WorkApi.task_start(agent.work.TaskReq { employee: rest[1].clone(), text: rest[2].clone(), skill, answer_shape: shape, max_usd: usd, source: .Person, source_sid: "" })?
+    let sid = t.sid ?? ""
+    if !quiet { std.sys.Stdio.eprintln("task $sid") }
+    let seen: u32 = 0
+    while true {
+        let r = agent.work.WorkApi.task_wait(agent.work.TaskWaitReq { task_sid: sid.clone(), wait_ms: 700 })?
+        if !quiet { for s in agent.work.WorkApi.task_steps(agent.work.StepsReq { task_sid: sid.clone(), after: seen, limit: 100 })? { std.sys.Stdio.eprintln(line_of(s)); seen = s.nr } }
+        if !r.ended { continue }
+        if !r.answer.is_empty() { say(r.answer) }
+        if !quiet { std.sys.Stdio.eprintln("${store.word(r.state)}, ${agent.audit.usd(r.cost_usd)}") }
+        if !r.error.is_empty() { std.sys.Stdio.eprintln(r.error) }
+        return if r.ok { 0 } else { 1 }
+    }
+    1
+}
+
+priv fn employee(name: str) -> str needs { agent.staff.StaffApi } fails { rpcbin.Fault } {
+    for e in agent.staff.StaffApi.staff_overview()? { if e.employee_sid == name || std.text.lower(e.name) == std.text.lower(name) { return e.employee_sid.clone() } }
+    fail missing("nobody here is called $name")
+}
+
+/// `None`: no such command.
+priv fn own(args: Vec<str>) -> Option<u8>
+    needs { agent.persona.PersonaRows, agent.persona.PersonaApi, agent.staff.StaffApi, agent.work.WorkApi, agent.audit.AuditApi, std.sys.Stdio, std.sys.Fs } fails { rpcbin.Fault }
+{
+    let n = args.len()
+    let first = if n > 0 { args[0].clone() } else { "" }
+    if first == "personas" && n == 1 {
+        for p in agent.persona.PersonaRows.persona_list_full()? { let v = agent.persona.PersonaApi.persona_current(p.name)?; say("${p.name}  ${v.version}  ${store.word(p.status)}  ${v.profile.line}") }
+    } else if first == "check" && n == 2 {
+        let wrong = false
+        for f in agent.persona.folders_of(whole_path(args[1]))? {
+            say(f)
+            for p in agent.persona.PersonaApi.persona_check(agent.persona.files_of(f)?)? { say("  ${if p.fatal { "wrong" } else { "look at" }}: ${p.file} ${p.field}: ${p.text}"); if p.fatal { wrong = true } }
+        }
+        return .Some(if wrong { 1 } else { 0 })
+    } else if first == "load" && n == 2 {
+        for v in agent.persona.PersonaApi.persona_load_folder(whole_path(args[1]))? { say("${v.profile.name}  ${v.version}  ${v.sid ?? ""}") }
+    } else if first == "prompt" && n == 2 {
+        say(agent.persona.PersonaApi.persona_prompt(agent.persona.PersonaApi.persona_current(args[1])?.sid ?? "")?)
+    } else if first == "hire" && n == 3 {
+        let e = agent.staff.StaffApi.employee_hire(agent.staff.HireReq { persona: args[1].clone(), name: args[2].clone() })?
+        say("${e.name}  ${e.sid ?? ""}")
+    } else if first == "staff" && n == 1 {
+        for c in agent.staff.StaffApi.staff_overview()? { say("${c.name}  ${c.title}  ${store.word(c.state)}  open: ${c.open_tasks}  today: ${agent.audit.usd(c.spent_day)}  month: ${agent.audit.usd(c.spent_month)}") }
+    } else if first == "tools" && n == 2 {
+        for t in agent.staff.StaffApi.tool_list(agent.staff.ToolReq { employee_sid: employee(args[1])?, skill: "" })? { say("${t.name}  ${store.word(t.effect)}  ${t.text}") }
+    } else if first == "ask" { return .Some(ask(args)?) }
+    else if first == "tasks" && (n == 1 || n == 2) {
+        let who: Option<str> = if n == 2 { .Some(employee(args[1])?) } else { .None }
+        for t in agent.work.WorkApi.task_search(agent.work.TaskSearch { employee_sid: who })? { say("${t.sid ?? ""}  ${store.word(t.state)}  ${t.skill}  ${agent.audit.usd(t.spent_usd)}  ${one_line(t.text, 80)}") }
+    } else if first == "steps" && n == 2 {
+        let after: u32 = 0
+        while true {
+            let some = agent.work.WorkApi.task_steps(agent.work.StepsReq { task_sid: args[1].clone(), after, limit: 100 })?
+            if some.is_empty() { break }
+            for s in some { say(line_of(s)); after = s.nr }
+        }
+    } else if first == "say" && n == 3 { let _ = agent.work.WorkApi.task_say(agent.work.TaskSay { task_sid: args[1].clone(), text: args[2].clone() })? }
+    else if first == "stop" && n == 3 && args[1] == "--all" { say("${agent.staff.StaffApi.employee_pause_all(args[2])?} stopped") }
+    else if first == "stop" && n == 2 { say(store.word(agent.work.WorkApi.task_stop(args[1])?.state)) }
+    else if first == "again" && n == 2 { say(agent.work.WorkApi.task_again(args[1])?.sid ?? "") }
+    else if first == "pause" && n == 3 { say(store.word(agent.staff.StaffApi.employee_pause(agent.staff.PauseReq { employee_sid: employee(args[1])?, why: args[2].clone() })?.state)) }
+    else if first == "resume" && n == 2 { say(store.word(agent.staff.StaffApi.employee_resume(employee(args[1])?)?.state)) }
+    else if first == "leave" && n == 2 { say(store.word(agent.staff.StaffApi.employee_leave(employee(args[1])?)?.state)) }
+    else if first == "spent" && (n == 1 || n == 2) {
+        for s in agent.audit.AuditApi.spend_by_day(agent.audit.SpendReq { employee_sid: if n == 2 { employee(args[1])? } else { "" } })? { say("${s.day}  ${s.alias}  ${s.calls} calls  ${s.tokens_in} in  ${s.tokens_out} out  ${agent.audit.usd(s.cost_usd)}") }
+    } else { return .None }
+    .Some(0)
+}
+
+priv fn call(args: Vec<str>) -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Stdio, std.sys.Fs } {
+    try {
+        let peer = command_line.connect(NAME)?
+        defer { command_line.disconnect(peer) ?? () }
+        let code = provide { agent.persona.PersonaRows.Remote(peer), agent.persona.PersonaApi.Remote(peer), agent.staff.StaffApi.Remote(peer), agent.work.WorkApi.Remote(peer), agent.audit.AuditApi.Remote(peer) } { own(args)? }
+        code ?? command_line.wrong_command(NAME)
+    } catch { rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln(text); 1 } }
+}

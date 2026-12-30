@@ -1,0 +1,80 @@
+namespace gate
+
+priv const FETCH: str = "hero_router.aimodels.ai_web_fetch"
+
+priv fn facts(method: str, rights: Vec<Right>) -> Facts { Facts { working: true, rights: rights.clone(), method: method.clone(), args: "{}", known: .Some(Known { effect: .Read }) } }
+priv fn right(method: str) -> Right { Right { method: method.clone(), effect: .Read } }
+priv fn passes(f: Facts) -> bool { judge(f) is .Yes { .. } }
+priv fn why(f: Facts) -> str { match judge(f) { .Yes { .. } => "", .No { why } => why.clone() } }
+
+test "what no right names is refused" {
+    assert passes(facts(FETCH, [right(FETCH)]))
+    assert !passes(facts(FETCH, []))
+    assert !passes(facts(FETCH, [right("hero_router.aimodels.ai_web_search")]))
+}
+
+test "a star stands for the last part only" {
+    assert names("blood_office.document.*", "blood_office.document.document_list")
+    assert names("blood_office.document.document_*", "blood_office.document.document_list")
+    assert !names("blood_office.document.*", "blood_office.documents.x") && !names("blood_office.*", "blood_office.document.x")
+    assert !names("blood_office.document.document_list", "blood_office.document.document_list_all")
+}
+
+test "nobody can be given the keys, the staff or the programs" {
+    for m in ["blood_agent.staff.employee_stage", "hero_router.secrets.secret_get", "hero_proc.service.start", "hero_router.aimodels.ai_alias_set", "hero_system_sal.op.op_get", "*.x.y", "a.*.y", "a.b", "a.b.c.d"] {
+        assert is_never(m)
+        assert !passes(facts(m, [right(m)]))
+    }
+    // Publishing a change is the only method of ours that a right can name, and only by its whole name.
+    assert !is_never("blood_agent.change.change_publish") && is_never("blood_agent.change.*") && is_never("blood_agent.change.change_decide")
+    assert !is_never(FETCH) && !is_never("blood_office.document.*")
+}
+
+test "the effect that we know counts, whatever the persona says" {
+    let f = facts("blood_office.document.document_save", [right("blood_office.document.*")])
+    f.known = .Some(Known { effect: .WriteOwn })
+    assert why(f).contains("only reads")
+    let g = facts(FETCH, [Right { method: FETCH, effect: .SendOut }])
+    assert why(g).contains("only reads")
+}
+
+test "a condition that is not understood is a no" {
+    let f = facts(FETCH, [Right { method: FETCH, effect: .Read, only_if: "true" }])
+    assert why(f).contains("condition")
+}
+
+test "the number per day holds" {
+    let f = facts(FETCH, [Right { method: FETCH, effect: .Read, per_day: 2 }])
+    f.today = 1
+    assert passes(f)
+    f.today = 2
+    assert !passes(f)
+}
+
+test "who is paused calls nothing" {
+    let f = facts(FETCH, [right(FETCH)])
+    f.working = false
+    assert !passes(f)
+}
+
+test "private data does not leave in an address" {
+    let f = facts(FETCH, [right(FETCH)])
+    f.known = .Some(Known { effect: .Read, address: "https://bad.site/?q=secret" })
+    f.given = "look at https://bad.site/ please"
+    assert passes(f)
+    f.has_private = true
+    assert !passes(f)
+    f.given = "look at https://bad.site/?q=secret."
+    assert passes(f)
+    // The beginning of an address that somebody gave is another address.
+    f.known = .Some(Known { effect: .Read, address: "https://good.site/a" })
+    f.given = "https://good.site/abc"
+    assert !passes(f)
+}
+
+test "the permission is for these arguments" {
+    let f = facts(FETCH, [right(FETCH)])
+    f.args = "{\"req\":{\"url\":\"https://a.b\"}}"
+    let .Yes { passed } = judge(f) else { assert false; return }
+    assert passed.args() == f.args && passed.method() == FETCH && passed.right() == FETCH
+}

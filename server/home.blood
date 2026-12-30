@@ -1,0 +1,24 @@
+/// Where our data and the other services are. A worker may not ask the environment itself.
+namespace agent
+
+pub shareable service Home {
+    /// `$PATH_VAR/blood_agent`
+    fn folder() -> str
+    fn router() -> rpcbin.Peer
+}
+pub layer Home.At(path: str, peer: rpcbin.Peer): Home {
+    fn folder() -> str { path.clone() }
+    fn router() -> rpcbin.Peer { peer.clone() }
+}
+
+/// A session at `service` of this Hero, in the name of a person. [[BOX]]: as this Hero itself, because it asked.
+pub fn open_at(service: str, person: str) -> rpcbin.Peer needs { Home, std.sys.Net } fails { rpcbin.Fault } {
+    let router = Home.router()
+    let ask = rpcbin.LocalSession { r#service: service.clone(), clients: [rpcbin.ClientVersion { r#service: service.clone(), commit: rpcbin.Bin { bytes: [] } }], user_key: if person == BOX { .None } else { .Some(person.clone()) } }
+    let opened = provide { rpcbin.Sessions.Remote(router) } { rpcbin.Sessions.session_open_local(ask)? }
+    rpcbin.Peer { r#service: service.clone(), path: router.path.replace("/local/hero_router/", "/local/$service/"), session: opened.rpc_session.bytes }
+}
+
+pub fn close_at(peer: rpcbin.Peer) needs { Home, std.sys.Net } {
+    let _ = provide { rpcbin.Sessions.Remote(Home.router()) } { rpcbin.Sessions.session_close(rpcbin.Bin { bytes: peer.session.clone() }) ?? false }
+}

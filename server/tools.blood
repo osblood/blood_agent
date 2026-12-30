@@ -1,0 +1,143 @@
+/// What a model may ask for: two tools of our own, and the methods of other services. A method is only called with a
+/// [[gate.Passed]], and only the gate makes one.
+namespace agent
+
+/// What came back from a call.
+pub struct Answer { pub text: str, pub cost_usd: f64 = 0.0 }
+
+/// The other services of this Hero, called in the name of a person.
+pub shareable service Others { fn call(passed: gate.Passed, person: str) -> Answer fails { rpcbin.Fault } }
+
+/// What we know of a method that this program can call.
+pub struct Method {
+    pub name: str,
+    pub text: str,
+    pub input: str,
+    /// Where its answer comes from.
+    pub trust: agent.persona.Trust,
+    /// Its answer is not public.
+    pub is_private: bool,
+}
+
+pub fn methods() -> Vec<Method> {
+    let out: Vec<Method> = []
+    for (name, text, input) in models.TOOLS { out.push(Method { name: name.clone(), text: text.clone(), input: input.clone(), trust: .Outside, is_private: false }) }
+    for (name, text, input) in office.TOOLS { out.push(Method { name: name.clone(), text: text.clone(), input: input.clone(), trust: .Inside, is_private: true }) }
+    out
+}
+
+pub fn method_of(name: str) -> Option<Method> { for m in methods() { if m.name == name { return .Some(m.clone()) } }; .None }
+
+/// A name that a model can say: no dots in it.
+pub fn spoken(method: str) -> str { method.replace(".", "__") }
+pub fn unspoken(name: str) -> str { name.replace("__", ".") }
+
+/// The address that a call sends out, or nothing.
+priv fn address_in(method: str, args: str) -> str {
+    if method != "hero_router.aimodels.ai_web_fetch" { return "" }
+    let v = std.json.Value.parse(args) ?? std.json.Value.Null
+    if v.get_first_view("req") is .Some(r) && r.get_first_view("url") is .Some(u) { return u.as_str() ?? "?" }
+    "?"
+}
+
+/// Everything we know of `method`, or nothing when this program cannot call it. All of them read.
+pub fn known(method: str, args: str) -> Option<gate.Known> { if method_of(method) is .None { .None } else { .Some(gate.Known { effect: .Read, address: address_in(method, args) }) } }
+
+pub fn effect_of(e: agent.persona.Effect) -> gate.Effect { match e { .Read => .Read, .WriteOwn => .WriteOwn, .WriteShared => .WriteShared, .SendOut => .SendOut, .Spend => .Spend, .Destroy => .Destroy } }
+
+pub fn rights_of(rights: Vec<agent.persona.Right>) -> Vec<gate.Right> { [gate.Right { method: r.method.clone(), effect: effect_of(r.effect), only_if: r.only_if.clone(), per_day: r.per_day.to_u64() } for r in rights] }
+
+/// The tools of an employee for one skill, exactly as a model gets them. What the gate would refuse anyway is not shown.
+pub fn tools_for(e: agent.staff.Employee, v: agent.persona.PersonaVersion) -> Vec<agent.staff.Tool> {
+    let out: Vec<agent.staff.Tool> = []
+    let files = [s.location.clone() for s in v.profile.sources if s.kind == "file" && !s.always]
+    if !files.is_empty() { out.push(agent.staff.Tool { name: "read_source", text: "Read one of the files that belong to you: ${std.text.join(files, ", ")}", input: "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}", effect: .Read, asks: false }) }
+    out.push(agent.staff.Tool { name: "read_again", text: "Read more of the result of an earlier step, when it was cut. `step` is its number, `from` the byte to begin at.", input: "{\"type\":\"object\",\"properties\":{\"step\":{\"type\":\"integer\"},\"from\":{\"type\":\"integer\"}},\"required\":[\"step\"]}", effect: .Read, asks: false })
+    let rights = rights_of(e.rights)
+    for m in methods() {
+        let f = gate.Facts { working: true, rights: rights.clone(), method: m.name.clone(), args: "{}", known: .Some(gate.Known { effect: .Read }) }
+        if gate.judge(f) is .Yes { .. } { out.push(agent.staff.Tool { name: m.name.clone(), text: m.text.clone(), input: m.input.clone(), effect: .Read, asks: false }) }
+    }
+    out
+}
+
+priv fn args_as<T: std.Json>(args: str, field: str) -> T fails { rpcbin.Fault } {
+    let v = std.json.Value.parse(args) catch { _ => fail store.refused("the arguments are not JSON") }
+    let .Some(x) = v.get_first_view(field) else { fail store.refused("`$field` is missing in the arguments") }
+    std.json.decode<T>(x.encode()) catch { e => fail store.refused("`$field` does not have the right form: $e") }
+}
+
+priv fn shown<T: std.Json>(x: T) -> str { std.json.encode(x) }
+
+/// Calls for real. A session is opened for the person, and closed after the call.
+pub layer Others.Live: Others needs { Home, std.sys.Net, std.tasks.Tasks } {
+    fn call(passed: gate.Passed, person: str) -> Answer fails { rpcbin.Fault } {
+        let name = passed.method()
+        let parts = name.split(".")
+        let peer = open_at(parts[0], person)?
+        defer close_at(peer)
+        try { with_timeout(std.time.seconds(CALL_PATIENCE_S)) { if parts[0] == "hero_router" { on_the_web(peer, parts[2], passed.args())? } else { in_the_office(peer, parts[2], passed.args())? } } } catch {
+            std.tasks.Timeout => fail late(parts[0], CALL_PATIENCE_S),
+            rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        }
+    }
+}
+
+/// How long one call to another service may take.
+priv const CALL_PATIENCE_S: i64 = 120
+
+pub fn late(who: str, seconds: i64) -> rpcbin.Fault { rpcbin.Fault { status: 8, code: -32058, text: "$who did not answer in $seconds seconds" } }
+
+/// The model says what to look for. Which connection does it, and under what name, is not its choice.
+priv fn on_the_web(peer: rpcbin.Peer, call: str, args: str) -> Answer needs { std.sys.Net } fails { rpcbin.Fault } {
+    provide { models.AimodelsCalls.Remote(peer) } {
+        match call {
+            "ai_web_search" => {
+                let q: models.AiWebSearchArgs = args_as(args, "req")?
+                q.name = ""
+                q.call_id = ""
+                let r = models.AimodelsCalls.ai_web_search(q)?
+                Answer { text: shown(r.results), cost_usd: r.call.cost_usd }
+            },
+            "ai_web_fetch" => {
+                let q: models.AiWebFetchArgs = args_as(args, "req")?
+                q.name = ""
+                q.call_id = ""
+                let r = models.AimodelsCalls.ai_web_fetch(q)?
+                Answer { text: "${r.title}\n${r.url}\n\n${r.text}${if r.truncated { "\n[the page goes on]" } else { "" }}", cost_usd: r.call.cost_usd }
+            },
+            _ => fail store.refused("this program cannot call $call"),
+        }
+    }
+}
+
+priv fn in_the_office(peer: rpcbin.Peer, call: str, args: str) -> Answer needs { std.sys.Net } fails { rpcbin.Fault } {
+    provide { office.DocumentCalls.Remote(peer) } {
+        match call {
+            "document_open" => Answer { text: shown(office.DocumentCalls.document_open(args_as<str>(args, "path")?)?) },
+            "document_list" => Answer { text: shown(office.DocumentCalls.document_list()?) },
+            "document_outline" => Answer { text: shown(office.DocumentCalls.document_outline(args_as<str>(args, "document_id")?)?) },
+            "document_markdown" => Answer { text: office.DocumentCalls.document_markdown(args_as<str>(args, "document_id")?)? },
+            "document_find" => Answer { text: shown(office.DocumentCalls.document_find(args_as<office.DocumentFind>(args, "request")?)?) },
+            _ => fail store.refused("this program cannot call $call"),
+        }
+    }
+}
+
+test "a model says a method without dots, and we know which it means" {
+    for m in methods() { assert unspoken(spoken(m.name)) == m.name && spoken(m.name).len() <= 64 && !spoken(m.name).contains(".") }
+}
+
+test "each method that we can call has a schema and passes with a right" {
+    assert methods().len() == 7
+    for m in methods() {
+        assert (std.json.Value.parse(m.input) ?? std.json.Value.Null).is_object()
+        assert !gate.is_never(m.name)
+    }
+}
+
+test "the address of a page is seen, also when it is not where it should be" {
+    assert address_in("hero_router.aimodels.ai_web_fetch", "{\"req\":{\"url\":\"https://a.b\"}}") == "https://a.b"
+    assert address_in("hero_router.aimodels.ai_web_fetch", "{\"url\":\"https://a.b\"}") == "?"
+    assert address_in("hero_router.aimodels.ai_web_search", "{}") == ""
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the flows of blood_agent with the running hero_reflex. Nothing is stored or started.
 
-blood_agent does not run yet, so hero_router has no contract for it. Each call to it is replaced
+Most methods that they call are not made yet, so nothing can be run. Each call to blood_agent is replaced
 by a sub-flow with exactly the types of our own schema (from `oschema docs`). All other calls are
 checked against the services that run on this Hero.
 """

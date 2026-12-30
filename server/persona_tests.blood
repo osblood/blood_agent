@@ -1,0 +1,68 @@
+namespace agent.persona
+
+priv fn with(was: str, now: str) -> Checked {
+    let f = agent.work.test_files()
+    f.files.insert("persona.otoml", (f.files.lookup("persona.otoml") ?? "").replace(was, now))
+    check(f)
+}
+
+test "a good persona has no problems" { let c = check(agent.work.test_files()); assert c.is_good() && c.problems.is_empty() }
+
+test "each rule finds its mistake, and names the field" {
+    for (was, now, field) in [
+        ("name = \"tester\"", "name = \"Tester\"", "name"),
+        ("version = \"1.0.0\"", "version = \"1\"", "version"),
+        ("not_my_job = [\"anything else\"]", "not_my_job = []", "not_my_job"),
+        ("judge = \"\"", "judge = \"pro\"", "model.judge"),
+        ("task_usd = 0.5", "task_usd = 5.0", "limits"),
+        ("max_steps = 4", "max_steps = 0", "skills.look"),
+        ("procedure = \"\"", "procedure = \"skills/none.md\"", "skills.look"),
+        ("hero_router.aimodels.ai_web_*", "hero_router.secrets.*", "rights.hero_router.secrets.*"),
+        ("title = \"Tester\"", "title = \"Tester\"\nboss = 1", "boss"),
+    ] {
+        let c = with(was, now)
+        assert !c.is_good()
+        assert c.problems[0].field == field
+    }
+}
+
+test "who can send something out says that it is a virtual employee" {
+    let f = agent.work.test_files()
+    let text = (f.files.lookup("persona.otoml") ?? "").replace("a virtual employee", "Mira")
+    f.files.insert("persona.otoml", text.clone())
+    assert check(f).is_good()
+    f.files.insert("persona.otoml", text.replace("effect = \"read\"", "effect = \"send_out\""))
+    assert check(f).problems[0].field == "voice.signature"
+}
+
+test "a file outside the folder is refused, and a missing one named" {
+    let f = agent.work.test_files()
+    f.files.insert("../x.md", "x")
+    assert !check(f).is_good()
+    assert !check(PersonaFiles { files: Map.new() }).is_good()
+}
+
+test "the same files are the same version, and other text needs a new number" {
+    provide { std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let one = load(agent.work.test_files(), "box", "")?
+        assert load(agent.work.test_files(), "box", "")?.sid == one.sid
+        let f = agent.work.test_files()
+        f.files.insert("instructions.md", "Something else.")
+        assert (try load(f, "box", "")) is .Err(_)
+        f.files.insert("persona.otoml", (f.files.lookup("persona.otoml") ?? "").replace("1.0.0", "1.1.0").replace("day_usd = 1.0", "day_usd = 1.5"))
+        let two = load(f, "box", "")?
+        assert current("tester")?.sid == two.sid
+        let d = diff(one, two)
+        assert d.limits_grew && d.needs_yes && d.rights_added.is_empty() && d.text.contains("+Something else.")
+    }
+}
+
+test "the prompt has the job, and the rules at its end" {
+    let c = check(agent.work.test_files())
+    let .Some(p) = c.profile else { assert false; return }
+    let v = PersonaVersion { persona_sid: "", version: "1.0.0", profile: p, instructions: "Look things up.", hash: "" }
+    let text = prompt_of(v)
+    assert text.contains("You are Tester") && text.contains("Look things up.") && text.contains("anything else")
+    assert text.ends_with("no tool did.")
+}

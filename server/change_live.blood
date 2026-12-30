@@ -1,0 +1,11 @@
+/// What the domain `change` does. This file is yours: `oschema` made it once, and never writes it again.
+namespace agent.change
+
+pub layer ChangeApi.Live: ChangeApi {
+    fn change_make(req: ChangeReq) -> Change fails { rpcbin.Fault } { rpcbin.not_made("change_make")? }
+    fn change_prove(req: ProveReq) -> Change fails { rpcbin.Fault } { rpcbin.not_made("change_prove")? }
+    fn change_files(change_sid: str) -> std.Vec<FileChange> fails { rpcbin.Fault } { rpcbin.not_made("change_files")? }
+    fn change_diff(req: DiffReq) -> str fails { rpcbin.Fault } { rpcbin.not_made("change_diff")? }
+    fn change_publish(change_sid: str) -> Change fails { rpcbin.Fault } { rpcbin.not_made("change_publish")? }
+    fn change_drop(change_sid: str) -> Change fails { rpcbin.Fault } { rpcbin.not_made("change_drop")? }
+}

@@ -4,7 +4,7 @@
 
 | Need | Library | Used by |
 |---|---|---|
-| Methods, sessions, calls to others, streams out and in | `rpcbin` | all services. **Reading a stream from another service has no user yet** |
+| Methods, sessions, calls to others, streams out and in | `rpcbin` | all services. blood_agent is the first that reads a stream of another service |
 | Rows | `store` | planner, business, office |
 | Commands and hero_proc | `command_line` | all services |
 | Cron with time zones | `schedule` and `time`, in the toolchain | nobody of us yet |

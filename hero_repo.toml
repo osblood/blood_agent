@@ -1,17 +1,34 @@
 # hero_repo.toml — blood_agent
-#
-# There is no program yet, only the specification and its schemas in services/blood_agent.
-# The [[services]] entry comes with phase 1 of the plan, see docs/blood_agent_specs.
 
 name        = "blood_agent"
 display     = "Blood Agent"
-description = "The one agent of a Hero, for all work, coding included, in the language Blood: specification and schemas."
+description = "The one agent of a Hero, for all work, coding included, in the language Blood: its first phase, that only reads, and the specification of the rest."
 status      = "construction"
 forge_org   = "blood_code"
 forge_repo  = "blood_agent"
 forge_repo_branch = "development"
 
-services = []
+[[services]]
+name = "blood_agent"
+# The code is in server/. hero_router looks for the schemas here, in `oschema`, a link to `oschemas`.
+path = "services/blood_agent"
+display = "Blood Agent"
+description = "Personas, the virtual employees made from them, and their work."
+version = "0.1.0"
+status = "construction"
+prefix = ""
+purpose = ["rpc"]
+implementation = "other"
+# It has one socket, rpc_bin.sock, and that is not declared: hero_router would take another name than
+# `rpc` as another service. Without one it takes the name of the repo.
+sockets = []
+dioxuswidgets = []
+dependencies = []
+
+[[services.binaries]]
+name = "blood_agent"
+server_args = ["--server"]
+description = "The server (--server) and the command line."
 
 [[content]]
 name         = "blood_agent_docs"

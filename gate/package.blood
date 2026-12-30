@@ -1,0 +1,2 @@
+/// May this call be made? Facts in, an answer out. It depends on nothing, and nothing in it can make a call.
+Package { name: "gate" }

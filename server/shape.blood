@@ -1,0 +1,65 @@
+/// Whether an answer has the form that was asked for: the part of JSON schema that people use for it.
+namespace agent.work
+
+/// What is wrong, or nothing.
+pub fn misfit(schema: std.json.Value, x: std.json.Value, path: str) -> Option<str> {
+    let here = if path.is_empty() { "the answer" } else { path.clone() }
+    if schema.get_first_view("enum") is .Some(all) {
+        for i in 0..all.len() { if all.at_view(i) is .Some(one) && one.encode() == x.encode() { return .None } }
+        return .Some("$here must be one of ${all.encode()}")
+    }
+    let kind = if schema.get_first_view("type") is .Some(t) { t.as_str() ?? "" } else { "" }
+    let fits = match kind {
+        "" => true,
+        "object" => x.is_object(),
+        "array" => x.is_array(),
+        "string" => x.is_str(),
+        "number" => x.is_number(),
+        "integer" => x.as_i64() is .Some(_) || x.as_u64() is .Some(_),
+        "boolean" => x.is_bool(),
+        "null" => x.is_null(),
+        _ => false,
+    }
+    if !fits { return .Some("$here must be of type $kind") }
+    if x.is_object() {
+        if schema.get_first_view("required") is .Some(need) {
+            for i in 0..need.len() { if need.at_view(i) is .Some(k) && x.get_first_view(k.as_str() ?? "") is .None { return .Some("`${k.as_str() ?? ""}` is missing in $here") } }
+        }
+        if schema.get_first_view("properties") is .Some(props) {
+            match props {
+                .Object { keys, values } => for i in 0..keys.len() {
+                    if x.get_first_view(keys[i]) is .Some(v) && misfit(values[i], v, if path.is_empty() { keys[i].clone() } else { "$path.${keys[i]}" }) is .Some(why) { return .Some(why.clone()) }
+                },
+                _ => (),
+            }
+        }
+    }
+    if x.is_array() && schema.get_first_view("items") is .Some(one) {
+        for i in 0..x.len() { if x.at_view(i) is .Some(v) && misfit(one, v, "$here[$i]") is .Some(why) { return .Some(why.clone()) } }
+    }
+    .None
+}
+
+/// A model often puts its JSON between fences.
+pub fn bare(text: str) -> str {
+    let t = std.text.trim(text)
+    if !t.starts_with("```") || !t.ends_with("```") || t.len() < 7 { return t.clone() }
+    let first = t.find("\n") catch { NotFound => return t.clone() }
+    if first + 1 > t.len() - 3 { return t.clone() }
+    std.text.trim(t[first + 1..t.len() - 3])
+}
+
+/// The answer as JSON of this form, or why it is not.
+pub fn in_shape(shape: str, text: str) -> Result<str, str> {
+    let x = std.json.Value.parse(bare(text)) catch { _ => return .Err("the answer is not JSON") }
+    let schema = std.json.Value.parse(shape) catch { _ => return .Err("`answer_shape` is not JSON") }
+    match misfit(schema, x, "") { .Some(why) => .Err(why), .None => .Ok(x.encode()) }
+}
+
+test "an answer has the form that was asked for, or we say what is wrong" {
+    let shape = "{\"type\":\"object\",\"required\":[\"a\"],\"properties\":{\"a\":{\"type\":\"integer\"},\"b\":{\"type\":\"array\",\"items\":{\"enum\":[\"x\",\"y\"]}}}}"
+    assert in_shape(shape, "{\"a\": 1, \"b\": [\"x\"]}") is .Ok(_)
+    assert in_shape(shape, "```json\n{\"a\": 1}\n```") is .Ok(_)
+    for bad in ["no", "[]", "{}", "{\"a\":\"1\"}", "{\"a\":1,\"b\":[\"z\"]}", "{\"a\":1,\"b\":3}"] { assert in_shape(shape, bad) is .Err(_) }
+    assert in_shape("{\"type\":\"strange\"}", "1") is .Err(_)
+}

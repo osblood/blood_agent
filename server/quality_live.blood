@@ -1,0 +1,9 @@
+/// What the domain `quality` does. This file is yours: `oschema` made it once, and never writes it again.
+namespace agent.quality
+
+pub layer QualityApi.Live: QualityApi {
+    fn verdict_give(verdict: VerdictNew) -> Verdict fails { rpcbin.Fault } { rpcbin.not_made("verdict_give")? }
+    fn trial_start(req: TrialReq) -> str fails { rpcbin.Fault } { rpcbin.not_made("trial_start")? }
+    fn trial_get(trial_sid: str) -> TrialResult fails { rpcbin.Fault } { rpcbin.not_made("trial_get")? }
+    fn score_get(req: ScoreReq) -> Score fails { rpcbin.Fault } { rpcbin.not_made("score_get")? }
+}

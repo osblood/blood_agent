@@ -1,0 +1,371 @@
+/// One task, from its start to its answer. Each round reads the steps again and does the one thing that is missing:
+/// a result, an answer, or the next call of the model. So a task that was cut off goes on where it was.
+namespace agent.work
+
+priv struct Job { employee: agent.staff.Employee, version: agent.persona.PersonaVersion, skill: agent.persona.Skill }
+
+/// How a round ends. `Over`: the task is not ours any more, somebody stopped it.
+@derive(std.Copy)
+priv enum Round { Again, Over }
+
+/// How often a model may fail in a row.
+priv const MOST_FAILS: u32 = 3
+/// Calls that a model may ask for at once.
+priv const MOST_CALLS: u64 = 16
+
+pub fn topic_of(task_sid: str) -> str { "task/$task_sid" }
+
+@derive(std.Json)
+priv struct StepEvent { task_sid: str, step: Step }
+@derive(std.Json)
+priv struct StateEvent { task_sid: str, state: TaskState, error: str }
+
+priv fn say_state(t: Task) needs { rpcbin.Live } {
+    let sid = (t.sid ?? "").clone()
+    let json = std.json.encode(StateEvent { task_sid: sid.clone(), state: t.state, error: t.error.clone() })
+    if is_over(t.state) { rpcbin.Live.finish(topic_of(sid), "task.done", json) } else { rpcbin.Live.publish(topic_of(sid), "task.state", json) }
+}
+
+pub fn is_over(s: TaskState) -> bool { s == .Done || s == .Failed || s == .Stopped }
+
+/// The worse of two.
+pub fn worst(a: agent.persona.Trust, b: agent.persona.Trust) -> agent.persona.Trust { if a == .Outside || b == .Outside { .Outside } else if a == .Inside || b == .Inside { .Inside } else { .Person } }
+
+/// What a call of a model cost.
+priv struct Bill { alias: str, tokens_in: u64, tokens_out: u64 }
+
+priv fn put_in(k: Kept, bill: Option<Bill>) -> Option<Step> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let .Some(t) = store.find<Task>(k.step.task_sid)? else { return .None }
+    if t.state != .Running { return .None }
+    let s = put_step(k)?
+    t.steps = s.nr
+    t.spent_usd += s.cost_usd
+    t.trust = worst(t.trust, s.trust)
+    let _ = store.set<Task>(t)?
+    if bill is .Some(b) { agent.audit.spent(t.employee_sid, b.alias, b.tokens_in, b.tokens_out, s.cost_usd)? }
+    .Some(s)
+}
+
+/// One step, with what it cost, all at once. False: the task was stopped meanwhile, and nothing was written.
+priv fn record(k: Kept, bill: Option<Bill>) -> bool needs { sql.Db, store.Place, std.sys.Clock, rpcbin.Live } fails { rpcbin.Fault } {
+    let s: Option<Step> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { put_in(k, bill)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+    let .Some(done) = s else { return false }
+    rpcbin.Live.publish(topic_of(done.task_sid), "task.step", std.json.encode(StepEvent { task_sid: done.task_sid.clone(), step: done }))
+    true
+}
+
+/// Ends a running task. `last` is the last step that we looked at: when there is a newer one, somebody said something
+/// and the task is not over. False: it was not ended.
+priv fn end(sid: str, state: TaskState, answer: str, error: str, last: Option<u32>) -> bool needs { sql.Db, store.Place, std.sys.Clock, rpcbin.Live } fails { rpcbin.Fault } {
+    let ended: Option<Task> = try {
+        sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { end_in(sid, state, answer, error, last)? } }?
+    } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+    if ended is .Some(t) { say_state(t) }
+    ended is .Some(_)
+}
+
+priv fn end_in(sid: str, state: TaskState, answer: str, error: str, last: Option<u32>) -> Option<Task> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let .Some(t) = store.find<Task>(sid)? else { return .None }
+    if t.state != .Running { return .None }
+    if last is .Some(n) && t.steps != n { return .None }
+    t.state = state
+    t.answer = answer.clone()
+    t.error = error.clone()
+    t.ended_at = .Some(agent.now())
+    .Some(store.put<Task>(t)?)
+}
+
+/// A step of this task, with nothing in it yet.
+priv fn blank(t: Task, kind: StepKind, what: str) -> Step { Step { task_sid: (t.sid ?? "").clone(), nr: 0, at: rpcbin.Time { secs: 0 }, kind, what: what.clone(), decision: "", effect: .Read, trust: .Person } }
+
+/// Why this version cannot do a skill, or nothing.
+pub fn not_yet(s: agent.persona.Skill) -> Option<str> {
+    if s.place != .None { return .Some("${s.name} works with files and commands. That is not made yet") }
+    if !s.flow.is_empty() { return .Some("${s.name} is a flow of hero_reflex. That is not made yet") }
+    .None
+}
+
+priv fn skill_of(v: agent.persona.PersonaVersion, name: str) -> Option<agent.persona.Skill> { for s in v.profile.skills { if s.name == name { return .Some(s.clone()) } }; .None }
+
+/// Sends one question to a model and keeps it as a step. `None`: the task was stopped meanwhile, or we were.
+priv fn ask(t: Task, e: agent.staff.Employee, args: models.AiChatArgs, what: str, as_message: bool, tools: bool) -> Option<models.AiChatResult>
+    needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+{
+    let sid = (t.sid ?? "").clone()
+    let q = args.clone()
+    q.call_id = "agent_${sid}_${std.time.wall_ns() / 1000}"
+    q.context_name = .Some("blood_agent/${e.name}")
+    let begun = std.time.wall_ns()
+    let r = try agent.Model.ask(q, topic_of(sid))
+    // We are told to stop, and that is why it ended: after the start it is asked again.
+    if r is .Err(_) && (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { return .None }
+    let s = blank(t, .Model, what)
+    s.ms = ((std.time.wall_ns() - begun) / 1_000_000).to_u32()
+    let message: Option<models.AiChatMessage> = .None
+    let bill: Option<Bill> = .None
+    let out: Option<models.AiChatResult> = .None
+    match r {
+        .Err(f) => { s.error = f.text.clone() },
+        .Ok(x) => {
+            let a = x.clone()
+            s.call_id = a.call.call_id.clone()
+            s.cost_usd = a.call.cost_usd
+            bill = .Some(Bill { alias: q.name.clone(), tokens_in: a.call.input_tokens.to_u64(), tokens_out: a.call.output_tokens.to_u64() })
+            if a.call.status == .Failed || !a.call.error.is_empty() { s.error = if a.call.error.is_empty() { "the model failed" } else { a.call.error.clone() } }
+            else {
+                a.text = agent.without_keys(a.text)
+                a.tool_calls = if tools { good_calls(a.tool_calls, s.call_id) } else { [] }
+                s.output = agent.cut(a.text, STEP_TEXT)
+                for c in a.tool_calls { s.output.push("\n→ ${agent.unspoken(c.name)} ${agent.without_keys(c.arguments)}") }
+                s.output = agent.cut(std.text.trim(s.output), STEP_TEXT)
+                if as_message { message = .Some(models.AiChatMessage { role: "assistant", tool_call_id: "", content: a.text.clone(), tool_calls: a.tool_calls.clone() }) }
+                out = .Some(a)
+            }
+        },
+    }
+    if !record(Kept { step: s, message }, bill)? { return .None }
+    out
+}
+
+/// The calls that a model asks for, each with an id of its own: some models send none, or one twice.
+priv fn good_calls(calls: Vec<models.AiToolCall>, call_id: str) -> Vec<models.AiToolCall> {
+    let out: Vec<models.AiToolCall> = []
+    let seen = Set.new<str>()
+    for i in 0..std.num.min(calls.len(), MOST_CALLS) {
+        let c = calls[i].clone()
+        if c.id.is_empty() || !seen.insert(c.id.clone()) { c.id = "${call_id}_$i"; let _ = seen.insert(c.id.clone()) }
+        // Broken arguments would make every next request to the model invalid.
+        if !(std.json.Value.parse(c.arguments) ?? std.json.Value.Null).is_object() { c.arguments = "{}" }
+        out.push(c)
+    }
+    out
+}
+
+/// Which kind of work it is, when nobody said. A small model says it; when it cannot, it is the first one.
+priv fn choose(t: Task, e: agent.staff.Employee, v: agent.persona.PersonaVersion) -> Option<agent.persona.Skill>
+    needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+{
+    let can = [s.clone() for s in v.profile.skills if not_yet(s) is .None]
+    if can.is_empty() { return .None }
+    if can.len() == 1 { return .Some(can[0].clone()) }
+    let list = std.text.join(["- ${s.name}: ${s.text}" for s in can], "\n")
+    let role = if v.profile.model.small.is_empty() { v.profile.model.work.clone() } else { v.profile.model.small.clone() }
+    let q = models.AiChatArgs { name: role.clone(), max_tokens: 200, messages: [system("Say which kind of work fits the request. Answer with its name only.\n$list"), user(agent.cut(t.text, 4000))] }
+    if ask(t, e, q, "$CHOOSING$role", false, false)? is .Some(r) { for s in can { if r.text.contains(s.name) { return .Some(s.clone()) } } }
+    .Some(can[0].clone())
+}
+
+/// Texts in which an address may stand that was not made up by the model.
+priv fn given_in(t: Task, steps: Vec<Kept>) -> str {
+    let out: Vec<str> = [t.text.clone(), t.done_when.clone()]
+    for i in t.inputs { out.push(i.location.clone()) }
+    for k in steps {
+        if k.step.kind == .Note && k.message is .Some(_) { out.push(k.step.input.clone()) }
+        if k.step.what == "hero_router.aimodels.ai_web_search" && k.step.error.is_empty() { out.push(k.step.output.clone()) }
+    }
+    std.text.join(out, "\n")
+}
+
+/// Whether the task has seen something that is not public.
+priv fn has_private(t: Task, steps: Vec<Kept>) -> bool {
+    for i in t.inputs { if !i.text.is_empty() { return true } }
+    for k in steps { if k.step.kind == .Tool && k.step.decision.starts_with("allowed") && agent.method_of(k.step.what) is .Some(m) && m.is_private { return true } }
+    false
+}
+
+/// What one call gave, for the step and for the model.
+priv struct Got { text: str, decision: str, trust: agent.persona.Trust = .Person, cost_usd: f64 = 0.0, error: str = "" }
+
+priv fn refused(why: str) -> Got { Got { text: "REFUSED: $why", decision: "refused: $why" } }
+
+priv fn text_arg(args: str, name: str) -> str { let v = std.json.Value.parse(args) ?? std.json.Value.Null; match v.get_first_view(name) { .Some(x) => x.as_str() ?? "", .None => "" } }
+priv fn number_arg(args: str, name: str) -> u64 { let v = std.json.Value.parse(args) ?? std.json.Value.Null; match v.get_first_view(name) { .Some(x) => x.as_u64() ?? 0, .None => 0 } }
+
+priv fn read_source(v: agent.persona.PersonaVersion, args: str) -> Got {
+    let path = text_arg(args, "path")
+    for s in v.profile.sources {
+        if s.kind == "file" && s.location == path { return Got { text: v.procedures.lookup(path) ?? "", decision: "allowed: its own file", trust: s.trust } }
+    }
+    refused("$path is not one of your files")
+}
+
+priv fn read_again(steps: Vec<Kept>, args: str) -> Got needs { agent.Home, std.sys.Fs } {
+    let nr = number_arg(args, "step")
+    let from = number_arg(args, "from")
+    for k in steps {
+        if k.step.nr.to_u64() != nr || k.step.kind != .Tool { continue }
+        let whole = if k.step.full.is_empty() { k.step.output.clone() } else { kept_text(k.step.full) catch { rpcbin.Fault { text, .. } => return refused(text) } }
+        let at = whole.floor_char_boundary(std.num.min(from, whole.len()))
+        return Got { text: whole[at..whole.len()].clone(), decision: "allowed: its own step", trust: k.step.trust }
+    }
+    refused("there is no result with step $nr")
+}
+
+/// Does one call that a model asked for, when it may.
+priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Got
+    needs { agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault }
+{
+    let method = agent.unspoken(c.name)
+    let same: u64 = 0
+    for k in steps { if k.step.kind == .Tool && k.step.what == method && k.step.input == agent.cut(agent.without_keys(c.arguments), STEP_TEXT) { same += 1 } }
+    if same >= 2 { return refused("you asked exactly this twice already. Use what you have, or do something else") }
+    match method {
+        "read_source" => return read_source(job.version, c.arguments),
+        "read_again" => return read_again(steps, c.arguments),
+        _ => (),
+    }
+    // As it is now, not as it was when the task began.
+    let e = store.get<agent.staff.Employee>(t.employee_sid)?
+    let rights = agent.rights_of(e.rights)
+    let named = match gate.right_for(rights, method) { .Some(r) => r.method.clone(), .None => "" }
+    let facts = gate.Facts {
+        working: e.state == .Working,
+        rights,
+        method: method.clone(),
+        args: c.arguments.clone(),
+        known: agent.known(method, c.arguments),
+        today: if named.is_empty() { 0 } else { calls_today(t.employee_sid, named)? },
+        has_private: has_private(t, steps),
+        given: given_in(t, steps),
+    }
+    match gate.judge(facts) {
+        .No { why } => refused(why),
+        .Yes { passed } => {
+            let right = passed.right()
+            // Counted before it is made: a call that got lost on the way was one too.
+            try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { count_call(t.employee_sid, right)? } }? } catch {
+                rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+                e => fail store.broken(e),
+            }
+            let trust: agent.persona.Trust = if agent.method_of(method) is .Some(m) { m.trust } else { .Outside }
+            match try agent.Others.call(passed, t.asked_by) {
+                .Ok(a) => Got { text: a.text.clone(), decision: "allowed by $right", trust, cost_usd: a.cost_usd },
+                .Err(f) => Got { text: "ERROR: ${f.text}", decision: "allowed by $right", trust, error: f.text.clone() },
+            }
+        },
+    }
+}
+
+/// One call and its step. False: over.
+priv fn one_call(t: Task, job: Job, c: models.AiToolCall) -> bool
+    needs { agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+{
+    let begun = std.time.wall_ns()
+    let got = do_call(t, job, c, all_steps((t.sid ?? "").clone())?)?
+    if !got.error.is_empty() && (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { return false }
+    let text = agent.without_keys(got.text)
+    let s = blank(t, .Tool, agent.unspoken(c.name))
+    s.input = agent.cut(agent.without_keys(c.arguments), STEP_TEXT)
+    s.output = agent.cut(text, STEP_TEXT)
+    s.decision = got.decision.clone()
+    s.trust = got.trust
+    s.error = got.error.clone()
+    s.cost_usd = got.cost_usd
+    s.ms = ((std.time.wall_ns() - begun) / 1_000_000).to_u32()
+    let shown = agent.cut(text, RESULT_MOST)
+    if shown.len() < text.len() {
+        s.full = keep_text(text)?
+        shown = "$shown\n[cut: ${text.len()} bytes in all. Use read_again with this step and from=${shown.len()} for more]"
+    }
+    if got.trust == .Outside { shown = material(s.what, shown) }
+    let bill: Option<Bill> = if got.cost_usd > 0.0 { .Some(Bill { alias: s.what.clone(), tokens_in: 0, tokens_out: 0 }) } else { .None }
+    record(Kept { step: s, message: .Some(result(c, shown)) }, bill)?
+}
+
+/// The one thing that is missing now.
+priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
+    needs { agent.Model, agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+{
+    let sid = (t.sid ?? "").clone()
+    let steps = all_steps(sid)?
+    let talk = talk_of(first, steps)
+    if !talk.open.is_empty() {
+        for c in talk.open { if !one_call(t, job, c)? { return .Over } }
+        return .Again
+    }
+    if talk.answer() is .Some(text) {
+        if store.is_blank(text) { let _ = end(sid, .Failed, "", "the model gave no answer", .None)?; return .Over }
+        if t.answer_shape.is_empty() { return if end(sid, .Done, text, "", .Some(talk.last))? { .Over } else { .Again } }
+        match in_shape(t.answer_shape, text) {
+            .Ok(json) => return if end(sid, .Done, json, "", .Some(talk.last))? { .Over } else { .Again },
+            .Err(why) => {
+                for k in steps { if k.step.kind == .Check { let _ = end(sid, .Failed, text, "the answer does not have the form that was asked for: $why", .None)?; return .Over } }
+                let s = blank(t, .Check, "the form of the answer")
+                s.output = why.clone()
+                return if record(Kept { step: s, message: .Some(user("Your answer does not have the form that was asked for: $why. Answer again, with the JSON only.")) }, .None)? { .Again } else { .Over }
+            },
+        }
+    }
+    if talk.failed >= MOST_FAILS { let _ = end(sid, .Failed, "", "the model failed $MOST_FAILS times: ${steps[steps.len() - 1].step.error}", .None)?; return .Over }
+    if talk.failed > 0 && (try std.tasks.sleep(std.time.millis(RETRY_MS * talk.failed.to_i64()))) is .Err(_) { return .Over }
+    let (day, month) = agent.audit.spent_by(t.employee_sid)?
+    if agent.audit.no_money(t.spent_usd, t.max_usd, day, month, job.employee.limits) is .Some(why) { let _ = end(sid, .Stopped, "", why, .None)?; return .Over }
+    if talk.asked >= job.skill.max_steps { let _ = end(sid, .Stopped, "", "limit: ${job.skill.max_steps} calls of the model", .None)?; return .Over }
+    let messages = talk.messages.clone()
+    let tools = agent.tools_for(job.employee, job.version)
+    let is_last = talk.asked + 1 == job.skill.max_steps
+    if is_last && talk.asked > 0 { messages.push(user("This is your last message in this task: no more tools. Answer now with what you have, and say what is missing.")) }
+    if !fit(mut messages, TALK_MOST) { let _ = end(sid, .Failed, "", "the task has more text than a model can read at once", .None)?; return .Over }
+    let q = models.AiChatArgs {
+        name: job.version.profile.model.work.clone(),
+        messages,
+        tools: [models.AiTool { name: agent.spoken(x.name), description: x.text.clone(), parameters: x.input.clone() } for x in tools],
+        tool_choice: if is_last { "none" } else { "auto" },
+    }
+    // Whether it was kept or not, the next round looks at the steps.
+    let _ = ask(t, job.employee, q, job.version.profile.model.work, true, !is_last)?
+    .Again
+}
+
+/// How long to wait before a model that failed is asked again; twice as long the second time.
+priv const RETRY_MS: i64 = 3000
+
+/// The task with all that belongs to it, and with its kind of work. `None`: it was ended.
+priv fn prepared(t: Task) -> Option<(Task, Job)>
+    needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+{
+    let sid = (t.sid ?? "").clone()
+    let e = store.get<agent.staff.Employee>(t.employee_sid)?
+    let v = store.get<agent.persona.PersonaVersion>(t.version_sid)?
+    if !t.skill.is_empty() {
+        let .Some(s) = skill_of(v, t.skill) else { let _ = end(sid, .Failed, "", "there is no skill ${t.skill}", .None)?; return .None }
+        return .Some((t.clone(), Job { employee: e, version: v, skill: s }))
+    }
+    let (day, month) = agent.audit.spent_by(t.employee_sid)?
+    if agent.audit.no_money(t.spent_usd, t.max_usd, day, month, e.limits) is .Some(why) { let _ = end(sid, .Stopped, "", why, .None)?; return .None }
+    let .Some(s) = choose(t, e, v)? else { let _ = end(sid, .Failed, "", "none of the skills of ${e.name} can be done yet", .None)?; return .None }
+    let x: Option<Task> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { with_skill(sid, s.name)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+    match x { .Some(now) => .Some((now.clone(), Job { employee: e, version: v, skill: s })), .None => .None }
+}
+
+priv fn with_skill(sid: str, skill: str) -> Option<Task> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let .Some(t) = store.find<Task>(sid)? else { return .None }
+    if t.state != .Running { return .None }
+    t.skill = skill.clone()
+    .Some(store.put<Task>(t)?)
+}
+
+/// Works on a running task until it is over, or until we are told to stop.
+pub fn go_on(t: Task)
+    needs { agent.Model, agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+{
+    let .Some((ready, job)) = prepared(t)? else { return }
+    let sid = (ready.sid ?? "").clone()
+    let procedure = job.version.procedures.lookup(job.skill.procedure) ?? ""
+    // The day it was asked, so that the talk is the same after a restart.
+    let day = agent.day_of(ready.started_at ?? agent.now())
+    let first: Vec<models.AiChatMessage> = [system(agent.persona.prompt_of(job.version)), user(assignment(ready, job.employee.name, job.skill, procedure, day))]
+    while store.find<Task>(sid)? is .Some(now) && now.state == .Running {
+        if round(now, job, first)? is .Over { return }
+        if (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { return }
+    }
+}

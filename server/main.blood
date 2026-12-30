@@ -1,0 +1,231 @@
+/// The wiring of the service: which layer does which domain, where the rows are, and the
+/// commands that are its own. The standard commands are in the library `command_line`.
+namespace agent
+
+pub const NAME: str = "blood_agent"
+pub const VERSION: str = "0.1.0"
+priv const ABOUT: str = "The one agent of a Hero: personas, the employees made from them, and their work"
+
+priv const OWN: str = "
+  personas                 the profiles that are here
+  check FOLDER             what is wrong with a persona, nothing is stored
+  load FOLDER              load a persona, or a folder of them
+  prompt PERSONA           what a model gets of it, word for word
+  hire PERSONA NAME        make an employee; you are its manager
+  staff                    who works here, and what they cost
+  tools NAME               what an employee can call
+  ask NAME TEXT            give it a task, show each step, and print the answer
+        --skill SKILL   --usd MOST   --json SCHEMA   --quiet (only the answer)
+  tasks [NAME]             the newest tasks
+  steps TASK               each step of a task, with what the gate said
+  say TASK TEXT            tell a running task something
+  stop TASK                stop a task;  stop --all WHY  stops everybody
+  again TASK               the same task once more
+  pause NAME WHY           nothing starts any more, and what runs stops
+  resume NAME              it works again;  leave NAME  it is gone, its work stays
+  spent [NAME]             what was spent, by day
+"
+
+/// `COMMIT` is in `stamp.blood`, which `make` writes.
+priv fn about(carried: rpcbin.Carried) -> command_line.About { command_line.About { name: NAME, version: VERSION, line: ABOUT, commit: COMMIT, own: OWN, carried: carried.clone() } }
+
+/// `<domain>/<method>`.
+priv fn short(full: str) -> str { let parts = full.split("/"); if parts.len() == 3 { "${parts[1]}/${parts[2]}" } else { "" } }
+
+/// What is stored, of each domain.
+priv fn stored_all() -> Vec<store.Domain> { [agent.approval.stored(), agent.audit.stored(), agent.change.stored(), agent.chat.stored(), agent.duty.stored(), agent.memory.stored(), agent.persona.stored(), agent.quality.stored(), agent.shadow.stored(), agent.staff.stored(), agent.work.stored(), agent.workspace.stored()] }
+
+/// What stands after the name of a stored type in the methods that are made for it, or nothing when `call` is one of ours.
+priv fn made_for_rows(call: str) -> str {
+    let parts = call.split("/")
+    if parts.len() != 2 { return "" }
+    for t in ["export", "seed", "apply", "plan"] { if parts[1] == t { return t.clone() } }
+    for d in stored_all() {
+        if d.name != parts[0] { continue }
+        for kind in d.kinds { for t in ["set", "delete", "get", "list", "list_full", "exists", "find", "page", "page_full"] { if parts[1] == "${kind}_$t" { return t.clone() } } }
+    }
+    ""
+}
+
+/// The rows that an administrator writes himself. All others are written by our own methods, with their rules.
+priv const OPEN: [str; 4] = ["quality/check_set", "quality/check_delete", "quality/case_set", "quality/case_delete"]
+
+/// The generated methods go past the rules of ours: `proposal_set` could turn a no into a yes. So nobody can write with
+/// them, not even this Hero, and only this Hero reads with them. Our own methods look for themselves who asks.
+pub fn may_call(m: rpcbin.Method, who: rpcbin.SessionInfo) fails { rpcbin.Fault } {
+    let _ = person_of(who)?
+    let call = short(m.full)
+    let kind = made_for_rows(call)
+    if kind.is_empty() { return }
+    if kind == "set" || kind == "delete" || kind == "seed" || kind == "apply" {
+        for o in OPEN { if o == call { who.require_admin()?; return } }
+        fail not_allowed("${m.full}: only the service writes this")
+    }
+    if !who.box && !call.starts_with("persona/persona_") { fail not_allowed("${m.full}: use the other methods of this domain, they show what is yours") }
+}
+
+/// What runs for each call. A call that writes is one transaction: all of it, or nothing.
+priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+    fn run(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> fails { rpcbin.Fault, rpcbin.Malformed } {
+        may_call(methods[index], who)?
+        if methods[index].reads { return answer(index, who, params)? }
+        try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { answer(index, who, params)? } }? } catch {
+            rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+            rpcbin.Malformed { what } => fail rpcbin.Malformed { what },
+            e => fail store.broken(e),
+        }
+    }
+    fn follow(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow fails { rpcbin.Fault, rpcbin.Malformed } {
+        may_call(methods[index], who)?
+        follow_for(index, who, query)?
+    }
+}
+
+/// Every domain with the layer that does its work: `Rows.Stored` is made by `oschema`, `Api.Live` is ours.
+priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> needs { rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
+    provide { rpcbin.Caller.Is(who) } {
+        provide {
+            agent.approval.ApprovalRows.Stored, agent.approval.ApprovalApi.Live,
+            agent.audit.AuditRows.Stored, agent.audit.AuditApi.Live,
+            agent.change.ChangeRows.Stored, agent.change.ChangeApi.Live,
+            agent.chat.ChatRows.Stored, agent.chat.ChatApi.Live,
+            agent.duty.DutyRows.Stored, agent.duty.DutyApi.Live,
+            agent.memory.MemoryRows.Stored, agent.memory.MemoryApi.Live,
+            agent.persona.PersonaRows.Stored, agent.persona.PersonaApi.Live,
+            agent.quality.QualityRows.Stored, agent.quality.QualityApi.Live,
+            agent.shadow.ShadowRows.Stored, agent.shadow.ShadowApi.Live,
+            agent.staff.StaffRows.Stored, agent.staff.StaffApi.Live,
+            agent.work.WorkRows.Stored, agent.work.WorkApi.Live,
+            agent.workspace.WorkspaceRows.Stored, agent.workspace.WorkspaceApi.Live,
+        } { rpc_dispatch(index, who, params)? }
+    }
+}
+
+priv fn follow_for(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow needs { rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
+    provide { rpcbin.Caller.Is(who) } {
+        provide {
+            agent.approval.ApprovalRows.Stored, agent.approval.ApprovalApi.Live,
+            agent.audit.AuditRows.Stored, agent.audit.AuditApi.Live,
+            agent.change.ChangeRows.Stored, agent.change.ChangeApi.Live,
+            agent.chat.ChatRows.Stored, agent.chat.ChatApi.Live,
+            agent.duty.DutyRows.Stored, agent.duty.DutyApi.Live,
+            agent.memory.MemoryRows.Stored, agent.memory.MemoryApi.Live,
+            agent.persona.PersonaRows.Stored, agent.persona.PersonaApi.Live,
+            agent.quality.QualityRows.Stored, agent.quality.QualityApi.Live,
+            agent.shadow.ShadowRows.Stored, agent.shadow.ShadowApi.Live,
+            agent.staff.StaffRows.Stored, agent.staff.StaffApi.Live,
+            agent.work.WorkRows.Stored, agent.work.WorkApi.Live,
+            agent.workspace.WorkspaceRows.Stored, agent.workspace.WorkspaceApi.Live,
+        } { rpc_follow(index, who, query)? }
+    }
+}
+
+/// How many tasks run at once, and how many of these places are only for people who wait.
+priv const WORKERS: u64 = 8
+priv const FOR_PEOPLE: u64 = 2
+
+priv fn listen(server: rpcbin.Server, watch: std.sys.SignalWatcher) -> u8
+    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+{
+    let bus = rpcbin.Bus.new()
+    defer rpcbin.Bus.close(move bus)
+    listen_on(server, bus, watch)
+}
+
+/// A layer can only lend what came in as a parameter.
+priv fn listen_on(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.SignalWatcher) -> u8
+    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+{
+    provide { rpcbin.Live.On(bus.state, bus.due) } { with_workers(server, bus, watch) }
+}
+
+priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.SignalWatcher) -> u8
+    needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+{
+    scope {
+        let crew = fork { work_all() }
+        let code = provide { App(server.methods) } { rpcbin.serve_until_told(server, bus, watch) }
+        // A call that is under way is dropped; after the start it is asked again.
+        std.tasks.Task.cancel(move crew)
+        code
+    }
+}
+
+priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
+    provide { Model.Live, Others.Live } { crew_of(WORKERS) }
+}
+
+/// This many workers, each in a task of its own.
+priv fn crew_of(n: u64) needs { Home, Model, Others, rpcbin.Live, sql.Db, store.Place, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
+    if n == 0 { return }
+    scope {
+        let one = fork { agent.work.work(n <= FOR_PEOPLE) }
+        crew_of(n - 1)
+        let _ = std.tasks.Task.join(move one)
+    }
+}
+
+/// The server, with the workers and the task that brings the rows to the disk.
+priv fn run(server: rpcbin.Server) -> u8
+    needs { Home, sql.Db, sql.sqlite.Sqlite, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.tasks.Tasks }
+    fails { std.sys.IoError, rpcbin.Fault }
+{
+    agent.work.recover()?
+    let watch = rpcbin.stop_signals()?
+    let code: u8 = scope {
+        let disk = fork { store.keep_on_disk() }
+        let code = listen(server, watch)
+        std.tasks.Task.cancel(move disk)
+        code
+    }
+    std.sys.Signals.close(move watch) ?? ()
+    code
+}
+
+pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio } fails { rpcbin.Fault } {
+    store.make_tables() catch { e => fail store.broken(e) }
+    agent.work.make_step_tables()?
+    agent.approval.open_rows()?
+    agent.audit.open_rows()?
+    agent.change.open_rows()?
+    agent.chat.open_rows()?
+    agent.duty.open_rows()?
+    agent.memory.open_rows()?
+    agent.persona.open_rows()?
+    agent.quality.open_rows()?
+    agent.shadow.open_rows()?
+    agent.staff.open_rows()?
+    agent.work.open_rows()?
+    agent.workspace.open_rows()?
+}
+
+/// `--server`: opens the rows and serves until it is told to stop.
+priv fn serve(about: command_line.About) -> u8
+    needs { std.sys.Signals, std.sys.Env, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.tasks.Tasks }
+{
+    let folder = "${std.sys.Env.var("PATH_VAR") ?? "${std.sys.Env.var("HOME") ?? ""}/hero/var"}/$NAME"
+    let file = "$folder/$NAME.sqlite"
+    let server = rpcbin.Server { path: rpcbin.socket_of(NAME), router: rpcbin.router(), service: NAME, version: VERSION, commit: about.commit_bytes(), methods: rpc_methods(NAME), carried: about.carried.clone() }
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(NAME, 0), Home.At(folder, rpcbin.router()) } {
+            open_all_rows()?
+            run(server)?
+        }
+    } catch {
+        rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln("$file: $text"); 1 },
+        std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("$NAME: $kind"); 1 },
+        e => { std.sys.Stdio.eprintln("$file: $e"); 1 },
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        // All of services/NAME is in this program: see gen/carried.blood.
+        let about = about(provide { Inside } { carried() })
+        // First the standard commands: none of them opens the rows or makes a file.
+        if command_line.standard(about, args) is .Some(code) { return code }
+        if args == ["--server"] { provide { std.sys.Signals.Live } { serve(about) } } else { call(args) }
+    }
+}

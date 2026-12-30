@@ -4,7 +4,7 @@ title   = "Coder"
 line    = "Changes code in a closed room, proves it, and proposes the change"
 mission = "People spend their time on what to build and on reading a change, not on finding a bug."
 version = "1.0.0"
-status  = "draft"
+status  = "ready"
 owner   = ""
 hands_to    = []
 memory_days = 90
@@ -113,7 +113,7 @@ after_outside = "go"
 
 [room]
 repos     = ["blood_code/*"]
-toolchain = ["blood"]
+toolchain = ["blood", "rust"]
 packages  = ["github.com"]
 guarded   = [".forgejo/**", "Makefile", "*.mk", "hero_repo.toml", "package.lock"]
 cpus      = 4

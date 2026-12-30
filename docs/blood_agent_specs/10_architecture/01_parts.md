@@ -9,17 +9,21 @@ blood_agent/
 │   ├── oschemas/<domain>/      the contract: 12 domains
 │   ├── flows/<flow>/           duty_start, and the examples
 │   └── happs/staff/            the screens
+├── gate/                       may this call be made? It can do nothing else
+├── room/                       the walls around a command, as a command line, and the forty ways out
 ├── server/                     the package with `main`
 │   ├── main.blood              wiring, workers, own commands
 │   ├── <domain>_live.blood     the methods
 │   ├── <domain>_rules.blood    what a row must obey
-│   ├── gate.blood              may this call be made?
 │   ├── turn.blood              one task, from start to answer
 │   ├── tools.blood             methods as tools for a model
-│   ├── room.blood              the argument list of the room, and nothing else
-│   ├── files.blood             read, search, patch; never outside the workspace
-│   ├── repo.blood              clone, commit, push; the only one with the key
-│   ├── acp.blood               the window for editors
+│   ├── files.blood             read, search, patch; each in the room
+│   ├── runs.blood              the commands, from their row to their end
+│   ├── pictures.blood          going back
+│   ├── place.blood             what the room of a workspace holds
+│   ├── repo.blood              clone, commit, push; the only one with the key (phase 5)
+│   ├── talk_window.blood       the plain terminal
+│   ├── editor_window.blood     ACP, the window for editors
 │   ├── money.blood             limits and what was spent
 │   ├── clock.blood             moments, zones, hero_reflex
 │   └── log.blood               steps and the log of effects

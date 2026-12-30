@@ -10,6 +10,10 @@
 | Where | below `~/hero/var/blood_agent/workspaces` | where it is |
 | At the end | removed, when no change waits | stays |
 
+**A checkout must be the top of a Git repository.** Going back needs to know what belongs to it. When its `.git/config` holds a password, it is refused: a command could read it.
+
+Of these two, `checkout` is made. `copy` comes with phase 5.
+
 ## An own clone, not a worktree
 
 A worktree is quicker, but it shares `.git` with your checkout. What a command writes there, a hook or a setting, is run later by your own Git, outside the room. So a copy has its own `.git`. Cloning from the checkout on the same disk costs little: Git links the files.

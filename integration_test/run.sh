@@ -47,7 +47,7 @@ echo "- commands, personas and staff"
 "$bin" check "$here/examples/personas" >/dev/null || fail "an example persona is not good"
 "$bin" load "$here/examples/personas" >/dev/null
 [ "$("$bin" personas | wc -l)" = "$(ls "$here/examples/personas" | wc -l)" ] || fail "not all personas were loaded"
-[ "$(code hire coder test_Kim)" = 1 ] || fail "a draft was hired"
+[ "$(code hire bookkeeper test_Kim)" = 1 ] || fail "a draft was hired"
 "$bin" hire librarian test_Mira >/dev/null
 [ "$(code hire librarian TEST_mira)" = 1 ] || fail "two with the same name"
 rpc $name staff employee_set '{"data":{"name":"x"}}' | jq -e .error >/dev/null || fail "a generated method wrote an employee"

@@ -244,6 +244,10 @@ priv fn serve(about: command_line.About) -> u8
     let server = rpcbin.Server { path: rpcbin.socket_of(NAME), router: rpcbin.router(), service: NAME, version: VERSION, commit: about.commit_bytes(), methods: rpc_methods(NAME), carried: about.carried.clone() }
     try {
         std.sys.Fs.make_dir_all(folder)?
+        // What employees read and write is of the owner only.
+        let mode = std.sys.command("/usr/bin/chmod")
+        mode.args = ["700", folder.clone()]
+        if std.sys.Process.run_status(mode)?.status != .Code(0) { std.sys.Stdio.eprintln("$folder: others can read it, and that cannot be changed") }
         provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(NAME, 0), Home.At(folder, rpcbin.router(), std.sys.Env.var("HOME") ?? "") } {
             open_all_rows()?
             run(server)?

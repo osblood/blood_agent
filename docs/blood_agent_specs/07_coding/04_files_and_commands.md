@@ -13,8 +13,8 @@ Twelve built-in tools and one for reviewers. A skill names the ones it gets; `to
 | `read_command`, `stop_command` | output of it, and stopping it | the whole output is kept |
 | `undo` | back to an earlier step | |
 | `todo` | writes `Task.todo` | the whole list each time |
-| `make_change` | makes a commit of the work | only live; alone, the flow does it |
-| `read_change` | the change to review | only reads |
+| `make_change` | makes a commit of the work | only live; alone, the flow does it. Phase 5 |
+| `read_change` | the change to review | only reads. Phase 5 |
 
 These are not methods and need no right: they cannot reach outside the workspace. **The skill gives them, the gate still sees each call**, for the stage, the posture and the guarded paths.
 
@@ -23,11 +23,19 @@ These are not methods and need no right: they cannot reach outside the workspace
 The model gives a patch: some lines before, what goes, what comes. blood_agent looks for the place: first exactly, then without looking at spaces, then without looking at the kind of quotes. **Two places that fit are an error,** never a guess. Then:
 
 1. The file has not changed since it was read. Else: read again.
-2. The path stays in the workspace, also through links. Each part of it is opened without following a link.
+2. The path stays in the workspace, also through links: the edit itself runs in the room.
 3. It is not a guarded path. Else: a person.
-4. The old file goes in the snapshot, the new one is written beside it and renamed.
+4. A picture of all files is taken, and the new file is written beside the old one and renamed.
 
-After an edit the compiler can run by itself, in the room. The model gets the errors with its next step and does not wait for them.
+## Going back
+
+Before and after each change we take a picture of the files, in a Git store of our own. Your `.git` is never touched, not even its index.
+
+- `blood_agent undo PLACE` gives the moments, `blood_agent undo PLACE 3` goes back to before the third.
+- Files come back byte for byte, with who may read them.
+- **Only what the employee changed is put back.** A file that you changed too stays as it is, and is named.
+- Going back is a moment too, so it can be taken back.
+- What `.gitignore` names is not in the pictures.
 
 ## Guarded paths
 
@@ -47,7 +55,7 @@ A profile adds its own, for example `Makefile`. An edit there asks a person, liv
 - A command that takes longer than some seconds goes on in the background, and the model can do something else.
 - The model gets the head and the tail, at most 64 KiB. The whole is kept and can be read back.
 - Output is trusted as much as the workspace is: when it holds text from outside, so does the output.
-- At the end of a task all its commands are stopped.
+- At the end of a task all its commands are stopped. When the service stops, also by a kill, no process is left; a command is never run a second time by itself.
 
 ## Rules in a repository
 

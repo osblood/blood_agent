@@ -6,13 +6,15 @@ It takes the proven parts of both, makes the persona the centre, and works with 
 
 ## What works
 
-**Phases 1 and 2 of [the plan](docs/blood_agent_specs/13_the_plan.md): an employee answers and reads, and what it wants to write or send waits for your yes.** You see exactly what would be sent; when that changes after your yes, it is not sent. It runs no commands and touches no files yet. A method that is not made yet says so.
+**Phases 1, 2 and 3 of [the plan](docs/blood_agent_specs/13_the_plan.md): an employee answers and reads, and what it wants to write or send waits for your yes.** You see exactly what would be sent; when that changes after your yes, it is not sent. A coder works beside you in a folder: it reads, changes and runs commands in a closed room without network or keys, and you can go back to each moment. A method that is not made yet says so.
 
 ```bash
 make run                                  # build, install, start under hero_proc
-blood_agent load examples/personas        # five profiles; the librarian is ready, the others are drafts
+blood_agent load examples/personas        # five profiles; the librarian and the coder are ready, the others are drafts
 blood_agent hire librarian Mira           # you are its manager
 blood_agent ask Mira "What do my open documents say about the budget?"
+blood_agent hire coder Kim && blood_agent stage Kim work_along propose "we begin"
+cd ~/hero/code/blood_planner && blood_agent talk     # code together, in this folder
 blood_agent steps 0001                    # what it did, and what the gate said of each call
 blood_agent stage Mira look_up propose "why"   # how far it may go: observe reads, propose asks. Not past what its persona says
 blood_agent mine                          # what waits for your yes. Then: blood_agent yes 0001, or no 0001 "why"
@@ -30,6 +32,7 @@ It reads its own files, documents that are open in blood_office, and the web whe
 |---|---|
 | `gate` | may this call be made? A package that can do nothing else, and the only one that can say yes |
 | `server` | the program. `turn.blood` is one task, `tools.blood` what a model may ask for |
+| `room` | the walls around a command: it only makes the command line |
 | `models`, `office`, `messenger` | clients of hero_router, blood_office and blood_communicator, made by `make clients` |
 | `services/blood_agent` | the contract of 12 domains and six flows, inside the program |
 | `examples/personas` | five personas |

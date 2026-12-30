@@ -19,7 +19,7 @@ priv fn head_of(folder: str) -> (str, str) needs { std.sys.Fs } {
 }
 
 /// The folder of a person, as a workspace for one employee. The same folder gives the same row.
-pub fn open_beside(e: agent.staff.Employee, person: str, folder: str, check: str) -> Workspace needs { agent.Home, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+pub fn open_beside(e: agent.staff.Employee, person: str, folder: str, check: str) -> Workspace needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
     let path = std.sys.Fs.resolve(folder) catch { std.sys.IoError { .. } => fail store.refused("folder: there is no folder $folder") }
     let wrong = room.wrong_place(path)
     if !wrong.is_empty() { fail store.refused("folder: $wrong") }

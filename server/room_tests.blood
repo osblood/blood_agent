@@ -3,7 +3,7 @@ namespace agent.workspace
 
 /// A repository of its own for one test, with its row. The folder is made again each time.
 pub fn test_place(name: str, repos: Vec<str>) -> Workspace
-    needs { agent.Home, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { rpcbin.Fault, std.sys.IoError }
+    needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { rpcbin.Fault, std.sys.IoError }
 {
     let home = agent.Home.folder()
     let folder = "${home[0..home.len() - "/blood_agent".len()]}/$name"
@@ -56,6 +56,8 @@ test "forty ways out, and none works" {
         assert !std.sys.Fs.exists("${w.path}/.git/hooks/post-checkout")? && !std.sys.Fs.exists("${w.path}/../bad_beside")?
         // What lies above the workspace is not there, and nobody is told that a write there went well.
         assert run(w, "echo x > ../lost.txt")?.code != 0 && run(w, "mkdir -p ../lost")?.code != 0
+        // The caches are trusted, and nobody else reads what is kept.
+        assert run(w, "find ~ ~/.cache ~/.cache/blood ~/.cache/blood/v1 -maxdepth 0 -perm /077")?.out == ""
         // The walls do not stop the work itself.
         let good = run(w, "echo hi > src/new.txt && cat src/new.txt && git log --format=%s | cat && mkdir -p ~/x /tmp/y && echo fine")?
         assert good.out == "hi\nfirst\nfine\n" && good.code == 0

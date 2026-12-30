@@ -6,7 +6,7 @@ All of them are only windows. The work is in the server, and goes on when the wi
 |---|---|---|
 | **a script, a flow** | `blood_agent ask --json`, or `task_start` | first |
 | **the Navigator, an editor** | `blood_agent acp` | first |
-| **a plain terminal** | `blood_agent` in a folder | first |
+| **a plain terminal** | `blood_agent talk` in a folder | first |
 | the happ "Staff" | hview | with the other screens |
 | a full terminal interface | | after counting |
 | phone | the list "For you" | later |
@@ -24,20 +24,22 @@ ACP is a protocol between editors and coding agents. The editor starts a program
 | `session/set_mode` | `chat_posture`: look, ask, work |
 | `session/cancel` | `task_stop` |
 
-`blood_agent acp` holds nothing. It opens a session at `rpc_bin.sock` as the person who started it, and translates. An editor sends its own MCP servers along; we refuse them, with a clear answer.
+`blood_agent acp` holds nothing. It opens a session at `rpc_bin.sock` as the person who started it, and translates. An editor sends its own MCP servers along; they are not used, and the first message says so. **A window that closes gives no answer:** the question stays in "For you".
 
 ## The terminal
 
 ```bash
 cd ~/hero/code/blood_planner
-blood_agent                               # talk with your coder, in this folder
-blood_agent --posture look                # it only looks
-blood_agent ask "why is this test slow?"  # one answer, and out
-blood_agent ask --json --skill fix_issue --repo blood_code/blood_planner "..."
-blood_agent changes                       # what waits for your yes
+blood_agent talk                          # with your coder, in this folder
+blood_agent talk --posture look           # it only looks
+blood_agent ask Kim "why is this test slow?" --in .   # one answer, and out
+blood_agent ask Kim "..." --in . --json   # one line for a script
+blood_agent mine                          # what waits for your yes
 ```
 
-The first version is plain: lines that scroll, the text as it comes, one line per tool, a diff in colour, a question with yes, no and why. Keys: stop, say something while it works, go back. That is some hundreds of lines, not 35,000. The large interface of today has a lot, and we do not know which parts people use. That is part of open question 1.
+Without arguments `blood_agent` shows its help, as each of our programs does.
+
+The terminal is plain: lines that scroll, the text as it comes, one line per tool, a diff in colour, a question with yes, no and why. What you type while it works goes to the work; `/stop`, `/undo`, `/look`, `/ask`, `/work` and `/quit` are for you. That is about a hundred lines, not 35,000. The large interface of today has a lot, and we do not know which parts people use. That is part of open question 1.
 
 `ask` gives **one** result line with `--json`, and these exit codes:
 

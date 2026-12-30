@@ -11,8 +11,7 @@
 ## In the room
 
 - **Blood:** `blood check` and `blood test` work, we tried it. Each workspace has its own cache, so the first check takes about 20 seconds and later ones much less.
-- **Rust:** by `lab build`, as everywhere. In the room it needs its own target folder, the toolchain, and the packages beforehand. When that works well enough is a proof of phase 0. A first build of a large repository is slow and big; `disk_mb` is there for that.
-- `lab` in the room has no settings, no keys and no network. It says so itself, and goes on with what is there. **`lab repo push` and `lab build --push` cannot work there, and must not.**
+- **Rust:** `cargo check`, `cargo clippy` and `cargo test`, without network, with a target folder that goes away with the workspace. This is the one place where cargo runs without `lab`: `lab build` needs things that a room does not have. A person or the farm does the real build, outside.
 
 ## On this Hero
 

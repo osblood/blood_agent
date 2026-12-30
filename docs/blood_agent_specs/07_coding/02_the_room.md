@@ -18,7 +18,7 @@
 | | |
 |---|---|
 | **Can be read** | the system, the toolchains that the profile names, the packages of the lock file, `.git` of the workspace |
-| **Can be written** | the workspace, an empty home, an empty `/tmp`, a cache that belongs to this workspace |
+| **Can be written** | the workspace, an empty home, an empty `/tmp`, a target folder that belongs to this workspace |
 | **Is not there** | your home, keys, all of `~/hero/var` with its sockets, other projects, the network, other processes |
 | **Variables** | a short fixed list. None of the service |
 | **Limits** | processors, memory, disk, seconds per command |
@@ -29,30 +29,38 @@
 
 ## How it is made
 
-With `bubblewrap`, a small program that uses the walls the Linux kernel has. The commands are started by hero_system_sal (`cmd.cmd_exec`), which already gives an argument list without a shell, a time limit, live output and stopping a whole group of processes.
+With `bubblewrap`, a small program that uses the walls the Linux kernel has. blood_agent makes the argument list itself, in the package `room`, which can do nothing else, and starts it. **When the room cannot be made, the command is not run.** There is no way without it.
 
-blood_agent makes the argument list itself, from the workspace and the profile. **When the room cannot be made, the command is not run.** There is no way without it.
+```bash
+blood_agent places          # the folders that are open
+blood_agent room 0101       # what a command there can reach, and the exact command line
+blood_agent room-try        # forty ways to get out, tried now, on this machine
+```
 
-We tried it on this machine, as an ordinary user, with the repository blood_planner:
+- **Our own file tools run in a room too.** So a link that leads out leads nowhere, for them as for a command. There is no check that somebody could be quicker than.
+- **A write outside fails.** The empty folders above the workspace are read-only. Before, such a write seemed to work and was gone afterwards.
+- **A workspace with a socket in it is refused,** and one that holds keys or belongs to a service.
+- **After each command we look for Git folders** that would start a program outside the room. They are moved out of the workspace, and the model is told.
+- **The limits hold for each process**, not for all of them together: memory, open files, size of a file. A group of processes can use more. That needs a cgroup, and is not made.
+
+## What works in it
+
+Tried on 30 December 2026, as an ordinary user:
 
 | Tried | Result |
 |---|---|
-| start a room | 8 milliseconds |
-| look for `~/.ssh`, `~/hero/var`, `/run`, any socket | not there |
-| fetch a page | no network |
-| write in `.git/hooks` | refused |
-| `blood check`, with the package cache read-only | good, 20 seconds the first time |
-| `blood test server` | 18 of 18 good |
-| `lab build --check` | starts, works without hero_router and without network, then stopped: we had not put `cargo` in the room |
-| a link in the workspace to a file outside | **is made, and a program outside follows it** |
-
-The last one is why [the file tools](04_files_and_commands.md) never follow a link out. A real `lab build` in a room is **not shown yet**; it is one of the proofs of phase 0.
+| start a room | 28 milliseconds |
+| the forty ways out | none works. Without walls thirty of them do, so the test can fail |
+| `blood check`, `blood test` | good. A test that makes a room itself cannot run in one |
+| `cargo check` of hero_acp, 196 packages | good: 53 seconds and 672 MB the first time |
+| `cargo check` with a package that this machine never fetched | stops, and names the package |
+| `lab build` | **does not work there:** it wants its compiler cache, a lock in `.git` and hero_router |
 
 ## Packages
 
-A build needs packages, and a room has no network. So they come before the work: a fetch by code outside, only from hosts in `room.packages`, only what the lock file names, into a cache that the room can read.
+A build needs packages, and a room has no network. The room reads the caches of this Hero: what was built here once is there. **A package that is not there is not fetched yet:** the coder says which one is missing, and a person builds once outside. Fetching by the service itself, only from `room.packages` and only what the lock file names, comes with [work alone](09_the_coder.md).
 
-When the coder needs a new package, it changes the list of packages, and the fetch asks a person: a new package is code of others. In a profile that works alone, that ends the task with a question.
+A new package is code of others, so that stays a question to a person.
 
 ## A container instead?
 

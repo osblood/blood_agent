@@ -2,7 +2,7 @@
 
 name        = "blood_agent"
 display     = "Blood Agent"
-description = "The one agent of a Hero, for all work, coding included, in the language Blood: its first phase, that only reads, and the specification of the rest."
+description = "The one agent of a Hero, for all work, coding included, in the language Blood: it answers, writes what you said yes to, and codes beside you in a closed room. The rest is a specification."
 status      = "construction"
 forge_org   = "blood_code"
 forge_repo  = "blood_agent"

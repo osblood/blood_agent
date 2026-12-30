@@ -70,7 +70,7 @@ until = \"\"
 
 /// Kim works for `ann`, at the stage propose, in a repository of its own for this test.
 priv fn kim(name: str, posture: agent.chat.Posture) -> (agent.workspace.Workspace, agent.chat.Conversation)
-    needs { agent.Home, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { rpcbin.Fault, std.sys.IoError }
+    needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { rpcbin.Fault, std.sys.IoError }
 {
     let files = Map.new<str, str>()
     files.insert("persona.otoml", CODER.clone())

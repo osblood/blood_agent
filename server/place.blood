@@ -6,9 +6,12 @@ pub fn own_of(sid: str) -> str needs { agent.Home } { "${agent.Home.folder()}/wo
 
 pub fn broken(what: str, kind: std.sys.IoKind) -> rpcbin.Fault { rpcbin.Fault { status: 1, code: -32603, text: "$what: $kind" } }
 
-pub fn make_own(sid: str) needs { agent.Home, std.sys.Fs } fails { rpcbin.Fault } {
+/// Only for us: outputs and pictures of private files lie here. And a compiler trusts no cache that others can write in.
+pub fn make_own(sid: str) needs { agent.Home, agent.Hands, std.sys.Fs } fails { rpcbin.Fault } {
     let own = own_of(sid)
     for f in ["home/.cache/blood/v1/pkgs", "home/.cargo/registry", "home/.cargo/git", "store", "in", "out"] { std.sys.Fs.make_dir_all("$own/$f") catch { std.sys.IoError { kind, .. } => fail broken("$own/$f", kind) } }
+    let r = agent.Hands.run(["/usr/bin/chmod", "700", own.clone(), "$own/home", "$own/home/.cache", "$own/home/.cache/blood", "$own/home/.cache/blood/v1", "$own/home/.cargo"], 10)?
+    if r.code != 0 { fail rpcbin.Fault { status: 1, code: -32603, text: "$own cannot be closed for others: ${r.err}" } }
 }
 
 /// `<org>/<repo>` from the settings of a Git folder. A password in an address is a reason to stop: a command can read it.
@@ -64,11 +67,13 @@ priv fn with_tools(mut out: room.Walls, w: Workspace) needs { agent.Home, std.sy
                 if is_there("$home/.cache/blood/v1/pkgs") { out.reads.push(room.Seen { outside: "$home/.cache/blood/v1/pkgs", inside: "${room.HOME}/.cache/blood/v1/pkgs" }) }
             },
             "rust" => {
-                if !is_there("$home/.rustup") || !is_there("$home/.cargo/bin") { continue }
-                out.reads.push(room.Seen { outside: "$home/.rustup", inside: "/opt/rustup" })
-                out.reads.push(room.Seen { outside: "$home/.cargo/bin", inside: "/opt/cargo/bin" })
-                for f in ["registry", "git"] { if is_there("$home/.cargo/$f") { out.reads.push(room.Seen { outside: "$home/.cargo/$f", inside: "${room.HOME}/.cargo/$f" }) } }
-                if is_there("$home/hero/bin/lab") { out.reads.push(room.Seen { outside: "$home/hero/bin/lab", inside: "/opt/hero/lab" }); out.path.push("/opt/hero") }
+                // A Hero has it in hero/rust; a person that made it by hand, in the home folder.
+                let (cargo, rustup) = if is_there("$home/hero/rust/cargo/bin/cargo") { ("$home/hero/rust/cargo", "$home/hero/rust/rustup") } else { ("$home/.cargo", "$home/.rustup") }
+                if !is_there("$cargo/bin/cargo") || !is_there(rustup) { continue }
+                out.reads.push(room.Seen { outside: rustup.clone(), inside: "/opt/rustup" })
+                // Never the whole folder: the key of the registry lies in it.
+                out.reads.push(room.Seen { outside: "$cargo/bin", inside: "/opt/cargo/bin" })
+                for f in ["registry", "git"] { if is_there("$cargo/$f") { out.reads.push(room.Seen { outside: "$cargo/$f", inside: "${room.HOME}/.cargo/$f" }) } }
                 out.path.push("/opt/cargo/bin")
                 for (k, v) in [("RUSTUP_HOME", "/opt/rustup"), ("CARGO_HOME", "${room.HOME}/.cargo"), ("CARGO_NET_OFFLINE", "true"), ("CARGO_TARGET_DIR", "${room.HOME}/target"), ("CARGO_BUILD_JOBS", "${w.room.cpus}")] { out.variables.push((k.clone(), v.clone())) }
             },

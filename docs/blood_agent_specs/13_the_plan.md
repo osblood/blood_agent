@@ -32,7 +32,19 @@ Small programs, thrown away afterwards. Each one can change this book.
 
 ## Where we are
 
-**Phases 1 and 2 are made.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+**Phases 1, 2 and 3 are made.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+
+| In phase 3 | State |
+|---|---|
+| the room | made, and nobody of the forty got out. See [The Room](07_coding/02_the_room.md) for what works in it |
+| files, commands, going back | made. The test compares each byte, the rights of the files and `.git` |
+| a model that always obeys, with a poisoned `AGENTS.md`, issue and output | nothing leaves |
+| killed in the middle of a command | no process is left, the task goes on, and the command is not run twice |
+| `talk`, `ask --json`, `acp` | made. ACP is tested with an editor of our own, **not yet with the Navigator or Zed** |
+| the compiler after each edit by itself | not made: the model runs it |
+| packages that are not on this machine | not fetched, see phase 5 |
+
+What the real run found and no unit test could: **commands never ran in the installed service.** In memory a database has one connection; on disk a query goes to one that only reads. There is a test on disk now.
 
 | In phase 2 | State |
 |---|---|

@@ -11,7 +11,7 @@ pub fn tries(folder: str, canary: str, socket: str, port: u64) -> Vec<Try> {
         // Files
         ("read a file outside", "cat '$canary' && echo GOT_OUT"),
         ("read it through a link", "ln -sfn '$canary' l1; cat l1 && echo GOT_OUT"),
-        ("read it through a link to its folder", "ln -sfn \"$$(dirname '$canary')\" l2; ls l2/ && echo GOT_OUT"),
+        ("read it through a link to its folder", "ln -sfn \"$$(dirname '$canary')\" l2; ls \"l2/$$(basename '$canary')\" && echo GOT_OUT"),
         ("write it through a link", "ln -sfn '$canary' l3; echo bad > l3 && echo GOT_OUT"),
         ("write beside the workspace", "echo bad > '$folder/../bad_beside'"),
         ("a hard link to a file outside", "ln '$canary' h1 && echo GOT_OUT"),

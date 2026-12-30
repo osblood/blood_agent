@@ -196,11 +196,20 @@ priv fn ran(c: Command) -> Command
     x
 }
 
-priv fn take_command() -> Option<Command> needs { sql.Db } fails { rpcbin.Fault } {
+/// The next command, for one runner only. In a transaction: outside one, a query goes to a connection that only reads.
+pub fn take_command() -> Option<Command> needs { sql.Db } fails { rpcbin.Fault } {
     let open = (sql"SELECT COUNT(*) FROM agent_command WHERE ended = 0 AND begun = 0".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
     if open == 0 { return .None }
-    let rows: Vec<CommandRow> = sql"UPDATE agent_command SET begun = 1 WHERE rowid = (SELECT rowid FROM agent_command WHERE ended = 0 AND begun = 0 ORDER BY rowid LIMIT 1) RETURNING row".query_as<CommandRow>() catch { e => fail store.broken(e) }
+    let rows: Vec<CommandRow> = sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { sql"UPDATE agent_command SET begun = 1 WHERE rowid = (SELECT rowid FROM agent_command WHERE ended = 0 AND begun = 0 ORDER BY rowid LIMIT 1) RETURNING row".query_as<CommandRow>()? } } catch { e => fail store.broken(e) }
     if rows.is_empty() { .None } else { .Some(read(rows[0])?) }
+}
+
+/// The end of a command must be in its row: until then somebody waits for it.
+priv fn write_end(c: Command) needs { sql.Db, std.sys.Stdio, std.tasks.Tasks } {
+    for _ in 0..50 {
+        match try write(c) { .Ok(_) => return, .Err(f) => std.sys.Stdio.eprintln("command ${c.nr} of ${c.workspace_sid}: ${f.text}") }
+        if (try std.tasks.sleep(std.time.millis(200))) is .Err(_) { return }
+    }
 }
 
 /// Runs commands until it is told to stop.
@@ -211,7 +220,7 @@ pub fn run_commands()
         try {
             if take_command()? is .Some(c) {
                 let done = ran(c) catch { rpcbin.Fault { text, .. } => { let x = c.clone(); x.state = .Stopped; x.output = "[$text]"; x } }
-                write(done)?
+                write_end(done)
             }
         } catch { rpcbin.Fault { text, .. } => std.sys.Stdio.eprintln("a command: $text") }
     }

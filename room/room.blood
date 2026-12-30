@@ -113,6 +113,8 @@ pub fn words(w: Walls, command: Vec<str>) -> Vec<str> fails { Unsafe } {
         if k.is_empty() || k.contains("=") || k.contains("\0") || v.contains("\0") { fail Unsafe { why: "$k is no name for a variable" } }
         put(mut out, ["--setenv", k.clone(), v.clone()])
     }
+    // The folders above a mount exist in the memory of the room only. Read-only, so that nobody thinks he wrote there.
+    put(mut out, ["--remount-ro", "/"])
     put(mut out, ["--chdir", w.folder.clone(), "--"])
     // In the room, where the processes of others are not counted.
     put(mut out, ["/usr/bin/prlimit", "--nproc=4096", "--nofile=65536", "--data=${w.memory_mb * 1_048_576}", "--"])

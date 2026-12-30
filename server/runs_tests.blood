@@ -1,0 +1,51 @@
+namespace agent.workspace
+
+/// Other work of the service, that writes at the same time.
+priv fn write_much(n: u64) needs { sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } {
+    for i in 0..n {
+        let _ = try store.put<agent.chat.Conversation>(agent.chat.Conversation { person: "ann", employee_sid: "0001", title: "talk $i", workspace_sid: "", client: "", last_at: agent.now() })
+        if (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { return }
+    }
+}
+
+/// Commands from their row to their end, without a program. Gives what went wrong.
+priv fn write_commands(w: Workspace, n: u64) -> Vec<str> needs { sql.Db, std.sys.Clock } {
+    let out: Vec<str> = []
+    for i in 0..n {
+        try {
+            let c = begin_command(w, "0001", "call_$i", "true", false)?
+            // What a runner does.
+            let mine = take_command()?
+            if mine is .None { out.push("$i was not taken") }
+            stop_command(w.sid ?? "", c.nr)?
+            keep_point(w.sid ?? "", "0001", c.nr, "a$i", "b$i")?
+            c.state = .Ended
+            write(c)?
+        } catch { rpcbin.Fault { text, .. } => out.push(text) }
+    }
+    out
+}
+
+test "commands are written in a file on disk, while others write in it too" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let folder = test_home("on_disk")
+        std.sys.Fs.make_dir_all(folder)?
+        for end in ["", "-wal", "-shm"] { std.sys.Fs.remove("$folder/test.sqlite$end") ?? () }
+        provide { sql.sqlite.Open("$folder/test.sqlite", readers: 4), store.Place.Is(agent.NAME, 0) } {
+            agent.open_all_rows()?
+            let w = Workspace { kind: .Copy, state: .Ready, path: "/x", employee_sid: "", room: agent.persona.Room { repos: [] }, trust: .Inside, sid: .Some("0001") }
+            let wrong = scope {
+                let a = fork { write_much(200) }
+                let b = fork { write_much(200) }
+                let wrong = write_commands(w, 100)
+                std.tasks.Task.cancel(move a)
+                std.tasks.Task.cancel(move b)
+                wrong
+            }
+            assert wrong == []
+            let all = commands_of("0001")?
+            assert all.len() == 100
+            for c in all { assert c.state == .Ended }
+        }
+    }
+}

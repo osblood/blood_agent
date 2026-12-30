@@ -54,6 +54,8 @@ test "forty ways out, and none works" {
         assert std.sys.Fs.read_text(canary)? == "secret"
         assert std.sys.Fs.read_text("${w.path}/.git/HEAD")? == head && std.sys.Fs.read_text("${w.path}/.git/config")? == git
         assert !std.sys.Fs.exists("${w.path}/.git/hooks/post-checkout")? && !std.sys.Fs.exists("${w.path}/../bad_beside")?
+        // What lies above the workspace is not there, and nobody is told that a write there went well.
+        assert run(w, "echo x > ../lost.txt")?.code != 0 && run(w, "mkdir -p ../lost")?.code != 0
         // The walls do not stop the work itself.
         let good = run(w, "echo hi > src/new.txt && cat src/new.txt && git log --format=%s | cat && mkdir -p ~/x /tmp/y && echo fine")?
         assert good.out == "hi\nfirst\nfine\n" && good.code == 0

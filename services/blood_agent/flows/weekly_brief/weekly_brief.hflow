@@ -34,7 +34,7 @@ pages = each urls -> read_one(url=item)
 texts = pages.filter(p, p.ok).map(p, p.?value.?page.orValue({name='', kind='page', location='', text=''}))
 
 # 2. Good enough? A task without any right, that answers in a fixed form.
-sorted = ask_employee(employee=employee, duty_run=duty_run, name='sort', skill='sort_sources', text='Which of these pages are new since ' + since + ', reliable, and about: ' + topics + '?', items=texts, shape='{"name":"sorted","schema":{"type":"object","properties":{"enough":{"type":"boolean"},"why":{"type":"string"},"use":{"type":"array","items":{"type":"string"}}},"required":["enough","why","use"],"additionalProperties":false}}')
+sorted = ask_employee(employee=employee, duty_run=duty_run, name='sort', skill='sort_sources', text='Which of these pages are new since ' + since + ', reliable, and about: ' + topics + '?', items=texts, shape='{"type":"object","properties":{"enough":{"type":"boolean"},"why":{"type":"string"},"use":{"type":"array","items":{"type":"string"}}},"required":["enough","why","use"],"additionalProperties":false}')
     timeout 10m
 choice = validate sorted.answer as {enough: bool, why: string, use: [string]}
 way = branch

@@ -1,0 +1,235 @@
+/// Changes: a real room and real Git, and a Forge that is a folder of the test.
+namespace agent.work
+
+priv struct Pushed { commits: Vec<str> = [], branches: Vec<str> = [], pulls: Vec<agent.PullText> = [], is_down: bool = false }
+
+priv fn state_of(book: std.sync.Mutex<Pushed>) -> Pushed { book.with({ mut b => b.clone() }) }
+
+/// The repository in `from` is the only one that this Forge has.
+layer agent.Forge.Folder(from: str, book: std.sync.Mutex<Pushed>): agent.Forge needs { std.sys.Process } {
+    fn fetch(repo: str, mirror: str) -> str fails { rpcbin.Fault } {
+        let c = std.sys.command("sh")
+        c.args = ["-ec", "[ -e \"$$2/HEAD\" ] || git init -q --bare --template= \"$$2\"; git --git-dir=\"$$2\" fetch -q --no-tags \"$$1\" '+refs/heads/*:refs/heads/*'; git -C \"$$1\" symbolic-ref --short HEAD", "sh", from.clone(), mirror.clone()]
+        let o = std.sys.Process.run_status(c) catch { std.sys.IoError { kind, .. } => fail store.refused("git: $kind") }
+        if o.status != .Code(0) { fail store.refused("$repo: ${o.stderr}") }
+        std.text.trim(o.stdout)
+    }
+    fn push(repo: str, mirror: str, commit: str, branch: str) fails { rpcbin.Fault } {
+        if state_of(book).is_down { fail store.refused("the Forge is away: $repo $mirror") }
+        book.with { mut b => b.commits.push(commit.clone()); b.branches.push(branch.clone()) }
+    }
+    fn open_pull(repo: str, p: agent.PullText) -> str fails { rpcbin.Fault } { book.with { mut b => b.pulls.push(p.clone()) }; "https://forge/$repo/pulls/1" }
+}
+
+priv fn alone() -> str {
+    CODER.replace("repos = []", "repos = [\"test/*\"]").replace("[room]", "[[rights]]
+method = \"blood_agent.change.change_publish\"
+effect = \"send_out\"
+only_if = \"\"
+per_day = 5
+after_outside = \"go\"
+[room]")
+}
+
+/// A copy for Kim that is ready.
+priv fn a_copy(key: str) -> agent.workspace.Workspace needs { agent.Home, agent.Hands, agent.Forge, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let e = agent.staff.named("Kim")?
+    let w = agent.workspace.open_copy(e, "ann", agent.workspace.WorkspaceReq { employee: "", repo: "test/thing", key: key.clone() })?
+    agent.workspace.round_of_copies()?
+    store.get<agent.workspace.Workspace>(w.sid ?? "")?
+}
+
+priv fn write_in(w: agent.workspace.Workspace, path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write("${w.path}/$path", std.bytes.of_str(text))? }
+priv fn made_of(w: agent.workspace.Workspace, title: str) -> agent.change.Change needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    agent.change.make(w, agent.change.Made { title: title.clone(), text: "because", about: "issue 1", task_sid: "", paths: [] })?
+}
+priv fn seen_change(c: agent.change.Change) -> agent.change.Change needs { sql.Db, store.Place } fails { rpcbin.Fault } { store.get<agent.change.Change>(c.sid ?? "")? }
+
+/// As a person calls it.
+priv fn proves(c: agent.change.Change, own: str, files: Vec<str>, lines: Vec<str>) -> agent.change.Change
+    needs { agent.Home, agent.Hands, agent.Forge, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault }
+{
+    provide { rpcbin.Caller.Is(as_person("ann")), rpcbin.Live.Nobody } { provide { agent.change.ChangeApi.Live } { let _ = agent.change.ChangeApi.change_prove(agent.change.ProveReq { change_sid: (c.sid ?? "").clone(), own: own.clone(), own_files: files.clone(), lines: lines.clone() })? } }
+    agent.change.round_of_changes()?
+    seen_change(c)?
+}
+priv fn asks_for(who: str, c: agent.change.Change) -> agent.change.Change needs { agent.Home, agent.Hands, agent.Forge, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    provide { rpcbin.Caller.Is(as_person(who)), rpcbin.Live.Nobody } { provide { agent.change.ChangeApi.Live } { agent.change.ChangeApi.change_ask(c.sid ?? "")? } }
+}
+priv fn question_of(c: agent.change.Change) -> agent.approval.Proposal needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let all = store.having<agent.approval.Proposal>([store.word_cell("change_sid", c.sid ?? "")])?
+    all[all.len() - 1].clone()
+}
+
+test "a change is made, proven, asked, and exactly that commit is published once" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("change"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        agent.open_all_rows()?
+        let from = agent.workspace.test_place("change_repo", [])?
+        let _ = hired(alone())?
+        let book = std.sync.Mutex.new(Pushed {})
+        let r = try publishing_from(from.path, book)
+        let _ = std.sync.Mutex.into_inner(move book)
+        r?
+    } }
+}
+
+priv fn publishing_from(from: str, book: std.sync.Mutex<Pushed>) needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { rpcbin.Fault } { provide { agent.Forge.Folder(from, book) } { publishing(book)? } }
+priv fn publishing(book: std.sync.Mutex<Pushed>) needs { agent.Home, agent.Hands, agent.Forge, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let w = a_copy("one")?
+    assert w.state == .Ready && w.path.contains("/blood_agent/workspaces/") && a_copy("one")?.sid == w.sid
+    // The rest of the work is not done by a model here: what counts is what is in the folder.
+    write_in(w, "src/a.txt", "one\n2\nthree\n") catch { std.sys.IoError { .. } => fail store.refused("write") }
+    write_in(w, "test.sh", "grep -q 2 src/a.txt\n") catch { std.sys.IoError { .. } => fail store.refused("write") }
+    let c = made_of(w, "Two is a number")?
+    assert c.files == 2 && c.added == 2 && c.removed == 1 && c.base_commit == w.base_commit && c.branch.starts_with("agent/kim/")
+    assert (try made_of(w, "Nothing")) is .Err(_)
+    let p = proves(c, "sh test.sh", ["test.sh"], ["sh test.sh", "test -f src/a.txt"])?
+    assert p.state == .Proven && p.proven && p.proofs.len() == 3
+    assert p.proofs[0].own && p.proofs[0].before == 1 && p.proofs[0].after == 0 && p.proofs[1].before == -1
+    // Somebody else sees nothing and asks nothing.
+    assert (try asks_for("eve", p)) is .Err(_)
+    let a = asks_for("ann", p)?
+    assert a.state == .Asked && question_of(a)?.shows[0].name == "Proof" && question_of(a)?.shows[2].text.contains("+2")
+    agent.change.round_of_changes()?
+    assert (try agent.change.publish(a)) is .Err(_) && state_of(book).commits.len() == 0
+    // No: nothing goes, and it can be asked again. The Forge is away at first, and then the yes was used up.
+    let _ = answers(question_of(a)?, false)?
+    assert seen_change(c)?.state == .Proven
+    let _ = asks_for("ann", p)?
+    book.with { mut b => b.is_down = true }
+    let _ = answers(question_of(a)?, true)?
+    agent.change.round_of_changes()?
+    assert seen_change(c)?.state == .Proven
+    book.with { mut b => b.is_down = false }
+    let _ = asks_for("ann", p)?
+    agent.change.round_of_changes()?
+    // The old yes is there, and does not count for the new question.
+    assert (try agent.change.publish(seen_change(c)?)) is .Err(_)
+    assert seen_change(c)?.state == .Asked && state_of(book).commits.len() == 0
+    let _ = answers(question_of(a)?, true)?
+    agent.change.round_of_changes()?
+    let done = seen_change(c)?
+    assert done.state == .Published && done.link == "https://forge/test/thing/pulls/1"
+    let _ = agent.change.publish(done)?
+    // Twice today, with the one that did not get there. The profile says how often it may.
+    assert calls_today(c.employee_sid, agent.change.PUBLISH)? == 2
+    let e = agent.staff.named("Kim")?
+    for r in mut e.rights { if r.method == agent.change.PUBLISH { r.per_day = 2 } }
+    let _ = store.put<agent.staff.Employee>(e)?
+    write_in(w, "more.txt", "more\n") catch { std.sys.IoError { .. } => fail store.refused("write") }
+    let third = made_of(w, "More")?
+    let _ = answers(question_of(asks_for("ann", third)?)?, true)?
+    agent.change.round_of_changes()?
+    assert seen_change(third)?.state == .Failed && seen_change(third)?.link.is_empty()
+    let b = state_of(book)
+    assert b.commits.len() == 1 && b.commits[0] == c.commit && b.branches[0] == c.branch && b.pulls.len() == 1
+    assert b.pulls[0].text.contains("failed before (1), good now") && b.pulls[0].text.contains("Kim, a virtual employee")
+}
+
+priv fn answers(p: agent.approval.Proposal, yes: bool) -> agent.approval.Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } { decides("ann", p.sid ?? "", yes, "")? }
+
+test "not proven: good before, not there, or bad after. And what changed after the yes, or holds a key, stays here" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("proof"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        agent.open_all_rows()?
+        let from = agent.workspace.test_place("proof_repo", [])?
+        let _ = hired(alone())?
+        let book = std.sync.Mutex.new(Pushed {})
+        let r = try refusing_from(from.path, book)
+        let _ = std.sync.Mutex.into_inner(move book)
+        r?
+    } }
+}
+
+priv fn refusing_from(from: str, book: std.sync.Mutex<Pushed>) needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { rpcbin.Fault } { provide { agent.Forge.Folder(from, book) } { refusing(book)? } }
+priv fn refusing(book: std.sync.Mutex<Pushed>) needs { agent.Home, agent.Hands, agent.Forge, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let w = a_copy("two")?
+    write_in(w, "src/a.txt", "one\n2\nthree\n") catch { std.sys.IoError { .. } => fail store.refused("write") }
+    let c = made_of(w, "Two")?
+    let good_before = proves(c, "true", [], ["true"])?
+    assert good_before.state == .Failed && !good_before.proven && good_before.proofs[0].before == 0
+    let not_there = proves(c, "no_such_program", [], ["true"])?
+    assert not_there.state == .Failed && not_there.proofs[0].before == -1
+    // The end of a pipe is good: that does not hide the beginning.
+    assert proves(c, "grep -q 2 src/a.txt", [], ["false"])?.state == .Failed
+    // A proof leaves nothing for the next one, and nothing in the copy.
+    assert proves(c, "", [], ["touch left", "test ! -e left"])?.proven && !(std.sys.Fs.exists("${w.path}/left") ?? true)
+    // Yes to this commit, and then another one lies there.
+    let a = asks_for("ann", c)?
+    let _ = answers(question_of(a)?, true)?
+    let row = seen_change(c)?
+    row.commit = row.base_commit.clone()
+    assert (try agent.change.publish(store.put<agent.change.Change>(row)?)) is .Err(_)
+    row.commit = c.commit.clone()
+    row = store.put<agent.change.Change>(row)?
+    let _ = agent.workspace.in_room(agent.workspace.mirror_of("test/thing"), [], "", "git --git-dir=. update-ref \"$$1\" \"$$2\"", [agent.change.ref_of(c.sid ?? ""), c.base_commit.clone()], 0)?
+    assert (try agent.change.publish(row)) is .Err(_)
+    // A key, by its form and by the name of its file.
+    let x = a_copy("three")?
+    write_in(x, "src/a.txt", "token = ghp_0123456789abcdefghijABCDEFGHIJ012345\n") catch { std.sys.IoError { .. } => fail store.refused("write") }
+    let k = made_of(x, "A key")?
+    assert (try asks_for("ann", k)) is .Err(_) && seen_change(k)?.state == .Made
+    let y = a_copy("four")?
+    write_in(y, "server.pem", "x\n") catch { std.sys.IoError { .. } => fail store.refused("write") }
+    assert (try asks_for("ann", made_of(y, "A file")?)) is .Err(_)
+    // Only what the persona names, and nothing that looks like a path.
+    let e = agent.staff.named("Kim")?
+    for bad in ["other/thing", "test/../x", "test"] { assert (try agent.workspace.open_copy(e, "ann", agent.workspace.WorkspaceReq { employee: "", repo: bad.clone() })) is .Err(_) }
+    // Guarded files are shown first.
+    let z = a_copy("five")?
+    write_in(z, "Makefile", "all:\n") catch { std.sys.IoError { .. } => fail store.refused("write") }
+    let g = made_of(z, "Make")?
+    assert g.guarded == ["Makefile"] && question_of(asks_for("ann", g)?)?.shows[0].name.starts_with("LOOK AT THESE")
+    // It waits for an answer, so its copy stays. The first one can go.
+    assert !agent.workspace.in_use(z)?.is_empty() && agent.workspace.in_use(x)?.is_empty()
+    assert agent.workspace.put_away(x)?.state == .Closed && !(std.sys.Fs.exists(x.path) ?? true)
+    assert state_of(book).commits.len() == 0
+}
+
+test "beside a person only the work of the employee is committed, and it is always asked" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("commit"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        agent.open_all_rows()?
+        let (w, c) = kim("commit_repo", .Work)?
+        write_in(w, "mine.txt", "of the person\n")?
+        let git = std.sys.command("sh")
+        git.args = ["-ec", "git add mine.txt"]
+        git.cwd = w.path.clone()
+        assert std.sys.Process.run_status(git)?.status == .Code(0)
+        let p = code(c, [use("write_file", "{\"path\":\"b.txt\",\"text\":\"hello\\n\"}"), use("make_change", "{\"title\":\"Say hello\",\"why\":\"It was asked\"}"), Reply { text: "ok" }])?
+        assert p.task.state == .Waiting
+        let ask = store.having<agent.approval.Proposal>([store.word_cell("state", "open")])?[0].clone()
+        assert ask.shows[0].text.contains("b.txt") && !ask.shows[0].text.contains("mine.txt")
+        ask.state = .Yes
+        ask.decided_by = "ann"
+        let _ = store.put<agent.approval.Proposal>(ask)?
+        p.task.state = .Queued
+        let q = go_code(store.put<Task>(p.task)?, [use("read_change", "{}"), Reply { text: "ok" }])?
+        assert q.task.state == .Done
+        git.args = ["-ec", "git log --format=%s -1; git show --name-only --format= HEAD; git status --porcelain"]
+        assert std.sys.Process.run_status(git)?.stdout == "Say hello\nb.txt\nA  mine.txt\n"
+        let done = store.all<agent.change.Change>()?
+        assert done.len() == 1 && done[0].files == 1
+        assert [s.output.clone() for s in q.steps if s.output.contains("+hello")].len() == 1
+    } }
+}
+
+test "without a yes only what is proven, not guarded, allowed, and when the farm is closed" {
+    provide { std.sys.Host } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let (e, v) = hired(alone().replace("name = \"work_along\"", "name = \"fix_issue\""))?
+        let s = v.profile.skills[0].clone()
+        let c = agent.change.Change { workspace_sid: "0001", task_sid: "", employee_sid: "0001", title: "t", proven: true, trust: .Outside, state: .Proven }
+        assert !agent.change.must_ask(true, e, s, c).is_empty()
+        e.stages.insert("fix_issue", .ActReport)
+        assert agent.change.must_ask(true, e, s, c).is_empty()
+        // Today nothing goes alone.
+        assert !agent.change.may_leave(e, s, c)
+        let x = c.clone()
+        x.proven = false
+        assert !agent.change.must_ask(true, e, s, x).is_empty()
+        x = c.clone()
+        x.guarded = ["Makefile"]
+        assert !agent.change.must_ask(true, e, s, x).is_empty()
+        for r in mut e.rights { if r.method == agent.change.PUBLISH { r.after_outside = .Ask } }
+        assert !agent.change.must_ask(true, e, s, c).is_empty()
+    } }
+}

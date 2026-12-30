@@ -14,6 +14,13 @@ pub layer Home.At(path: str, peer: rpcbin.Peer, home: str): Home {
     fn user() -> str { home.clone() }
 }
 
+/// No folder and no router: for what must not need them.
+pub layer Home.Nowhere: Home {
+    fn folder() -> str { "/nowhere/blood_agent" }
+    fn router() -> rpcbin.Peer { rpcbin.Peer { r#service: "", path: "", session: [] } }
+    fn user() -> str { "/nowhere" }
+}
+
 /// A session at `service` of this Hero, in the name of a person. [[BOX]]: as this Hero itself, because it asked.
 pub fn open_at(service: str, person: str) -> rpcbin.Peer needs { Home, std.sys.Net } fails { rpcbin.Fault } {
     let router = Home.router()

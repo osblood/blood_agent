@@ -11,6 +11,7 @@ CLIENTS = {
     "models": ("hero_router/services/hero_router/oschemas", "hero_router", {
         "aimodels": ["ai_chat", "ai_web_search", "ai_web_fetch"],
     }),
+    "keys": ("hero_router/services/hero_router/oschemas", "hero_router", {"secrets": ["secret_get_by_key"]}),
     "office": ("blood_office/services/blood_office/oschemas", "blood_office", {
         "document": ["document_open", "document_list", "document_outline", "document_markdown", "document_find", "document_create", "document_save"],
     }),
@@ -22,7 +23,6 @@ CLIENTS = {
     "reflex": ("hero_reflex/services/hero_reflex/oschemas", "hero_reflex", {
         "schedule": ["schedule_save", "schedule_remove"],
         "define": ["flow_convert", "flow_import"],
-        
         "run": ["run_flow", "run_find", "run_inspect", "run_cancel"],
     }),
 }

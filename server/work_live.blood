@@ -24,35 +24,39 @@ pub fn result_of(t: Task) -> TaskResult {
 }
 
 /// A request as a task that nobody has begun.
-pub fn task_of(req: TaskReq, asked_by: str) -> Task needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+pub fn task_of(req: TaskReq, asked_by: str) -> Task needs { agent.Home, sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     let e = agent.staff.named(req.employee)?
     if asked_by != agent.BOX && e.reports_to != asked_by && e.deputy != asked_by && !e.works_for.contains(asked_by) { fail agent.not_allowed("${e.name} does not work for you") }
     if e.state != .Working { fail store.refused("${e.name} does not work now${if e.paused_why.is_empty() { "" } else { ": ${e.paused_why}" }}") }
-    if !req.repo.is_empty() { fail store.refused("repo: work in a copy of its own is not made yet") }
+    if !req.repo.is_empty() && !req.workspace_sid.is_empty() { fail store.refused("repo: or a workspace, not both") }
     if !req.workspace_sid.is_empty() {
         let w = store.get<agent.workspace.Workspace>(req.workspace_sid)?
-        if (w.person != asked_by && asked_by != agent.BOX) || w.employee_sid != (e.sid ?? "") { fail store.not_found("workspace", req.workspace_sid) }
+        if (w.person != asked_by && asked_by != agent.BOX) || w.state == .Closed { fail store.not_found("workspace", req.workspace_sid) }
     }
     if req.text.len() > TEXT_MOST { fail store.refused("text: at most $TEXT_MOST bytes") }
     for i in req.inputs { if i.text.len() > TEXT_MOST { fail store.refused("inputs: ${i.name} has more than $TEXT_MOST bytes") } }
-    if !req.answer_shape.is_empty() && !(std.json.Value.parse(req.answer_shape) ?? std.json.Value.Null).is_object() { fail store.refused("answer_shape: a JSON schema") }
+    if !req.answer_shape.is_empty() && !is_shape(req.answer_shape) { fail store.refused("answer_shape: a JSON schema, with its `type` at the top") }
     if req.source != .Person && asked_by != agent.BOX { fail store.refused("source: you are a person") }
     // A flow gives work only while its run is going on, and only to the employee of that duty.
-    if req.source == .Duty { let (_, d) = agent.duty.busy_run(req.source_sid)?; if d.employee_sid != (e.sid ?? "") { fail store.refused("employee: this duty belongs to somebody else") } }
+    if req.source == .Duty { let (_, d) = agent.duty.busy_run(req.source_sid)?; if d.employee_sid != (e.sid ?? "") && store.get<agent.staff.Employee>(d.employee_sid)?.reports_to != e.reports_to { fail store.refused("employee: this duty belongs to somebody with another manager") } }
     if !(req.max_usd >= 0.0) { fail store.refused("max_usd: 0 or more") }
     let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
     let skill = req.skill.clone()
-    let can = [s.name.clone() for s in v.profile.skills if not_yet(s) is .None]
+    let can = [s.name.clone() for s in v.profile.skills]
     if !skill.is_empty() {
         let .Some(s) = skill_of(v, skill) else { fail store.refused("skill: ${e.name} has ${std.text.join([s.name.clone() for s in v.profile.skills], ", ")}") }
-        if not_yet(s) is .Some(why) { fail store.refused("skill: $why") }
+        // Somebody else may look at the work of a colleague, not change it.
+        if !req.workspace_sid.is_empty() && store.get<agent.workspace.Workspace>(req.workspace_sid)?.employee_sid != (e.sid ?? "") && (s.tools.contains("edit_file") || s.tools.contains("write_file") || s.tools.contains("make_change")) { fail store.refused("workspace_sid: it belongs to another employee, and ${s.name} changes files") }
+        if s.place == .Copy && req.workspace_sid.is_empty() && req.repo.is_empty() { fail store.refused("repo: ${s.name} works in a copy of a repository. Which one?") }
         if s.place == .Beside && req.workspace_sid.is_empty() { fail store.refused("skill: ${s.name} works in a folder. Open one first: blood_agent, in that folder") }
     } else if can.is_empty() { fail store.refused("skill: none of what ${e.name} does can be done yet") }
     else if can.len() == 1 { skill = can[0].clone() }
+    let place = req.workspace_sid.clone()
+    if !req.repo.is_empty() { place = agent.workspace.open_copy(e, asked_by, agent.workspace.WorkspaceReq { employee: "", repo: req.repo.clone(), key: req.key.clone() })?.sid ?? "" }
     Task {
         employee_sid: e.sid ?? "", version_sid: e.version_sid.clone(), skill, text: agent.without_keys(req.text), done_when: req.done_when.clone(),
         inputs: [Item { name: i.name.clone(), kind: i.kind.clone(), location: i.location.clone(), text: agent.without_keys(i.text) } for i in req.inputs],
-        answer_shape: req.answer_shape.clone(), source: req.source, source_sid: req.source_sid.clone(), workspace_sid: req.workspace_sid.clone(), key: req.key.clone(), asked_by: asked_by.clone(), state: .Queued,
+        answer_shape: req.answer_shape.clone(), source: req.source, source_sid: req.source_sid.clone(), workspace_sid: place, key: req.key.clone(), asked_by: asked_by.clone(), state: .Queued,
         // Text that a program puts in can be from anywhere.
         trust: if req.source != .Person && !req.inputs.is_empty() { .Outside } else { .Person },
         max_usd: if req.max_usd == 0.0 { e.limits.task_usd } else { std.num.min(req.max_usd, e.limits.task_usd) },
@@ -60,7 +64,7 @@ pub fn task_of(req: TaskReq, asked_by: str) -> Task needs { sql.Db, store.Place 
 }
 
 /// A new row, or the one that has this key already.
-pub fn begin(req: TaskReq, asked_by: str) -> Task needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+pub fn begin(req: TaskReq, asked_by: str) -> Task needs { agent.Home, sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     let t = task_of(req, asked_by)?
     if !t.key.is_empty() { for x in store.having<Task>([store.word_cell("key", t.key)])? { if x.employee_sid == t.employee_sid && x.asked_by == asked_by { return x.clone() } } }
     store.put<Task>(t)?
@@ -84,7 +88,7 @@ pub fn forget(task_sid: str) needs { sql.Db, store.Place } fails { rpcbin.Fault 
     let _ = store.delete<Task>(task_sid)?
 }
 
-pub layer WorkApi.Live: WorkApi needs { rpcbin.Caller, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } {
+pub layer WorkApi.Live: WorkApi needs { agent.Home, rpcbin.Caller, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } {
     fn task_start(req: TaskReq) -> Task fails { rpcbin.Fault } { begin(req, agent.person()?)? }
 
     fn task_wait(req: TaskWaitReq) -> TaskResult fails { rpcbin.Fault } {

@@ -2,7 +2,7 @@
 
 **blood_agent is the one agent of a Hero, for all work, coding included. It replaces both hero_agent and hero_agent_coder.** It keeps virtual employees: who they are, what they may do, and what they did. A coder is one of them, a market researcher is another.
 
-**Phases 1 to 4 of [the plan](13_the_plan.md) run since 30 December 2026: an employee answers and reads, writes or sends what a person said yes to, codes beside you in a closed room, and has duties that come back by the clock.** The rest of this book is a specification. Of the flows, `duty_start`, `weekly_brief` and `send_document` have run; the others only pass the check of hero_reflex.
+**Phases 1 to 5 of [the plan](13_the_plan.md) run since 30 December 2026: an employee answers and reads, writes or sends what a person said yes to, codes beside you in a closed room, has duties that come back by the clock, and solves an issue alone up to the question whether it may be published.** What is not proven yet stands in the plan. The rest of this book is a specification. Of the flows, `duty_start`, `weekly_brief`, `send_document` and `solve_issue` have run; the others only pass the check of hero_reflex.
 
 ![Who does what: blood_agent between people, hero_router, hero_reflex and the services](images/who_does_what.svg)
 

@@ -41,6 +41,8 @@ What can still go wrong is that the text of the pull request holds something fro
 2. code in a build on the farm cannot reach the token with which that builder reads our repositories;
 3. the made-up attacks of the plan go through with it switched on.
 
+**State: switched off.** The rule is made and tested, and a constant in `server/change_live.blood` keeps it off. For the second condition somebody has to look at the farm itself.
+
 In the profile it is `after_outside = "go"` on that one right, accepted by name by who loads the persona.
 
 ## Choices we made without asking

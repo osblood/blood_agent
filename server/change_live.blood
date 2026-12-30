@@ -1,11 +1,318 @@
-/// What the domain `change` does. This file is yours: `oschema` made it once, and never writes it again.
+/// A change: one commit on a branch of its own, what it touches, and what really happened when it was tried.
+///
+/// Whether something is good is never taken from a model. [[prove]] runs the commands on clean copies and writes down
+/// what came out; whoever wants to publish needs the yes of a person for exactly this commit.
 namespace agent.change
 
-pub layer ChangeApi.Live: ChangeApi {
-    fn change_make(req: ChangeReq) -> Change fails { rpcbin.Fault } { rpcbin.not_made("change_make")? }
-    fn change_prove(req: ProveReq) -> Change fails { rpcbin.Fault } { rpcbin.not_made("change_prove")? }
-    fn change_files(change_sid: str) -> std.Vec<FileChange> fails { rpcbin.Fault } { rpcbin.not_made("change_files")? }
-    fn change_diff(req: DiffReq) -> str fails { rpcbin.Fault } { rpcbin.not_made("change_diff")? }
-    fn change_publish(change_sid: str) -> Change fails { rpcbin.Fault } { rpcbin.not_made("change_publish")? }
-    fn change_drop(change_sid: str) -> Change fails { rpcbin.Fault } { rpcbin.not_made("change_drop")? }
+priv const PROOFS: str = "CREATE TABLE IF NOT EXISTS agent_proof (change_sid TEXT PRIMARY KEY, req TEXT NOT NULL);"
+pub fn make_proof_table() needs { sql.Db } fails { rpcbin.Fault } { sql.exec_script(PROOFS) catch { e => fail store.broken(e) } }
+
+/// May a proven change leave without a yes? The user decided so for a pull request in the same repository, when three
+/// things are true (Open Questions). The second is not looked at yet: that code in a build of the farm cannot reach
+/// the token of the builder. Until then this is false, and every change asks.
+priv const FARM_IS_CLOSED: bool = false
+
+/// Why a person must be asked, or nothing. `is_on`: [[FARM_IS_CLOSED]].
+pub fn must_ask(is_on: bool, e: agent.staff.Employee, s: agent.persona.Skill, c: Change) -> str {
+    let right: Option<agent.persona.Right> = .None
+    for r in e.rights { if r.method == PUBLISH && r.effect == .SendOut { right = .Some(r.clone()) } }
+    let .Some(r) = right else { return "there is no right for it" }
+    if r.after_outside != .Go || !r.only_if.is_empty() { return "the right says that a person is asked" }
+    if agent.staff.height(agent.staff.stage_of(e, s)) < 2 { return "the skill ${s.name} is at the stage ${store.word(agent.staff.stage_of(e, s))}" }
+    if !c.proven { return "it is not proven" }
+    if !c.guarded.is_empty() { return "it touches files that need the eye of a person" }
+    if !is_on { return "nobody looked yet whether code in a build of the farm can reach its keys" }
+    ""
+}
+
+pub fn may_leave(e: agent.staff.Employee, s: agent.persona.Skill, c: Change) -> bool { must_ask(FARM_IS_CLOSED, e, s, c).is_empty() }
+
+pub const PUBLISH: str = "blood_agent.change.change_publish"
+
+priv fn told(c: Change, what: str, by: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { line(c, what, by)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+}
+
+priv fn line(c: Change, what: str, by: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let e = store.get<agent.staff.Employee>(c.employee_sid)?
+    agent.audit.note(agent.audit.Noted { what: "change ${c.sid ?? ""}: $what", employee_sid: c.employee_sid.clone(), version_sid: e.version_sid.clone(), person: e.reports_to.clone(), by: by.clone() })?
+}
+
+/// The change, for somebody who may see it: the manager, the deputy, the person whose folder it is.
+priv fn seen_by(change_sid: str) -> Change needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
+    let c = store.get<Change>(change_sid)?
+    let me = agent.person()?
+    if me == agent.BOX { return c }
+    if store.find<agent.staff.Employee>(c.employee_sid)? is .Some(e) && (e.reports_to == me || e.deputy == me) { return c }
+    if store.find<agent.workspace.Workspace>(c.workspace_sid)? is .Some(w) && w.person == me { return c }
+    fail store.not_found("change", change_sid)
+}
+
+pub struct Made { pub title: str, pub text: str, pub about: str, pub task_sid: str, pub paths: Vec<str> }
+
+/// Commits what is in the workspace, and looks through what came in. Not in a transaction: Git can take a while.
+pub fn make(w: agent.workspace.Workspace, m: Made) -> Change needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    agent.workspace.still_there(w)?
+    let title = agent.without_keys(std.text.trim(m.title))
+    if title.is_empty() || title.len() > 72 || title.contains("\n") { fail store.refused("title: one line, at most 72 characters") }
+    let e = store.get<agent.staff.Employee>(w.employee_sid)?
+    let trust = w.trust
+    if store.find<agent.work.Task>(m.task_sid)? is .Some(t) { if t.workspace_sid != (w.sid ?? "") { fail store.refused("task_sid: that task works somewhere else") }; trust = agent.work.worst(trust, t.trust) }
+    let text = agent.without_keys(agent.cut(m.text, 8000))
+    let c = store.put<Change>(Change { workspace_sid: (w.sid ?? "").clone(), task_sid: m.task_sid.clone(), employee_sid: w.employee_sid.clone(), repo: w.repo.clone(), about: m.about.clone(), title: title.clone(), text: text.clone(), trust, state: .Made })?
+    let sid = (c.sid ?? "").clone()
+    try {
+        let (was, now) = commit(w, "${e.name}, a virtual employee", "$title\n\n$text\n", m.paths, sid)?
+        // In a copy everything since its beginning belongs to the branch; in the folder of a person only this commit.
+        c.base_commit = if w.kind == .Copy { w.base_commit.clone() } else { was }
+        c.commit = now
+        c.branch = if w.kind == .Copy { "agent/${agent.workspace.name_of(e)}/$sid-${agent.cut(c.commit, 8)}" } else { w.branch.clone() }
+        let files = files_of(Between { mirror: agent.workspace.mirror_for(w), old: c.base_commit.clone(), new: c.commit.clone() }, w.room.guarded)?
+        for f in files { c.files += 1; c.added += f.added; c.removed += f.removed; if f.guarded { c.guarded.push(f.path.clone()) } }
+        let done = store.put<Change>(c)?
+        told(done, "commit ${agent.cut(done.commit, 12)}", "task ${m.task_sid}")?
+        done
+    } catch { rpcbin.Fault { status, code, text, data } => { let _ = store.delete<Change>(sid)?; fail rpcbin.Fault { status, code, text, data } } }
+}
+
+/// Tries the commands of a change. `own` must be bad on the code before, and good on this commit; the others only good.
+priv fn prove(c: Change, req: ProveReq) -> Change needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let w = store.get<agent.workspace.Workspace>(c.workspace_sid)?
+    let sid = (c.sid ?? "").clone()
+    let x = c.clone()
+    x.proofs = []
+    let all_good = true
+    let lines: Vec<(str, bool)> = []
+    if !req.own.is_empty() { lines.push((req.own.clone(), true)) }
+    for l in req.lines { lines.push((l.clone(), false)) }
+    for (line, is_own) in lines {
+        let p = Proof { line: line.clone(), own: is_own, commit: c.commit.clone(), before: -1, after: -1, output: "", at: agent.now(), ms: 0 }
+        if is_own {
+            let (code, out, ms) = run_clean(w, sid, c.base_commit, c.commit, req.own_files, line)?
+            p.before = code
+            p.ms = ms
+            p.output = "before:\n${agent.cut(out, 3000)}\n"
+            // Good before: it shows nothing. Not run at all: neither.
+            if code <= 0 { all_good = false }
+        }
+        let (code, out, ms) = run_clean(w, sid, c.commit, "", [], line)?
+        p.after = code
+        p.ms += ms
+        let from = out.floor_char_boundary(if out.len() > 4500 { out.len() - 4500 } else { 0 })
+        p.output.push("after:\n${out[from..out.len()].clone()}")
+        if code != 0 { all_good = false }
+        x.proofs.push(p)
+        // Bad already: the rest would only cost time.
+        if !all_good { break }
+    }
+    x.proven = all_good
+    x.state = if all_good { .Proven } else { .Failed }
+    x
+}
+
+@derive(sql.Row)
+priv struct ReqRow { req: str }
+
+/// One round: the proofs that are asked for, and the changes that a person said yes to without a flow.
+pub fn round_of_changes() needs { agent.Home, agent.Hands, agent.Forge, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    for c in store.having<Change>([store.word_cell("state", "proving")])? {
+        let sid = (c.sid ?? "").clone()
+        let rows: Vec<ReqRow> = sql"SELECT req FROM agent_proof WHERE change_sid = $sid".query_as<ReqRow>() catch { e => fail store.broken(e) }
+        let done = try {
+            if rows.is_empty() { fail store.refused("nobody knows what to prove") }
+            prove(c, std.json.decode<ProveReq>(rows[0].req) catch { std.json.Bad { .. } => fail store.refused("nobody knows what to prove") })?
+        } catch { rpcbin.Fault { text, .. } => { let x = c.clone(); x.state = .Failed; x.proven = false; x.proofs.push(Proof { line: "", own: false, commit: c.commit.clone(), before: -1, after: -1, output: agent.cut(text, 2000), at: agent.now(), ms: 0 }); x } }
+        // It can be dropped meanwhile.
+        if store.find<Change>(sid)? is .Some(now) && now.state == .Proving { let y = store.put<Change>(done)?; told(y, store.word(y.state), "proof")? }
+    }
+    for c in store.having<Change>([store.word_cell("state", "asked")])? {
+        if asked_last(c.sid ?? "")? is .Some(p) {
+            if p.duty_run.is_empty() && p.state == .Yes {
+                let _ = publish(c) catch { rpcbin.Fault { text, .. } => {
+                    let x = c.clone()
+                    x.state = if c.proven { .Proven } else { .Failed }
+                    let _ = store.put<Change>(x)?
+                    say(p.ask, c, "${c.title}: it was not published. $text")?
+                    x
+                } }
+            }
+        }
+    }
+}
+
+/// A line in the conversation of a person, with a number that no other line has.
+priv fn say(person: str, c: Change, line: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let e = store.get<agent.staff.Employee>(c.employee_sid)?
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { agent.chat.tell(person, e, line)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+}
+
+/// The newest question about a change. Only its answer counts: an older yes was used, or did not work.
+priv fn asked_last(change_sid: str) -> Option<agent.approval.Proposal> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let out: Option<agent.approval.Proposal> = .None
+    let top: u64 = 0
+    for p in store.having<agent.approval.Proposal>([store.word_cell("change_sid", change_sid)])? {
+        let n = rpcbin.number_of(p.sid ?? "") ?? 0
+        if p.kind == .Change && n >= top { top = n; out = .Some(p.clone()) }
+    }
+    out
+}
+
+/// What the yes of a person is about.
+pub fn hash_for(c: Change) -> str { agent.sha256_of("${c.sid ?? ""}\n${c.repo}\n${c.branch}\n${c.base_commit}\n${c.commit}\n${c.title}\n${c.text}") }
+
+/// What a person sees before the yes: first what is dangerous, then the facts, then the code.
+pub fn shown(c: Change) -> Vec<agent.work.Item> needs { agent.Home, agent.Hands, sql.Db, store.Place } fails { rpcbin.Fault } {
+    let w = store.get<agent.workspace.Workspace>(c.workspace_sid)?
+    let mirror = agent.workspace.mirror_for(w)
+    let files = files_of(Between { mirror: mirror.clone(), old: c.base_commit.clone(), new: c.commit.clone() }, w.room.guarded)?
+    let bad = [f.path.clone() for f in files if f.secret]
+    if !bad.is_empty() { fail store.refused("this change looks like it holds a key, so it cannot be published: ${std.text.join(bad, ", ")}") }
+    let out: Vec<agent.work.Item> = []
+    if !c.guarded.is_empty() { out.push(item("LOOK AT THESE: they decide how things are built or started", std.text.join(c.guarded, "\n"))) }
+    let tried = [if p.own { "`${p.line}`: ended with ${p.before} before the change, and with ${p.after} after it" } else { "`${p.line}`: ended with ${p.after}" } for p in c.proofs]
+    out.push(item(if c.proven { "Proof" } else { "NOT PROVEN" }, if tried.is_empty() { "nothing was run" } else { std.text.join(tried, "\n") }))
+    out.push(item("What and why", "${c.repo}, from ${agent.cut(c.base_commit, 12)} to ${agent.cut(c.commit, 12)} on ${c.branch}\n${if c.about.is_empty() { "" } else { "for ${c.about}\n" }}${c.text}"))
+    let d = diff_of(Between { mirror: mirror.clone(), old: c.base_commit.clone(), new: c.commit.clone() }, "")?
+    out.push(item("Diff: ${c.files} files, +${c.added} -${c.removed}", if d.len() > 60_000 { "${agent.cut(d, 60_000)}\n[${d.len() - 60_000} bytes more: blood_agent change ${c.sid ?? ""} diff]" } else { d }))
+    out
+}
+
+priv fn item(name: str, text: str) -> agent.work.Item { agent.work.Item { name: name.clone(), kind: "text", location: "", text: text.clone() } }
+
+/// Pushes the commit that a person said yes to, and opens the pull request. Everything is looked at once more.
+pub fn publish(c: Change) -> Change needs { agent.Home, agent.Hands, agent.Forge, sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    if c.state == .Published { return c.clone() }
+    if c.state != .Asked { fail store.refused("the change is ${store.word(c.state)}: nobody was asked") }
+    let sid = (c.sid ?? "").clone()
+    let .Some(p) = asked_last(sid)? else { fail store.refused("nobody was asked about this change") }
+    if p.state != .Yes { fail store.refused("there is no yes for this change: it is ${store.word(p.state)}") }
+    if p.args_hash != hash_for(c) { fail store.refused("the change is not what the yes was about. Ask again") }
+    let e = store.get<agent.staff.Employee>(c.employee_sid)?
+    if e.state != .Working { fail store.refused("${e.name} does not work now") }
+    if agent.duty.too_far(e.rights, [PUBLISH], true) is .Some(why) { fail store.refused(why) }
+    let w = store.get<agent.workspace.Workspace>(c.workspace_sid)?
+    if w.kind != .Copy { fail store.refused("this commit is in your own folder: push it yourself") }
+    let mirror = agent.workspace.mirror_for(w)
+    // The commit must still be the one that lies there, and be free of keys.
+    let at = std.text.trim(agent.workspace.in_room(mirror, [], agent.workspace.READS, "git --git-dir=. rev-parse --verify \"$$1^{commit}\"", [ref_of(sid)], 0)?.out)
+    if at != c.commit { fail store.refused("the commit is not the one that the yes was about. Ask again") }
+    for f in files_of(Between { mirror: mirror.clone(), old: c.base_commit.clone(), new: c.commit.clone() }, w.room.guarded)? { if f.secret { fail store.refused("${f.path} looks like it holds a key") } }
+    for r in e.rights { if r.method == PUBLISH && r.effect == .SendOut && r.per_day > 0 && agent.work.calls_today(c.employee_sid, PUBLISH)? >= r.per_day.to_u64() { fail store.refused("${e.name} published ${r.per_day} times today, and may not do it more often") } }
+    // Counted before it is done: a push that got lost on the way was one too.
+    agent.work.count_call(c.employee_sid, PUBLISH)?
+    told(c, "is pushed to ${c.repo} ${c.branch}", "proposal ${p.sid ?? ""}, ${p.decided_by}")?
+    agent.Forge.push(c.repo, mirror, c.commit, c.branch)?
+    let proofs = [if q.own { "- `${q.line}`: failed before (${q.before}), good now" } else { "- `${q.line}`: ${if q.after == 0 { "good" } else { "ended with ${q.after}" }}" } for q in c.proofs]
+    let text = "${c.text}\n\n${if c.about.is_empty() { "" } else { "For: ${c.about}\n\n" }}${if c.proven { "Proof, run on a clean copy of ${agent.cut(c.commit, 12)}:" } else { "**Not proven.** What was run:" }}\n${if proofs.is_empty() { "- nothing" } else { std.text.join(proofs, "\n") }}\n\nMade by ${e.name}, a virtual employee. ${if p.decided_by == "right" { "Nobody looked at it yet." } else { "A person looked at it and let it be published." }}"
+    let link = agent.Forge.open_pull(c.repo, agent.PullText { branch: c.branch.clone(), base: w.base.clone(), title: c.title.clone(), text })?
+    let x = c.clone()
+    x.link = link
+    x.state = .Published
+    let done = store.put<Change>(x)?
+    told(done, "published ${done.link}", "proposal ${p.sid ?? ""}")?
+    done
+}
+
+/// A person answered. With a yes it is published by the flow, or by [[round_of_changes]].
+pub fn heard(p: agent.approval.Proposal, is_yes: bool) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    if is_yes { return }
+    let .Some(c) = store.find<Change>(p.change_sid)? else { return }
+    if c.state != .Asked { return }
+    c.state = if c.proven { .Proven } else { .Failed }
+    let _ = store.set<Change>(c)?
+}
+
+/// `make_change` and `read_change`, as tools of a coder.
+pub fn by_tool(w: agent.workspace.Workspace, task_sid: str, name: str, args: str) -> str needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let v = std.json.Value.parse(args) ?? std.json.Value.Null
+    if name == "make_change" {
+        // Only what this task changed, and the person did not.
+        let (ours, left) = agent.workspace.changed_by(w, task_sid)?
+        if ours.is_empty() { return "you changed nothing that is only yours${if left.is_empty() { "" } else { ". The person changed these too: ${std.text.join(left, ", ")}" }}" }
+        let c = make(w, Made { title: word(v, "title"), text: word(v, "why"), about: "", task_sid: task_sid.clone(), paths: ours })?
+        return "change ${c.sid ?? ""}: commit ${agent.cut(c.commit, 12)} on ${c.branch}, ${c.files} files, +${c.added} -${c.removed}. It is not pushed${if left.is_empty() { "" } else { ". Left out, because the person changed them too: ${std.text.join(left, ", ")}" }}"
+    }
+    let newest: Option<Change> = .None
+    for c in store.having<Change>([store.word_cell("workspace_sid", w.sid ?? "")])? { if newest is .Some(o) && (rpcbin.number_of(o.sid ?? "") ?? 0) > (rpcbin.number_of(c.sid ?? "") ?? 0) { continue }; newest = .Some(c.clone()) }
+    let .Some(c) = newest else { return "there is no change here yet" }
+    let d = diff_of(Between { mirror: agent.workspace.mirror_for(w), old: c.base_commit.clone(), new: c.commit.clone() }, word(v, "path"))?
+    let tried = [if p.own { "`${p.line}`: ${p.before} before, ${p.after} after" } else { "`${p.line}`: ${p.after}" } for p in c.proofs]
+    "# ${c.title}\n${c.text}\n\nRun on clean copies: ${if tried.is_empty() { "nothing yet" } else { std.text.join(tried, "; ") }}\n\n${if d.len() > 100_000 { "${agent.cut(d, 100_000)}\n[cut: ask for one file with `path`]" } else { d }}"
+}
+
+priv fn word(v: std.json.Value, name: str) -> str { match v.get_first_view(name) { .Some(x) => x.as_str() ?? "", .None => "" } }
+
+pub layer ChangeApi.Live: ChangeApi needs { rpcbin.Caller, agent.Home, agent.Hands, agent.Forge, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } {
+    fn change_make(req: ChangeReq) -> Change fails { rpcbin.Fault } {
+        let w = store.get<agent.workspace.Workspace>(req.workspace_sid)?
+        let me = agent.person()?
+        if me != agent.BOX && w.person != me { fail store.not_found("workspace", req.workspace_sid) }
+        if w.kind != .Copy { fail store.refused("workspace_sid: in the folder of a person the employee makes the commit, with make_change") }
+        for t in store.having<agent.work.Task>([store.word_cell("workspace_sid", req.workspace_sid)])? { if t.state == .Running { fail store.refused("task ${t.sid ?? ""} still works in it") } }
+        make(w, Made { title: req.title.clone(), text: req.text.clone(), about: req.about.clone(), task_sid: req.task_sid.clone(), paths: [] })?
+    }
+
+    fn change_prove(req: ProveReq) -> Change fails { rpcbin.Fault } {
+        let c = seen_by(req.change_sid)?
+        if c.state != .Made && c.state != .Proven && c.state != .Failed { fail store.refused("the change is ${store.word(c.state)}") }
+        for f in req.own_files { if f.starts_with("/") || f.starts_with("-") || f.contains("..") || f.is_empty() { fail store.refused("own_files: paths in the repository") } }
+        let sid = req.change_sid.clone()
+        let kept = std.json.encode(req)
+        let _ = sql"INSERT INTO agent_proof (change_sid, req) VALUES ($sid, $kept) ON CONFLICT (change_sid) DO UPDATE SET req = $kept".exec() catch { e => fail store.broken(e) }
+        c.state = .Proving
+        c.proven = false
+        c.proofs = []
+        store.put<Change>(c)?
+    }
+
+    fn change_mine() -> std.Vec<Change> fails { rpcbin.Fault } {
+        let me = agent.person()?
+        let out: Vec<Change> = []
+        let all = store.all<Change>()?
+        for i in 0..all.len() {
+            let c = all[all.len() - 1 - i].clone()
+            if out.len() < 100 && (me == agent.BOX || (try seen_by(c.sid ?? "")) is .Ok(_)) { out.push(c) }
+        }
+        out
+    }
+
+    fn change_ask(change_sid: str) -> Change fails { rpcbin.Fault } {
+        let c = seen_by(change_sid)?
+        let e = agent.staff.managed(c.employee_sid, false)?
+        let p = agent.approval.ask_for_change(c, e, agent.approval.ProposalReq { duty_run: "", title: "Publish: ${c.title}", why: c.text.clone(), shows: [], change_sid: change_sid.clone(), flow: "", inputs: "", hours: 72 })?
+        agent.approval.tell(p)
+        store.get<Change>(change_sid)?
+    }
+
+    fn change_files(change_sid: str) -> std.Vec<FileChange> fails { rpcbin.Fault } {
+        let c = seen_by(change_sid)?
+        let w = store.get<agent.workspace.Workspace>(c.workspace_sid)?
+        files_of(Between { mirror: agent.workspace.mirror_for(w), old: c.base_commit.clone(), new: c.commit.clone() }, w.room.guarded)?
+    }
+
+    fn change_diff(req: DiffReq) -> str fails { rpcbin.Fault } {
+        let c = seen_by(req.change_sid)?
+        diff_of(Between { mirror: agent.workspace.mirror_for(store.get<agent.workspace.Workspace>(c.workspace_sid)?), old: c.base_commit.clone(), new: c.commit.clone() }, req.path)?
+    }
+
+    fn change_publish(change_sid: str) -> Change fails { rpcbin.Fault } {
+        if agent.person()? != agent.BOX { fail agent.not_allowed("change_publish: only the flow of a duty. Ask first: change_ask") }
+        publish(store.get<Change>(change_sid)?)?
+    }
+
+    fn change_drop(change_sid: str) -> Change fails { rpcbin.Fault } {
+        let c = seen_by(change_sid)?
+        if c.state == .Published { fail store.refused("it is published: close the pull request on the Forge") }
+        if c.state == .Asked { fail store.refused("a person was asked: say no there") }
+        let w = store.get<agent.workspace.Workspace>(c.workspace_sid)?
+        let _ = agent.workspace.in_room(agent.workspace.mirror_for(w), [], "", "git --git-dir=. update-ref -d \"$$1\"", [ref_of(change_sid)], 0)?
+        c.state = .Dropped
+        store.put<Change>(c)?
+    }
 }

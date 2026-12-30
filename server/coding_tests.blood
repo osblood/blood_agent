@@ -26,7 +26,7 @@ checks = []
 max_steps = 20
 max_minutes = 2
 place = \"beside\"
-tools = [\"read_file\", \"list_files\", \"search_text\", \"find_symbol\", \"edit_file\", \"write_file\", \"run_command\", \"read_command\", \"stop_command\", \"undo\", \"todo\"]
+tools = [\"read_file\", \"list_files\", \"search_text\", \"find_symbol\", \"edit_file\", \"write_file\", \"run_command\", \"read_command\", \"stop_command\", \"undo\", \"todo\", \"make_change\", \"read_change\"]
 [[rights]]
 method = \"hero_router.aimodels.ai_web_fetch\"
 effect = \"read\"
@@ -68,12 +68,10 @@ from = \"\"
 until = \"\"
 "
 
-/// Kim works for `ann`, at the stage propose, in a repository of its own for this test.
-priv fn kim(name: str, posture: agent.chat.Posture) -> (agent.workspace.Workspace, agent.chat.Conversation)
-    needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { rpcbin.Fault, std.sys.IoError }
-{
+/// Kim works for `ann`, at the stage propose.
+priv fn hired(profile: str) -> (agent.staff.Employee, agent.persona.PersonaVersion) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     let files = Map.new<str, str>()
-    files.insert("persona.otoml", CODER.clone())
+    files.insert("persona.otoml", profile.clone())
     files.insert("instructions.md", "Write code.")
     let v = agent.persona.load(agent.persona.PersonaFiles { files }, "box", "")?
     let stages = Map.new<str, agent.persona.Stage>()
@@ -82,6 +80,14 @@ priv fn kim(name: str, posture: agent.chat.Posture) -> (agent.workspace.Workspac
         name: "Kim", persona_sid: v.persona_sid.clone(), version_sid: (v.sid ?? "").clone(), state: .Working, reports_to: "ann", rights: v.profile.rights.clone(), stages,
         limits: v.profile.limits.clone(), hours: v.profile.hours.clone(), hired_at: agent.now(),
     })?
+    (e, v)
+}
+
+/// The same in a repository of its own for this test.
+priv fn kim(name: str, posture: agent.chat.Posture) -> (agent.workspace.Workspace, agent.chat.Conversation)
+    needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { rpcbin.Fault, std.sys.IoError }
+{
+    let (e, v) = hired(CODER)?
     let w = agent.workspace.test_place(name, [])?
     w.employee_sid = (e.sid ?? "").clone()
     w.room = v.profile.room ?? w.room.clone()

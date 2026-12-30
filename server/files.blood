@@ -9,7 +9,7 @@ priv fn shape(fields: Vec<(str, str, str)>, must: Vec<str>) -> str {
     "{\"type\":\"object\",\"properties\":{${std.text.join(some, ",")}},\"required\":[${std.text.join(["\"$m\"" for m in must], ",")}]}"
 }
 
-/// All that are made. `make_change` and `read_change` come with the domain `change`.
+/// All that are made.
 pub fn hand_tools() -> Vec<HandTool> {
     [
         HandTool { name: "list_files", hand: .Look, text: "The files of the workspace, or of a folder in it. What Git ignores is not shown.", input: shape([("path", "string", "a folder; empty = all")], []) },
@@ -22,6 +22,8 @@ pub fn hand_tools() -> Vec<HandTool> {
         HandTool { name: "read_command", hand: .Look, text: "The output of a command so far, and whether it is over. Waits up to 20 seconds for its end.", input: shape([("nr", "integer", "the number of the command")], ["nr"]) },
         HandTool { name: "stop_command", hand: .Look, text: "Stop a command that runs.", input: shape([("nr", "integer", "the number of the command")], ["nr"]) },
         HandTool { name: "undo", hand: .Change, text: "Put the files back as they were before one of your changes. Without a number: before the last one. What the person changed too is left as it is.", input: shape([("nr", "integer", "the moment, as edit_file and run_command say it")], []) },
+        HandTool { name: "make_change", hand: .Change, text: "Commit what you changed, on the branch of the person. Only when the person asks for a commit. It is not pushed.", input: shape([("title", "string", "first line of the commit, at most 72 characters, in the style of the last ten"), ("why", "string", "the cause, what you did, and what a reader must look at")], ["title", "why"]) },
+        HandTool { name: "read_change", hand: .Look, text: "The change that was made here: its text, what was run to prove it, and the diff.", input: shape([("path", "string", "only this file; empty = all")], []) },
         HandTool { name: "todo", hand: .Look, text: "Write your list of what must be done, the whole list each time. The person sees it. state: open, doing or done.", input: "{\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"},\"state\":{\"type\":\"string\",\"enum\":[\"open\",\"doing\",\"done\"]}},\"required\":[\"text\",\"state\"]}}},\"required\":[\"items\"]}" },
     ]
 }
@@ -120,11 +122,14 @@ priv fn arg(args: str, name: str) -> str { let v = std.json.Value.parse(args) ??
 priv fn count_arg(args: str, name: str) -> u64 { let v = std.json.Value.parse(args) ?? std.json.Value.Null; match v.get_first_view(name) { .Some(x) => x.as_u64() ?? 0, .None => 0 } }
 priv fn flag_arg(args: str, name: str) -> bool { let v = std.json.Value.parse(args) ?? std.json.Value.Null; match v.get_first_view(name) { .Some(x) => x.as_bool() ?? false, .None => false } }
 
-/// Whether this call writes a guarded file, and what a person sees of the call before the yes.
-pub fn looked_at(w: Workspace, name: str, args: str) -> (bool, Vec<agent.work.Item>) needs { agent.Home, agent.Hands, std.sys.Fs } fails { rpcbin.Fault } {
+/// Whether this call writes a guarded file in the folder of a person (in a copy nobody opens it, and the change shows
+/// it first), and what a person sees of the call before the yes.
+pub fn looked_at(w: Workspace, task_sid: str, name: str, args: str) -> (bool, Vec<agent.work.Item>) needs { agent.Home, agent.Hands, sql.Db, std.sys.Fs } fails { rpcbin.Fault } {
     match name {
-        "edit_file" => { let p = real_path(w, arg(args, "path"))?; (is_guarded(p, w.room.guarded), [agent.work.Item { name: p.clone(), kind: "text", location: "", text: as_diff(p, arg(args, "old"), arg(args, "new")) }]) },
-        "write_file" => { let p = real_path(w, arg(args, "path"))?; (is_guarded(p, w.room.guarded), [agent.work.Item { name: p.clone(), kind: "text", location: "", text: as_diff(p, "", arg(args, "text")) }]) },
+        "edit_file" => { let p = real_path(w, arg(args, "path"))?; (w.kind == .Checkout && is_guarded(p, w.room.guarded), [agent.work.Item { name: p.clone(), kind: "text", location: "", text: as_diff(p, arg(args, "old"), arg(args, "new")) }]) },
+        "write_file" => { let p = real_path(w, arg(args, "path"))?; (w.kind == .Checkout && is_guarded(p, w.room.guarded), [agent.work.Item { name: p.clone(), kind: "text", location: "", text: as_diff(p, "", arg(args, "text")) }]) },
+        // A commit in the history of a person is always asked.
+        "make_change" => { let (ours, left) = changed_by(w, task_sid)?; (true, [agent.work.Item { name: arg(args, "title"), kind: "text", location: "", text: "${arg(args, "why")}\n\nin it:\n${std.text.join(ours, "\n")}${if left.is_empty() { "" } else { "\nleft out, because you changed them too:\n${std.text.join(left, "\n")}" }}" }]) },
         "run_command" => (false, [agent.work.Item { name: "the command", kind: "text", location: "", text: arg(args, "line") }]),
         _ => (false, []),
     }

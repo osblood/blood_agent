@@ -13,8 +13,8 @@ Twelve built-in tools and one for reviewers. A skill names the ones it gets; `to
 | `read_command`, `stop_command` | output of it, and stopping it | the whole output is kept |
 | `undo` | back to an earlier step | |
 | `todo` | writes `Task.todo` | the whole list each time |
-| `make_change` | makes a commit of the work | only live; alone, the flow does it. Phase 5 |
-| `read_change` | the change to review | only reads. Phase 5 |
+| `make_change` | makes a commit of the work | only beside a person, and it always asks; alone, the flow does it |
+| `read_change` | the change to review | only reads |
 
 These are not methods and need no right: they cannot reach outside the workspace. **The skill gives them, the gate still sees each call**, for the stage, the posture and the guarded paths.
 

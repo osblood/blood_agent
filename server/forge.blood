@@ -1,0 +1,121 @@
+/// The Forge, for work in copies: bring a repository here, push one commit to a branch of our own, open a pull request.
+///
+/// This is the only place where Git talks with the network, and it does so in a bare repository of ours, with our own
+/// settings and nothing of the machine or of the repository: no hook, no filter, no helper, no other address.
+namespace agent
+
+pub struct PullText { pub branch: str, pub base: str, pub title: str, pub text: str }
+
+pub shareable service Forge {
+    /// Brings our mirror of `<org>/<repo>` up to date. Gives the name of its default branch.
+    fn fetch(repo: str, mirror: str) -> str fails { rpcbin.Fault }
+    /// Pushes one commit of the mirror to a branch that begins with `agent/`. Never forced.
+    fn push(repo: str, mirror: str, commit: str, branch: str) fails { rpcbin.Fault }
+    /// Opens a pull request in the same repository, or finds the one that is there. Gives its address.
+    fn open_pull(repo: str, p: PullText) -> str fails { rpcbin.Fault }
+}
+
+/// `<org>/<repo>` and nothing that means something in a path or an address.
+pub fn is_repo(name: str) -> bool {
+    let p = name.split("/")
+    if p.len() != 2 { return false }
+    for x in p { if x.is_empty() || x.len() > 100 || x.starts_with(".") || x.starts_with("-") || !is_tame(x, "") { return false } }
+    true
+}
+
+/// A branch that an employee may push. Another one cannot even be said.
+pub fn is_own_branch(name: str) -> bool { name.starts_with("agent/") && name.len() < 200 && !name.contains("..") && !name.contains("//") && !name.ends_with("/") && !name.ends_with(".lock") && is_tame(name, "/") }
+
+priv fn is_tame(s: str, more: str) -> bool {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let is_word = (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95 || b == 45 || b == 46
+        if !is_word && !(more == "/" && b == 47) { return false }
+    }
+    true
+}
+
+pub fn is_commit(s: str) -> bool { s.len() == 40 && std.enc.is_lower_hex(s) }
+
+priv const HOST: str = "https://forge.ourworld.tf"
+
+/// Git in our mirror. The key goes in the variables of this one program, where only this account can see it.
+priv fn git(mirror: str, key: str, words: Vec<str>) -> str needs { std.sys.Process } fails { rpcbin.Fault } {
+    let c = std.sys.command("/usr/bin/git")
+    c.args = ["--git-dir=$mirror"]
+    for w in words { c.args.push(w.clone()) }
+    c.cwd = "/"
+    let set: Vec<(str, str)> = [("core.hooksPath", "/dev/null"), ("core.fsmonitor", "false"), ("credential.helper", ""), ("protocol.allow", "never"), ("protocol.https.allow", "always"), ("http.followRedirects", "false"), ("fetch.fsckObjects", "true"), ("gc.auto", "0"), ("http.$HOST/.extraHeader", "Authorization: token $key")]
+    let env: Vec<str> = ["PATH=/usr/bin:/bin", "HOME=/nonexistent", "LANG=C.UTF-8", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_COUNT=${set.len()}"]
+    for i in 0..set.len() { let (k, v) = set[i].clone(); env.push("GIT_CONFIG_KEY_$i=$k"); env.push("GIT_CONFIG_VALUE_$i=$v") }
+    c.env = .Some(env)
+    c.timeout_ns = 600_000_000_000
+    let o = std.sys.Process.run_status(c) catch { std.sys.IoError { kind, .. } => fail rpcbin.Fault { status: 8, code: -32058, text: "git: $kind" } }
+    if code_of(o.status) != 0 { fail rpcbin.Fault { status: 1, code: -32603, text: "git ${words[0]}: ${cut(o.stderr.replace(key, "[key]"), 600)}" } }
+    o.stdout.clone()
+}
+
+/// The key of this Hero for the Forge, asked for each time and kept nowhere.
+priv fn key_of() -> str needs { Home, std.sys.Net } fails { rpcbin.Fault } {
+    let peer = open_at("hero_router", BOX)?
+    defer close_at(peer)
+    let k = std.text.trim(provide { keys.SecretsCalls.Remote(peer) } { keys.SecretsCalls.secret_get_by_key("FORGE_TOKEN")?.value })
+    if k.is_empty() || k.contains("\n") || k.contains("\"") { fail store.refused("this Hero has no key for the Forge (FORGE_TOKEN in hero_router)") }
+    k
+}
+
+/// One question to the Forge. Key and body go in through the settings that curl reads from its input, not on its command line.
+priv fn ask_forge(key: str, path: str, body: str) -> (i32, str) needs { std.sys.Process } fails { rpcbin.Fault } {
+    let c = std.sys.command("/usr/bin/sh")
+    // printf is part of the shell: no other program has the key on its command line.
+    c.args = ["-c", "printf 'header = \"Authorization: token %s\"\\nheader = \"Content-Type: application/json\"\\n' \"$$FORGE_KEY\" | { cat; [ -z \"$$FORGE_BODY\" ] || printf 'data-raw = \"%s\"\\n' \"$$FORGE_BODY\"; } | curl -q -sS -m 60 --proto '=https' -w '\\n%{http_code}' -K - -- \"$$1\"", "sh", "$HOST/api/v1$path"]
+    c.cwd = "/"
+    c.env = .Some(["PATH=/usr/bin:/bin", "HOME=/nonexistent", "FORGE_KEY=$key", "FORGE_BODY=${body.replace("\\", "\\\\").replace("\"", "\\\"")}"])
+    c.timeout_ns = 90_000_000_000
+    let o = std.sys.Process.run_status(c) catch { std.sys.IoError { kind, .. } => fail rpcbin.Fault { status: 8, code: -32058, text: "the Forge: $kind" } }
+    let at = o.stdout.rfind("\n") catch { NotFound => fail rpcbin.Fault { status: 8, code: -32058, text: "the Forge does not answer: ${cut(o.stderr.replace(key, "[key]"), 300)}" } }
+    let code = std.num.parse_u64(o.stdout[at + 1..o.stdout.len()].clone()) catch { std.Malformed { .. } => 0, std.Overflow { .. } => 0 }
+    if code == 0 { fail rpcbin.Fault { status: 8, code: -32058, text: "the Forge does not answer: ${cut(o.stderr.replace(key, "[key]"), 300)}" } }
+    (code.to_i32(), o.stdout[0..at].clone())
+}
+
+priv fn link_in(json: str) -> str { let v = std.json.Value.parse(json) ?? std.json.Value.Null; match v.get_first_view("html_url") { .Some(x) => x.as_str() ?? "", .None => "" } }
+
+pub layer Forge.Live: Forge needs { Home, std.sys.Net, std.sys.Process, std.sys.Fs } {
+    fn fetch(repo: str, mirror: str) -> str fails { rpcbin.Fault } {
+        if !is_repo(repo) { fail store.refused("repo: <org>/<repo>") }
+        let key = key_of()?
+        if !(std.sys.Fs.exists("$mirror/HEAD") ?? false) { let _ = git(mirror, key, ["init", "-q", "--bare", "--template="])? }
+        let url = "$HOST/$repo.git"
+        let _ = git(mirror, key, ["fetch", "-q", "--prune", "--no-tags", "--no-write-fetch-head", url.clone(), "+refs/heads/*:refs/heads/*"])?
+        // `ref: refs/heads/NAME	HEAD`
+        for l in git(mirror, key, ["ls-remote", "--symref", url, "HEAD"])?.split("\n") { if l.starts_with("ref: refs/heads/") { let name = l[16..l.len()].clone(); return name.split("\t")[0].clone() } }
+        fail store.refused("$repo has no default branch")
+    }
+
+    fn push(repo: str, mirror: str, commit: str, branch: str) fails { rpcbin.Fault } {
+        if !is_repo(repo) || !is_own_branch(branch) || !is_commit(commit) { fail store.refused("push: one commit, to a branch that begins with agent/") }
+        let _ = git(mirror, key_of()?, ["push", "-q", "--no-force", "$HOST/$repo.git", "$commit:refs/heads/$branch"])?
+    }
+
+    fn open_pull(repo: str, p: PullText) -> str fails { rpcbin.Fault } {
+        if !is_repo(repo) || !is_own_branch(p.branch) { fail store.refused("a pull request comes from a branch that begins with agent/") }
+        let key = key_of()?
+        let body = "{\"head\":${std.json.encode(p.branch)},\"base\":${std.json.encode(p.base)},\"title\":${std.json.encode(p.title)},\"body\":${std.json.encode(p.text)}}"
+        let (code, said) = ask_forge(key, "/repos/$repo/pulls", body)?
+        if code == 201 && !link_in(said).is_empty() { return link_in(said) }
+        if code == 409 {
+            // It is there already: an answer that was lost the last time.
+            let (found, there) = ask_forge(key, "/repos/$repo/pulls/${p.base}/${p.branch.replace("/", "%2F")}", "")?
+            if found == 200 && !link_in(there).is_empty() { return link_in(there) }
+        }
+        fail rpcbin.Fault { status: 1, code: -32603, text: "the Forge did not open a pull request ($code): ${cut(said, 300)}" }
+    }
+}
+
+test "names that mean something else are refused" {
+    for r in ["blood_code/blood_agent", "a/b.c-d"] { assert is_repo(r) }
+    for r in ["", "a", "a/b/c", "../a", "a/..", "a/b?x", "a/b c", "-a/b", "a/", "https://x/y"] { assert !is_repo(r) }
+    for b in ["agent/kim/0001-abc", "agent/x"] { assert is_own_branch(b) }
+    for b in ["development", "main", "agent", "agent/", "agent/../main", "agent//x", "agent/a:main", "+agent/x", "refs/heads/agent/x", "agent/x.lock", "agent/a b"] { assert !is_own_branch(b) }
+}

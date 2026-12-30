@@ -6,14 +6,15 @@
 
 | Step | Method | Who does it |
 |---|---|---|
-| make | `change_make` | code outside the room. Commits what is in the workspace |
+| make | `change_make` | our own script in a room. Commits what is in the workspace |
 | prove | `change_prove` | each command in a new room: once on a clean copy of the commit before, once on this one |
 | look | `change_files`, `change_diff` | everybody who may see the task |
 | ask, or not | a proposal of the kind `change` | shows guarded paths first, then the proof, the review, the diff. Nobody is asked when the change is proven, touches no guarded path, and the skill is at `act_report` |
 | publish | `change_publish` | pushes the branch and opens a pull request in the same repository. Its text names the issue |
+| ask by hand | `change_ask` | the same question without a flow. After the yes blood_agent publishes it itself |
 | or drop | `change_drop` | the branch goes, the row stays |
 
-**The coder has no Git of its own.** In the room it can read the history, and not write it. Commits are made by blood_agent, with the library in hero_system_sal, not with the program `git`: so no hook, no filter and no setting of the repository is run.
+**The coder has no Git of its own.** In the room it can read the history, and not write it. Commits are made by blood_agent, with the program `git` **in a room of its own**, without hooks and without the settings of the machine. A filter that a repository brings along would run there too, and can reach nothing.
 
 ## The proof
 
@@ -22,6 +23,7 @@
 - For a fix, the own test must be **bad before and good after**. Good before means that it proves nothing. A new test does not exist on the old commit, and would be "bad" there for the wrong reason: so its files are put on the old code first.
 - The whole test must be good after.
 - It runs on a clean copy. So what the coder left behind in its folder, or forgot to add, shows.
+- A command that is not there (126, 127) or takes too long did not run. That is no answer, so it proves nothing.
 - blood_agent writes it, the model cannot.
 
 What it does not show: that the fix is right for a case that nobody tested, or that a test was not made weaker. For that there is a review, and you.
@@ -34,13 +36,14 @@ What it does not show: that the fix is right for a case that nobody tested, or t
 | the branch moved since the yes | the yes is for one commit; ask again |
 | a push that needs force, or to a branch that is not `agent/…` | there is no way to say it |
 | nothing changed | no change; the task must say why |
-| conflicts with the base | said in the proposal. A new task solves it |
+| more often than `per_day` of the right | refused, also after a yes |
+| conflicts with the base | not looked at yet: the Forge shows it |
 
 **Merging is for people.** There is no method for it, and none is planned.
 
 ## The keys
 
-A push needs a key of the Forge. It is read from hero_router for that one call, by the part that pushes, and is never in the workspace, in the room, or in what the model sees.
+A push needs a key of the Forge. It is read from hero_router for that one call, by the part that pushes, and is never in the workspace, in the room, or in what the model sees. That part is `server/forge.blood`. It uses Git only in our own mirror, with only https to our Forge, and passes the key in the variables of that one program: not on its command line, not in a file.
 
 ## Beside a person
 

@@ -1,0 +1,128 @@
+/// What Git says of a change, and the one commit that it is.
+namespace agent.change
+
+/// Where a change is kept in the mirror: so it can be read and proven when the folder is gone.
+pub fn ref_of(change_sid: str) -> str { "refs/changes/$change_sid" }
+
+/// `$1`: all, or only the paths in /in/paths. `$2` name, `$3` ref. The commit is made without the index of a person, and
+/// then only the paths that went in it are brought up to date there.
+priv const COMMIT: str = "
+export GIT_AUTHOR_NAME=\"$$2\" GIT_AUTHOR_EMAIL=agent@localhost GIT_COMMITTER_NAME=\"$$2\" GIT_COMMITTER_EMAIL=agent@localhost
+was=$$(git rev-parse --verify HEAD)
+branch=$$(git symbolic-ref HEAD)
+export GIT_INDEX_FILE=/tmp/index
+git read-tree HEAD
+if [ \"$$1\" = all ]; then git add -A .; else git add -A --pathspec-from-file=/in/paths --pathspec-file-nul; fi
+tree=$$(git write-tree)
+[ \"$$tree\" != \"$$(git rev-parse 'HEAD^{tree}')\" ] || exit 9
+now=$$(git commit-tree \"$$tree\" -p \"$$was\" -F /in/message)
+unset GIT_INDEX_FILE
+[ -e /store/HEAD ] || git init -q --bare --template= /store
+git update-ref \"$$branch\" \"$$now\" \"$$was\"
+git --git-dir=/store fetch -q --no-tags --no-write-fetch-head \"$$PWD\" \"+$$branch:$$3\"
+if [ \"$$1\" = all ]; then git reset -q; else git reset -q --pathspec-from-file=/in/paths --pathspec-file-nul; fi
+echo \"$$was $$now\"
+"
+
+/// Commits what is in the workspace. `paths`: only these; empty: all. Gives the commit before and the new one.
+pub fn commit(w: agent.workspace.Workspace, name: str, message: str, paths: Vec<str>, change_sid: str) -> (str, str) needs { agent.Home, agent.Hands, std.sys.Fs } fails { rpcbin.Fault } {
+    let into = "${agent.workspace.own_of(w.sid ?? "")}/in"
+    let mirror = agent.workspace.mirror_for(w)
+    try {
+        std.sys.Fs.make_dir_all(mirror)?
+        std.sys.Fs.write("$into/message", std.bytes.of_str(message))?
+        std.sys.Fs.write("$into/paths", std.bytes.of_str("${std.text.join(paths, "\0")}\0"))?
+    } catch { std.sys.IoError { kind, .. } => fail agent.workspace.broken(into, kind) }
+    let r = agent.workspace.in_room(w.path, [room.Seen { outside: into.clone(), inside: "/in" }], mirror, COMMIT, [if paths.is_empty() { "all" } else { "some" }, name.clone(), ref_of(change_sid)], 9)?
+    if r.code == 9 { fail store.refused("nothing changed, so there is nothing to commit") }
+    let two = std.text.trim(r.out).split(" ")
+    if two.len() != 2 || !agent.is_commit(two[0]) || !agent.is_commit(two[1]) { fail rpcbin.Fault { status: 1, code: -32603, text: "git: no commit was made" } }
+    (two[0].clone(), two[1].clone())
+}
+
+/// Names of files that hold keys, whatever is in them.
+priv fn is_key_file(path: str) -> bool {
+    let parts = std.text.lower(path).split("/")
+    let n = parts[parts.len() - 1].clone()
+    n == ".env" || n.starts_with(".env.") && !n.ends_with(".example") || n.starts_with("id_rsa") || n.starts_with("id_ed25519") || n.ends_with(".pem") || n.ends_with(".p12") || n.ends_with(".key") || n == ".netrc" || n == ".git-credentials" || n == "credentials.toml"
+}
+
+/// Two commits of one mirror.
+pub struct Between { pub mirror: str, pub old: str, pub new: str }
+
+pub fn diff_of(x: Between, path: str) -> str needs { agent.Hands } fails { rpcbin.Fault } {
+    agent.workspace.in_room(x.mirror, [], agent.workspace.READS, "git --git-dir=. diff --no-ext-diff --no-textconv --no-color -M \"$$1\" \"$$2\" -- $${3:+\"$$3\"} | head -c 4194304", [x.old.clone(), x.new.clone(), path.clone()], 141)?.out
+}
+
+/// Each file, with how much changed, whether it is guarded, and whether it looks like it holds a key.
+pub fn files_of(x: Between, guarded: Vec<str>) -> Vec<FileChange> needs { agent.Hands } fails { rpcbin.Fault } {
+    let names = agent.workspace.in_room(x.mirror, [], agent.workspace.READS, "git --git-dir=. diff --no-ext-diff --name-status -z -M \"$$1\" \"$$2\"; printf '//'; git --git-dir=. diff --no-ext-diff --no-textconv --numstat -z -M \"$$1\" \"$$2\"", [x.old.clone(), x.new.clone()], 0)?.out
+    let at = names.find("//") catch { NotFound => fail rpcbin.Fault { status: 1, code: -32603, text: "git: the files cannot be listed" } }
+    // With a letter first, a name may hold `//` as little as a path can.
+    let first = names[0..at].clone()
+    let p = first.split("\0")
+    let out: Vec<FileChange> = []
+    let i: u64 = 0
+    while i + 1 < p.len() {
+        let kind = p[i].clone()
+        let is_moved = kind.starts_with("R") || kind.starts_with("C")
+        let path = if is_moved { p[i + 2].clone() } else { p[i + 1].clone() }
+        let was = if is_moved { p[i + 1].clone() } else { "" }
+        i += if is_moved { 3 } else { 2 }
+        out.push(FileChange { path: path.clone(), was: was.clone(), kind: if is_moved { .Moved } else if kind.starts_with("A") { .Added } else if kind.starts_with("D") { .Removed } else { .Changed }, guarded: agent.workspace.is_guarded(path, guarded) || (!was.is_empty() && agent.workspace.is_guarded(was, guarded)), secret: is_key_file(path) && !kind.starts_with("D") })
+    }
+    // `added TAB removed TAB path NUL`, and for a move the path is empty and two names follow.
+    let second = names[at + 2..names.len()].clone()
+    let q = second.split("\0")
+    let j: u64 = 0
+    while j < q.len() {
+        let n = q[j].split("\t")
+        if n.len() != 3 { j += 1; continue }
+        let path = n[2].clone()
+        if path.is_empty() && j + 2 < q.len() { path = q[j + 2].clone(); j += 2 }
+        for f in mut out { if f.path == path { f.added = count(n[0]); f.removed = count(n[1]) } }
+        j += 1
+    }
+    // What was added, looked through for keys, file by file.
+    let now = ""
+    for l in diff_of(x, "")?.split("\n") {
+        if l.starts_with("+++ b/") { now = l[6..l.len()].clone(); continue }
+        if l.starts_with("+") && agent.without_keys(l) != l || l.starts_with("+-----BEGIN ") && l.contains("PRIVATE KEY") { for f in mut out { if f.path == now { f.secret = true } } }
+    }
+    out
+}
+
+/// `-` for a file that is no text.
+priv fn count(s: str) -> u32 { (std.num.parse_u64(s) catch { std.Malformed { .. } => 0, std.Overflow { .. } => 0 }).to_u32() }
+
+/// Files of the change that are put on the code before it. `$1` commit, the rest are paths.
+priv const PUT_TESTS: str = "c=$$1; shift; for f; do git cat-file -e \"$$c:$$f\"; git checkout -q \"$$c\" -- \"$$f\"; done"
+
+/// Runs one command on a clean copy at `commit`, in a new room with nothing of before. Gives code, end of the output, and ms.
+pub fn run_clean(w: agent.workspace.Workspace, change_sid: str, at: str, tests_from: str, tests: Vec<str>, line: str) -> (i32, str, u32)
+    needs { agent.Home, agent.Hands, std.sys.Fs, std.sys.Clock } fails { rpcbin.Fault }
+{
+    let sid = "proof_${change_sid}_${std.time.wall_ns()}"
+    let own = agent.workspace.own_of(sid)
+    defer std.sys.Fs.remove_tree(own) ?? ()
+    agent.workspace.make_own(sid)?
+    let name = std.path.file_name(w.path) ?? "work"
+    let x = w.clone()
+    x.sid = .Some(sid)
+    x.kind = .Copy
+    x.path = "$own/code/$name"
+    agent.workspace.copy_into(agent.workspace.NewCopy { folder: x.path.clone(), mirror: agent.workspace.mirror_for(w), repo: if w.repo.is_empty() { "none/none" } else { w.repo.clone() }, commit: at.clone(), branch: "proof", also: ref_of(change_sid) })?
+    x.path = std.sys.Fs.resolve(x.path) catch { std.sys.IoError { kind, .. } => fail agent.workspace.broken(own, kind) }
+    if !tests.is_empty() {
+        let words: Vec<str> = [tests_from.clone()]
+        for t in tests { words.push(t.clone()) }
+        let _ = agent.workspace.in_room(x.path, [], "", PUT_TESTS, words, 0)?
+    }
+    let from = std.time.wall_ns()
+    // The code of the command, not that of `tail`.
+    let r = agent.Hands.run(agent.workspace.words_in(agent.workspace.walls_of(x), ["bash", "-c", "set -o pipefail; sh -c \"$$1\" 2>&1 | tail -c 8000", "bash", line.clone()])?, w.room.command_s.to_i64())?
+    let ms = ((std.time.wall_ns() - from) / 1_000_000).to_u32()
+    if r.is_late { return (-1, "stopped after ${w.room.command_s} seconds", ms) }
+    // 126 and 127: there was nothing to run. That is no answer to what was asked.
+    (if r.code == 126 || r.code == 127 { -1 } else { r.code }, agent.without_keys(r.out), ms)
+}

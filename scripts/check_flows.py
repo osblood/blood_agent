@@ -5,12 +5,11 @@ Most methods that they call are not made yet, so nothing can be run. Each call t
 by a sub-flow with exactly the types of our own schema (from `oschema docs`). All other calls are
 checked against the services that run on this Hero.
 """
-import json, os, re, socket, subprocess, sys
+import json, re, subprocess, sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 CODE = REPO.parent
-SOCK = Path(os.environ.get("PATH_SOCKETS", Path.home() / "hero/var/sockets")) / "local/hero_router/rpc.sock"  # hero_reflex speaks binary only: hero_router translates
 RESERVED = {"flow", "input", "output", "branch", "join", "each", "loop", "validate"}
 CALL = re.compile(r"\bblood_agent\.([a-z_]+)\.([a-z_0-9]+)\(")
 
@@ -64,26 +63,16 @@ def stand_in(domain, method, docs):
     return "\n".join(lines) + "\n"
 
 
+def call(service, domain, method, params):
+    """One call on the binary socket of a service. Gives the result, or stops with what was wrong."""
+    r = subprocess.run(["hero_router", "call", service, domain, method, json.dumps(params)], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise SystemExit(f"{service}.{domain}.{method}: {r.stderr.strip() or r.stdout.strip()}")
+    return json.loads(r.stdout)
+
+
 def ask(content):
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "check_document", "params": {"req": {"format": "hflow", "content": content, "save": False, "store": False}}}).encode()
-    s = socket.socket(socket.AF_UNIX)
-    s.settimeout(60)
-    s.connect(str(SOCK))
-    s.sendall(b"POST /local/hero_reflex/api/check/rpc HTTP/1.1\r\nHost: local\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
-    data = b""
-    while part := s.recv(65536):
-        data += part
-    head, _, rest = data.partition(b"\r\n\r\n")
-    if b"chunked" in head.lower():
-        out = b""
-        while rest:
-            size, _, rest = rest.partition(b"\r\n")
-            n = int(size, 16)
-            if not n:
-                break
-            out, rest = out + rest[:n], rest[n + 2:]
-        rest = out
-    return json.loads(rest)
+    return call("hero_reflex", "check", "check_document", {"req": {"format": "hflow", "content": content, "save": False, "store": False}})
 
 
 def main():
@@ -93,12 +82,7 @@ def main():
         used = sorted(set(CALL.findall(text)))
         lines = len(text.splitlines())
         text = CALL.sub(r"stand_in_\1_\2(", text).rstrip() + "\n\n" + "\n".join(stand_in(d, m, docs) for d, m in used)
-        answer = ask(text)
-        if "error" in answer:
-            print(f"{f.stem}: {answer['error']}")
-            bad += 1
-            continue
-        r = answer["result"]
+        r = ask(text)
         shown = [d for d in r["diagnostics"] if d["severity"] != "info" and not (d.get("line") or 0) > lines]
         hidden = [d for d in r["diagnostics"] if d["severity"] == "error" and d not in shown]
         print(f"{f.stem}: {'good' if r['valid'] else 'NOT VALID'}, {len(used)} calls to blood_agent")

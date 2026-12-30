@@ -36,6 +36,8 @@ service ChangeApi {
 
   change_make(req: ChangeReq)        -> Change                 # commits what is in the workspace; refused when nothing changed
   change_prove(req: ProveReq)        -> Change                 # SLOW; ASYNC→change_get
+  change_mine()                      -> [Change] @readonly     # of the employees of the caller, newest first, at most 100
+  change_ask(change_sid: str)        -> Change                 # asks the manager if it may be published; a yes does it
   change_files(change_sid: str)      -> [FileChange] @readonly
   change_diff(req: DiffReq)          -> str @readonly          # unified, max 4 MiB
   change_publish(change_sid: str)    -> Change                 # pushes the work branch, never forced, and opens a pull request in the same repository; needs a proposal at `yes` for exactly this commit

@@ -41,6 +41,43 @@ max_minutes = 60
 place       = "beside"
 tools       = ["read_file", "list_files", "search_text", "find_symbol", "edit_file", "write_file", "run_command", "read_command", "stop_command", "undo", "todo"]
 
+[[skills]]
+name        = "fix_issue"
+text        = "Finds the cause, fixes it, and writes a test that failed before"
+procedure   = "skills/fix_issue.md"
+flow        = "blood_agent/flows/solve_issue"
+stage_max   = "act_report"
+checks      = []
+max_steps   = 40
+max_minutes = 10
+place       = "copy"
+tools       = ["read_file", "list_files", "search_text", "find_symbol", "edit_file", "write_file", "run_command", "read_command", "stop_command", "undo", "todo"]
+
+[[skills]]
+name        = "review_change"
+text        = "Reads a change of somebody else and names what is wrong, with file and line"
+procedure   = "skills/review_change.md"
+flow        = ""
+stage_max   = "act"
+checks      = []
+max_steps   = 15
+max_minutes = 5
+place       = "copy"
+tools       = ["read_file", "list_files", "search_text", "find_symbol", "read_change", "run_command"]
+
+[[rights]]
+method  = "blood_foundry.issues.issue_get"
+effect  = "read"
+only_if = ""
+per_day = 50
+
+[[rights]]
+method  = "blood_agent.change.change_publish"
+effect  = "send_out"
+only_if = ""
+per_day = 5
+after_outside = "go"
+
 [room]
 repos     = ["blood_code/*"]
 toolchain = ["blood"]

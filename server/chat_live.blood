@@ -63,7 +63,7 @@ priv fn who_answers(name: str, person: str, with_folder: bool) -> agent.staff.Em
     let some: Vec<agent.staff.Employee> = if name.is_empty() { store.all<agent.staff.Employee>()? } else { let one: Vec<agent.staff.Employee> = [agent.staff.named(name)?]; one }
     for e in some {
         if e.state != .Working || !(person == agent.BOX || e.reports_to == person || e.deputy == person || e.works_for.contains(person)) { continue }
-        for s in store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile.skills { if s.place == want && agent.work.not_yet(s) is .None { return e.clone() } }
+        for s in store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile.skills { if s.place == want { return e.clone() } }
     }
     let what = if with_folder { "works with a person in a folder" } else { "talks" }
     fail store.refused(if name.is_empty() { "nobody who works for you $what. Hire one: blood_agent hire coder NAME --all" } else { "$name does not work for you, or is not one who $what" })
@@ -123,7 +123,7 @@ pub layer ChatApi.Live: ChatApi needs { rpcbin.Caller, rpcbin.Live, agent.Home, 
         let e = store.get<agent.staff.Employee>(c.employee_sid)?
         let skill = ""
         let want: agent.persona.Place = if c.workspace_sid.is_empty() { .None } else { .Beside }
-        for s in store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile.skills { if skill.is_empty() && s.place == want && agent.work.not_yet(s) is .None { skill = s.name.clone() } }
+        for s in store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile.skills { if skill.is_empty() && s.place == want { skill = s.name.clone() } }
         let t = agent.work.task_of(agent.work.TaskReq { employee: c.employee_sid.clone(), skill, text: text.clone(), inputs: req.items.clone(), source: .Person, source_sid: sid.clone(), workspace_sid: c.workspace_sid.clone() }, me)?
         t.live = true
         let done = store.put<agent.work.Task>(t)?

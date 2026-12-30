@@ -42,16 +42,18 @@ pub fn open_beside(e: agent.staff.Employee, person: str, folder: str, check: str
 }
 
 pub layer WorkspaceApi.Live: WorkspaceApi needs { rpcbin.Caller, agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } {
-    fn workspace_open(req: WorkspaceReq) -> Workspace fails { rpcbin.Fault } { rpcbin.not_made("workspace_open")? }
+    fn workspace_open(req: WorkspaceReq) -> Workspace fails { rpcbin.Fault } {
+        let e = agent.staff.managed(agent.staff.named(req.employee)?.sid ?? "", false)?
+        if e.state != .Working { fail store.refused("${e.name} does not work now") }
+        open_copy(e, agent.person()?, req)?
+    }
 
     fn workspace_close(workspace_sid: str) -> Workspace fails { rpcbin.Fault } {
         let w = mine(workspace_sid)?
-        for t in store.having<agent.work.Task>([store.word_cell("workspace_sid", workspace_sid)])? { if !agent.work.is_over(t.state) { fail store.refused("task ${t.sid ?? ""} works in it: stop that first") } }
+        let why = in_use(w)?
+        if !why.is_empty() { fail store.refused(why) }
         // The folder of the person stays as it is. Ours beside it goes, with the pictures.
-        std.sys.Fs.remove_tree(own_of(workspace_sid)) catch { std.sys.IoError { kind, .. } => fail broken("the workspace cannot be put away", kind) }
-        let _ = sql"DELETE FROM agent_undo WHERE workspace_sid = $workspace_sid".exec() catch { e => fail store.broken(e) }
-        w.state = .Closed
-        store.put<Workspace>(w)?
+        put_away(w)?
     }
 
     fn workspace_mine() -> std.Vec<Workspace> fails { rpcbin.Fault } {

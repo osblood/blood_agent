@@ -6,14 +6,12 @@
 - each method that the flow of a skill calls is covered by a right (blood_agent itself is not a right)
 - each method of a right is known to hero_router, when it runs
 """
-import json, re, socket, sys, tomllib
+import functools, re, subprocess, sys, tomllib
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_flows import REPO, SOCK, contract
-
-ROUTER = SOCK.parent.parent / "hero_router/rpc.sock"
+from check_flows import REPO, contract
 
 
 def fits(value, schema, types, where, out):
@@ -42,15 +40,11 @@ def fits(value, schema, types, where, out):
                 out.append(f"{where}.{name}: missing")
 
 
-def known(service, domain):
-    s = socket.socket(socket.AF_UNIX)
-    s.settimeout(20)
-    s.connect(str(ROUTER))
-    s.sendall(f"GET /local/{service}/hflow/{domain}/interface.hflow HTTP/1.0\r\nHost: local\r\n\r\n".encode())
-    data = b""
-    while part := s.recv(65536):
-        data += part
-    return data.decode(errors="replace")
+@functools.cache
+def known(service):
+    """The methods of a service that runs here, as `domain.method`. Empty when it does not run."""
+    r = subprocess.run(["hero_router", "services", service], capture_output=True, text=True, timeout=30)
+    return {l.split()[0].replace("/", ".") for l in r.stdout.splitlines() if "/" in l}
 
 
 def main():
@@ -78,8 +72,8 @@ def main():
                     if not m.startswith("blood_agent.") and not any(fnmatchcase(m, r) for r in rights):
                         out.append(f"the flow {name} calls {m}, and there is no right for it")
         for r in rights:
-            service, domain, _ = r.split(".")
-            if f"{r}(" not in known(service, domain):
+            service, method = r.split(".", 1)
+            if not any(fnmatchcase(m, method) for m in known(service)):
                 notes.append(f"{r}: not known to hero_router now")
         print(f"{f.parent.name}: {'NOT GOOD' if out else 'good'}")
         for x in out + notes:

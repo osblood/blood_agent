@@ -77,6 +77,28 @@ priv fn text_of(flow: str) -> str needs { agent.Home, std.sys.Net } fails { rpcb
     fail store.refused("flow: ${p[0]} has no flow ${p[2]}")
 }
 
+/// The names of the inputs of the flow in this text: of its first flow, the others are parts.
+pub fn asks_for(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let flows: u64 = 0
+    for l in text.split("\n") {
+        if l.starts_with("flow ") { flows += 1 }
+        if flows > 1 { break }
+        if l.starts_with("input ") { let rest = l[6..l.len()].clone(); out.push(std.text.trim(rest.split(":")[0])) }
+    }
+    out
+}
+
+/// What we fill in for every run goes only to a flow that asks for it: hero_reflex refuses an input that it does not
+/// know. What a person gave stays, so that a mistake in it is said.
+pub fn only_asked(inputs: str, text: str) -> str {
+    let all = std.json.decode<Map<str, str>>(inputs) catch { std.json.Bad { .. } => return inputs.clone() }
+    let asked = asks_for(text)
+    let out = Map.new<str, str>()
+    for (k, v) in all.entries() { if asked.contains(k) || (k != "duty_run" && k != "employee" && k != "since" && k != "today") { out.insert(k.clone(), v.clone()) } }
+    std.json.encode(out)
+}
+
 pub layer Flows.Live: Flows needs { agent.Home, std.sys.Net } {
     fn calls_of(flow: str) -> Vec<str> fails { rpcbin.Fault } {
         let peer = agent.open_at("hero_reflex", agent.BOX)?
@@ -92,10 +114,11 @@ pub layer Flows.Live: Flows needs { agent.Home, std.sys.Net } {
         for c in calls { let _ = services.insert(c.split(".")[0].clone()) }
         // An empty list would mean: everything.
         if services.is_empty() { fail store.refused("flow: there is no call in it") }
+        let given = only_asked(inputs, text_of(flow)?)
         let peer = agent.open_at("hero_reflex", agent.BOX)?
         defer agent.close_at(peer)
         let r = provide { reflex.RunCalls.Remote(peer) } {
-            reflex.RunCalls.run_flow(reflex.RunFlowArgs { flow_sid: flow.clone(), inputs: inputs.clone(), label: label.clone(), allow_services: .Some([s.clone() for s in services.items()]), allow_methods: .Some([c.replace(".", "/") for c in calls]) })?
+            reflex.RunCalls.run_flow(reflex.RunFlowArgs { flow_sid: flow.clone(), inputs: given, label: label.clone(), allow_services: .Some([s.clone() for s in services.items()]), allow_methods: .Some([c.replace(".", "/") for c in calls]) })?
         }
         if !r.started { fail store.refused("hero_reflex did not start it: ${agent.cut(std.text.join(r.errors, "; "), 600)}") }
         r.run_sid.clone()

@@ -45,8 +45,35 @@ priv fn close(p: Proposal, state: ProposalState, by: str, said: str) -> Proposal
     let done = store.put<Proposal>(x)?
     agent.audit.note(agent.audit.Noted { what: "decide: ${store.word(state)} ${p.method}", employee_sid: p.employee_sid.clone(), person: if by.is_empty() { p.ask.clone() } else { by.clone() }, by: "proposal ${p.sid ?? ""}" })?
     if !p.task_sid.is_empty() { agent.work.answered(p.task_sid, p.sid ?? "", agent.work.Heard { what: "${store.word(state)}: ${p.title}", by: if by.is_empty() { "nobody" } else { by.clone() }, note: said.clone() })? }
+    if !p.change_sid.is_empty() { agent.change.heard(done, state == .Yes)? }
     if !p.duty_run.is_empty() { agent.duty.heard(done, state == .Yes || state == .Changed, if state == .Expired { "nobody answered in time, so nothing was sent" } else { "a person said no${if said.is_empty() { "" } else { ": $said" }}. Nothing was sent" })? }
     done
+}
+
+/// Asks the manager whether a change may be published. What is shown we make ourselves: the caller only adds to it.
+pub fn ask_for_change(c: agent.change.Change, who: agent.staff.Employee, req: ProposalReq) -> Proposal needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    if c.state != .Made && c.state != .Proven && c.state != .Failed { fail store.refused("the change is ${store.word(c.state)}") }
+    if agent.duty.too_far(who.rights, [agent.change.PUBLISH], true) is .Some(why) { fail store.refused(why) }
+    let shows = agent.change.shown(c)?
+    for i in req.shows { if !i.text.is_empty() { shows.push(agent.work.Item { name: i.name.clone(), kind: "text", location: i.location.clone(), text: agent.without_keys(i.text) }) } }
+    let p = Proposal {
+        kind: .Change, employee_sid: c.employee_sid.clone(), skill: "", duty_run: req.duty_run.clone(), change_sid: (c.sid ?? "").clone(), ask: who.reports_to.clone(),
+        title: agent.cut(req.title, 80), why: agent.without_keys(req.why), shows, method: agent.change.PUBLISH, args: "", flow: req.flow.clone(), flow_inputs: req.inputs.clone(), args_hash: agent.change.hash_for(c),
+        effect: .SendOut, trust: c.trust, state: .Open, due_at: rpcbin.Time { secs: agent.now().secs + req.hours.to_i64() * 3600 },
+    }
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { put_asked(p)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+}
+
+/// The question and the state of the change, both or none. Meanwhile it can have been asked by another call.
+priv fn put_asked(p: Proposal) -> Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let c = store.get<agent.change.Change>(p.change_sid)?
+    if (c.state != .Made && c.state != .Proven && c.state != .Failed) || agent.change.hash_for(c) != p.args_hash { fail store.refused("the change is ${store.word(c.state)}") }
+    c.state = .Asked
+    let _ = store.set<agent.change.Change>(c)?
+    store.put<Proposal>(p)?
 }
 
 /// When a task ends, so do its questions. In the transaction of the caller.
@@ -108,18 +135,32 @@ pub fn use_rule(rule_sid: str) needs { sql.Db, store.Place, std.sys.Clock } fail
     let _ = store.set<Rule>(r)?
 }
 
-pub layer ApprovalApi.Live: ApprovalApi needs { agent.duty.Flows, rpcbin.Caller, rpcbin.Live, sql.Db, store.Place, std.sys.Clock } {
+pub layer ApprovalApi.Live: ApprovalApi needs { agent.Home, agent.Hands, agent.duty.Flows, rpcbin.Caller, rpcbin.Live, sql.Db, store.Place, std.sys.Clock } {
     fn proposal_open(req: ProposalReq) -> Proposal fails { rpcbin.Fault } {
         if agent.person()? != agent.BOX { fail agent.not_allowed("proposal_open: only a flow of a duty") }
         // The same question of the same run is one question.
         for p in store.having<Proposal>([store.word_cell("duty_run", req.duty_run)])? { if p.flow == req.flow && p.flow_inputs == req.inputs { return p.clone() } }
         let (_, d) = agent.duty.busy_run(req.duty_run)?
         let e = store.get<agent.staff.Employee>(d.employee_sid)?
-        if !req.change_sid.is_empty() { fail store.refused("change_sid: a change is not made yet") }
         if !(std.json.Value.parse(req.inputs) ?? std.json.Value.Null).is_object() { fail store.refused("inputs: a JSON object") }
         if req.hours == 0 || req.hours > 720 { fail store.refused("hours: 1 to 720") }
         let calls = agent.duty.Flows.calls_of(req.flow)?
         if agent.duty.too_far(e.rights, calls, true) is .Some(why) { fail store.refused("flow: $why") }
+        if !req.change_sid.is_empty() {
+            let c = store.get<agent.change.Change>(req.change_sid)?
+            if c.employee_sid != d.employee_sid { fail store.refused("change_sid: it is of another employee") }
+            let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+            let .Some(s) = agent.work.skill_of(v, d.skill) else { fail store.refused("skill: ${e.name} does not have it") }
+            let q = ask_for_change(c, e, req)?
+            agent.duty.waits(req.duty_run, q.sid ?? "")?
+            if agent.change.may_leave(e, s, c) {
+                let done = close(q, .Yes, "right", "")?
+                agent.chat.tell(e.reports_to, e, "${c.title}: this goes to ${c.repo} as a pull request, without a question. It is proven and touches no guarded file.")?
+                return done
+            }
+            tell(q)
+            return q
+        }
         let shows = [agent.work.Item { name: i.name.clone(), kind: i.kind.clone(), location: i.location.clone(), text: agent.without_keys(i.text) } for i in req.shows]
         let p = store.put<Proposal>(Proposal {
             kind: .Flow, employee_sid: d.employee_sid.clone(), skill: d.skill.clone(), duty_run: req.duty_run.clone(), ask: if d.tell.is_empty() { e.reports_to.clone() } else { d.tell.clone() },

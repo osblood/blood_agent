@@ -1,0 +1,5 @@
+/// The calls to keys that we make. `make clients` writes api.blood.
+Package {
+    name: "keys"
+    deps: [Dep { name: "rpcbin" }]
+}

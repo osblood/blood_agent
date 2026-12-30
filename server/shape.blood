@@ -49,6 +49,9 @@ pub fn bare(text: str) -> str {
     std.text.trim(t[first + 1..t.len() - 3])
 }
 
+/// A form without a type at its top would fit everything, and nobody would see that nothing is checked.
+pub fn is_shape(shape: str) -> bool { let v = std.json.Value.parse(shape) ?? std.json.Value.Null; v.is_object() && (v.get_first_view("type") is .Some(_) || v.get_first_view("enum") is .Some(_)) }
+
 /// The answer as JSON of this form, or why it is not.
 pub fn in_shape(shape: str, text: str) -> Result<str, str> {
     let x = std.json.Value.parse(bare(text)) catch { _ => return .Err("the answer is not JSON") }
@@ -62,4 +65,5 @@ test "an answer has the form that was asked for, or we say what is wrong" {
     assert in_shape(shape, "```json\n{\"a\": 1}\n```") is .Ok(_)
     for bad in ["no", "[]", "{}", "{\"a\":\"1\"}", "{\"a\":1,\"b\":[\"z\"]}", "{\"a\":1,\"b\":3}"] { assert in_shape(shape, bad) is .Err(_) }
     assert in_shape("{\"type\":\"strange\"}", "1") is .Err(_)
+    assert is_shape(shape) && !is_shape("{\"name\":\"x\",\"schema\":$shape}") && !is_shape("{}") && !is_shape("[]")
 }

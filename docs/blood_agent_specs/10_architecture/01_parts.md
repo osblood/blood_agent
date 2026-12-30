@@ -21,7 +21,9 @@ blood_agent/
 │   ├── runs.blood              the commands, from their row to their end
 │   ├── pictures.blood          going back
 │   ├── place.blood             what the room of a workspace holds
-│   ├── repo.blood              clone, commit, push; the only one with the key (phase 5)
+│   ├── forge.blood             fetch, push, open a pull request; the only one with the key
+│   ├── copies.blood            own copies: made, used, put away
+│   ├── change_git.blood        the commit, its files and diff, a command on a clean copy
 │   ├── talk_window.blood       the plain terminal
 │   ├── editor_window.blood     ACP, the window for editors
 │   ├── money.blood             limits and what was spent

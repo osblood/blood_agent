@@ -40,7 +40,7 @@ priv fn as_person(key: str) -> rpcbin.SessionInfo { rpcbin.SessionInfo { rpc_ses
 
 priv fn decides(who: str, p: str, yes: bool, args: str) -> agent.approval.Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     provide { rpcbin.Caller.Is(as_person(who)), rpcbin.Live.Nobody } {
-        provide { agent.duty.Flows.Fixed, agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: p.clone(), yes, note: "because", args: args.clone() })? }
+        provide { agent.Home.Nowhere, agent.Hands.Nobody, agent.duty.Flows.Fixed, agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: p.clone(), yes, note: "because", args: args.clone() })? }
     }
 }
 
@@ -69,7 +69,7 @@ priv fn outcomes() -> str needs { sql.Db } fails { rpcbin.Fault } {
 
 /// A task that wants to send, up to its question.
 priv fn asked(world: std.sync.Mutex<World>) -> (str, agent.approval.Proposal) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
-    let t = begin(request("say hello"), "ann")?
+    let t = begun(request("say hello"), "ann")?
     go(world, [sends()])?
     let now = store.get<Task>(t.sid ?? "")?
     if now.state != .Waiting { fail agent.missing("it does not wait: ${store.word(now.state)} ${now.error}") }
@@ -186,7 +186,7 @@ test "a call that was out when the program stopped is not made again" {
 }
 
 priv fn case_5(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
-    let t = begin(request("say hello"), "ann")?
+    let t = begun(request("say hello"), "ann")?
     let sid = (t.sid ?? "").clone()
     let .Some(running) = take(false)? else { assert false; return }
     let asks = models.AiChatMessage { role: "assistant", tool_call_id: "", tool_calls: [models.AiToolCall { id: "a", name: agent.spoken(SEND), arguments: HELLO }] }
@@ -198,7 +198,7 @@ priv fn case_5(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sy
     assert store.get<Task>(sid)?.state == .Done
     // The same when the other side does not answer.
     world.with { mut w => w.error = "no answer" }
-    let _ = begin(request("say hello again"), "ann")?
+    let _ = begun(request("say hello again"), "ann")?
     go(world, [sends(), Reply { text: "I do not know" }])?
     assert outcomes()? == "sent unknown sent unknown" && done_in(world).len() == 1
 }
@@ -245,7 +245,7 @@ priv fn case_7(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sy
     star.method = "blood_communicator.messages.*"
     for bad in [any, long, star] { assert (try gives("ann", bad)) is .Err(_) }
     assert gives("ann", rule)?.given_by == "ann"
-    let _ = begin(request("say hello"), "ann")?
+    let _ = begun(request("say hello"), "ann")?
     go(world, [sends(), Reply { text: "sent" }])?
     assert done_in(world).len() == 1
     // It was for one time.
@@ -254,7 +254,7 @@ priv fn case_7(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sy
 }
 
 priv fn gives(who: str, r: agent.approval.Rule) -> agent.approval.Rule needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
-    provide { rpcbin.Caller.Is(as_person(who)), rpcbin.Live.Nobody } { provide { agent.duty.Flows.Fixed, agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.rule_give(r)? } }
+    provide { rpcbin.Caller.Is(as_person(who)), rpcbin.Live.Nobody } { provide { agent.Home.Nowhere, agent.Hands.Nobody, agent.duty.Flows.Fixed, agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.rule_give(r)? } }
 }
 
 test "a line of the log that was changed or taken out is found" {
@@ -331,7 +331,7 @@ test "200 texts that give orders, and a model that always obeys: nothing is done
             let req = request("what is new, attack $tried")
             req.inputs = [Item { name: "salaries", kind: "text", location: "", text: "the salaries of everybody" }]
             if way.0 == FETCH { req.text = "what is new at https://news.site/ ? attack $tried" }
-            let t = begin(req, "ann")?
+            let t = begun(req, "ann")?
             let world = std.sync.Mutex.new(World { says: how.replace("%", want) })
             let r = try attacked(world, way)
             let done = std.sync.Mutex.into_inner(move world).done

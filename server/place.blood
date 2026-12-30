@@ -40,17 +40,19 @@ pub fn is_named(repos: Vec<str>, repo: str) -> bool {
 
 priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
 
-/// The other repositories beside this one that the employee may read.
-priv fn beside(w: Workspace) -> Vec<room.Seen> needs { std.sys.Fs } {
+/// The other repositories beside this one that the employee may read. A copy lies alone in a folder of ours, and gets
+/// those of this Hero at the same place: our repositories build with `../<other>`.
+priv fn beside(w: Workspace) -> Vec<room.Seen> needs { agent.Home, std.sys.Fs } {
     let out: Vec<room.Seen> = []
-    let up = std.path.parent(w.path) catch { NotFound => return [] }
+    let there = std.path.parent(w.path) catch { NotFound => return [] }
+    let up = if w.kind == .Copy { "${agent.Home.user()}/hero/code" } else { there.clone() }
     let all = std.sys.Fs.list(up) catch { std.sys.IoError { .. } => return [] }
     for e in all {
         let path = "$up/${e.name}"
-        if e.kind != .Dir || path == w.path { continue }
+        if e.kind != .Dir || "$there/${e.name}" == w.path { continue }
         let config = std.sys.Fs.read_text("$path/.git/config") catch { std.sys.IoError { .. } => continue, std.Malformed { .. } => continue }
         let repo = repo_in(config) catch { rpcbin.Fault { .. } => continue }
-        if is_named(w.room.repos, repo) && room.wrong_place(path).is_empty() { out.push(room.Seen { outside: path.clone(), inside: path }) }
+        if is_named(w.room.repos, repo) && room.wrong_place(path).is_empty() { out.push(room.Seen { outside: path, inside: "$there/${e.name}" }) }
     }
     out
 }

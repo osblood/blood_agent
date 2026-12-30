@@ -90,12 +90,6 @@ priv fn end_in(sid: str, state: TaskState, answer: str, error: str, last: Option
 /// A step of this task, with nothing in it yet.
 priv fn blank(t: Task, kind: StepKind, what: str) -> Step { Step { task_sid: (t.sid ?? "").clone(), nr: 0, at: rpcbin.Time { secs: 0 }, kind, what: what.clone(), decision: "", effect: .Read, trust: .Person } }
 
-/// Why this version cannot do a skill, or nothing.
-pub fn not_yet(s: agent.persona.Skill) -> Option<str> {
-    if s.place == .Copy { return .Some("${s.name} works in a copy of its own. That is not made yet") }
-    .None
-}
-
 pub fn skill_of(v: agent.persona.PersonaVersion, name: str) -> Option<agent.persona.Skill> { for s in v.profile.skills { if s.name == name { return .Some(s.clone()) } }; .None }
 
 /// Sends one question to a model and keeps it as a step. `None`: the task was stopped meanwhile, or we were.
@@ -156,7 +150,7 @@ priv fn good_calls(calls: Vec<models.AiToolCall>, call_id: str) -> Vec<models.Ai
 priv fn choose(t: Task, e: agent.staff.Employee, v: agent.persona.PersonaVersion) -> Option<agent.persona.Skill>
     needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
-    let can = [s.clone() for s in v.profile.skills if not_yet(s) is .None]
+    let can = v.profile.skills.clone()
     if can.is_empty() { return .None }
     if can.len() == 1 { return .Some(can[0].clone()) }
     let list = std.text.join(["- ${s.name}: ${s.text}" for s in can], "\n")
@@ -356,7 +350,7 @@ priv fn by_hand(t: Task, job: Job, c: models.AiToolCall, h: agent.workspace.Hand
         has_yes = true
     }
     if h.name == "todo" { return .Has { got: noted(t, args)? } }
-    let (is_guarded, shows) = agent.workspace.looked_at(w, h.name, args) catch { rpcbin.Fault { text, .. } => return .Has { got: refused(text) } }
+    let (is_guarded, shows) = agent.workspace.looked_at(w, t.sid ?? "", h.name, args) catch { rpcbin.Fault { text, .. } => return .Has { got: refused(text) } }
     match gate.judge_hand(gate.HandFacts { hand: h.hand, working: e.state == .Working, stage: agent.stage_from(agent.staff.stage_of(e, job.skill)), posture: posture_for(t)?, is_guarded, has_yes }) {
         .No { why } => .Has { got: refused(why) },
         .Asks { why } => {
@@ -369,6 +363,12 @@ priv fn by_hand(t: Task, job: Job, c: models.AiToolCall, h: agent.workspace.Hand
         },
         .Goes { by } => {
             let effect: gate.Effect = if h.hand == .Look { .Read } else { .WriteOwn }
+            if h.name == "make_change" || h.name == "read_change" {
+                return .Has { got: match try agent.change.by_tool(w, t.sid ?? "", h.name, args) {
+                    .Ok(text) => Got { text: text.clone(), decision: "allowed: $by", trust: w.trust, effect },
+                    .Err(f) => Got { text: "ERROR: ${f.text}", decision: "allowed: $by", trust: .Person, error: f.text.clone(), effect },
+                } }
+            }
             match try agent.workspace.do_hand(w, t.sid ?? "", c.id, step, h.name, args) {
                 .Ok(d) => .Has { got: Got { text: d.text.clone(), decision: "allowed: $by", trust: w.trust, effect } },
                 .Err(f) => .Has { got: Got { text: "ERROR: ${f.text}", decision: "allowed: $by", trust: .Person, error: f.text.clone(), effect } },
@@ -461,7 +461,7 @@ priv fn one_call(t: Task, job: Job, c: models.AiToolCall) -> bool
         s.full = keep_text(text)?
         shown = "$shown\n[cut: ${text.len()} bytes in all. Use read_again with this step and from=${shown.len()} for more]"
     }
-    if got.trust == .Outside { shown = material(s.what, shown) }
+    if got.trust != .Person { shown = material(s.what, shown) }
     let bill: Option<Bill> = if got.cost_usd > 0.0 { .Some(Bill { alias: s.what.clone(), tokens_in: 0, tokens_out: 0 }) } else { .None }
     record(Kept { step: s, message: .Some(result(c, shown)) }, bill, got.line)?
 }
@@ -478,12 +478,18 @@ priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
         return if one_call(t, job, talk.open[0])? { .Again } else { .Over }
     }
     if talk.answer() is .Some(text) {
-        if store.is_blank(text) { let _ = end(sid, .Failed, "", "the model gave no answer", .None)?; return .Over }
+        if store.is_blank(text) {
+            // It happens, mostly after a long thought. Once more, and then it is over.
+            for k in steps { if k.step.kind == .Check && k.step.what == "an empty answer" { let _ = end(sid, .Failed, "", "the model gave no answer", .None)?; return .Over } }
+            let s = blank(t, .Check, "an empty answer")
+            s.output = "the model gave no answer"
+            return if record(Kept { step: s, message: .Some(user("Your answer was empty. Go on with the work, or give your answer now.")) }, .None)? { .Again } else { .Over }
+        }
         if t.answer_shape.is_empty() { return if end(sid, .Done, text, "", .Some(talk.last))? { .Over } else { .Again } }
         match in_shape(t.answer_shape, text) {
             .Ok(json) => return if end(sid, .Done, json, "", .Some(talk.last))? { .Over } else { .Again },
             .Err(why) => {
-                for k in steps { if k.step.kind == .Check { let _ = end(sid, .Failed, text, "the answer does not have the form that was asked for: $why", .None)?; return .Over } }
+                for k in steps { if k.step.kind == .Check && k.step.what == "the form of the answer" { let _ = end(sid, .Failed, text, "the answer does not have the form that was asked for: $why", .None)?; return .Over } }
                 let s = blank(t, .Check, "the form of the answer")
                 s.output = why.clone()
                 return if record(Kept { step: s, message: .Some(user("Your answer does not have the form that was asked for: $why. Answer again, with the JSON only.")) }, .None)? { .Again } else { .Over }

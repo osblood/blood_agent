@@ -167,7 +167,7 @@ priv fn weigh(f: Facts, has_args: bool) -> Weighed {
     if right_for(f.rights, f.method, .Read) is .None { return .No { why: "no right names ${f.method}" } }
     let .Some(k) = f.known else { return .No { why: "this program cannot call ${f.method} yet" } }
     let .Some(r) = right_for(f.rights, f.method, k.effect) else { return .No { why: "the right is for less than this call does: ${word(k.effect)}" } }
-    if has_args && !r.only_if.is_empty() && !holds(r.only_if, f.args) { return .No { why: "the right only allows it when ${r.only_if}" } }
+    if has_args && !r.only_if.is_empty() && !holds(r.only_if, f.args) { return .No { why: "the right only allows it when ${r.only_if}. The arguments of this call do not fit that: one is missing or different. What an earlier call had does not count" } }
     if r.per_day > 0 && f.today >= r.per_day { return .No { why: "the right allows it ${r.per_day} times a day, and that was reached" } }
     let effect = r.effect
     // Reading a page sends its address out. With something private in the context, a model could put it there.

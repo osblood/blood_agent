@@ -11,6 +11,8 @@ priv fn taken(only_people: bool) -> Option<Task> needs { sql.Db, store.Place, st
         if only_people && t.source != .Person { continue }
         let .Some(e) = store.find<agent.staff.Employee>(t.employee_sid)? else { continue }
         if e.state != .Working { continue }
+        // Its copy is still being made.
+        if !t.workspace_sid.is_empty() && store.find<agent.workspace.Workspace>(t.workspace_sid)? is .Some(w) && w.state == .Making { continue }
         let busy: u32 = 0
         for r in running { if r.employee_sid == t.employee_sid { busy += 1 } }
         if busy >= e.limits.parallel || is_held(t, running)? { continue }
@@ -60,6 +62,8 @@ priv fn minutes_of(t: Task) -> i64 needs { sql.Db, store.Place } {
 priv fn done_or_why(t: Task) -> str
     needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
 {
+    let gone = store.find<agent.workspace.Workspace>(t.workspace_sid) catch { rpcbin.Fault { .. } => .None }
+    if !t.workspace_sid.is_empty() && gone is .Some(w) && w.state != .Ready { return "there is no workspace: ${if w.error.is_empty() { store.word(w.state) } else { w.error.clone() }}" }
     try { go_on(t)?; "" } catch { rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln("task ${(t.sid ?? "").clone()}: $text"); "it broke off: $text" } }
 }
 

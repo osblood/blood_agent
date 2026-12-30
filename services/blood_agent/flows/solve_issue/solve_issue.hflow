@@ -28,7 +28,7 @@ body = validate bug.body as string
 room = validate place.sid as string
 
 # 2. The coder works in the open loop, in its own copy. It can edit and run everything there, and nothing else.
-work = ask_coder(employee=employee, duty_run=duty_run, name='fix', skill='fix_issue', workspace=room, text='Solve this issue. The command that must be good: ' + test, items=[{name=title, kind='text', location='blood_foundry.issues.' + issue, text=body}], shape='{"name":"fixed","schema":{"type":"object","properties":{"solved":{"type":"boolean"},"title":{"type":"string"},"why":{"type":"string"},"proof":{"type":"string"},"tests":{"type":"array","items":{"type":"string"}}},"required":["solved","title","why","proof","tests"],"additionalProperties":false}}')
+work = ask_coder(employee=employee, duty_run=duty_run, name='fix', skill='fix_issue', workspace=room, text='Solve this issue. The command that must be good: ' + test, items=[{name=title, kind='text', location='blood_foundry.issues.' + issue, text=body}], shape='{"type":"object","properties":{"solved":{"type":"boolean"},"title":{"type":"string"},"why":{"type":"string"},"proof":{"type":"string"},"tests":{"type":"array","items":{"type":"string"}}},"required":["solved","title","why","proof","tests"],"additionalProperties":false}', must=true)
     timeout 90m
 said = validate work.answer as {solved: bool, title: string, why: string, proof: string, tests: [string]}
 tried = branch
@@ -43,12 +43,13 @@ made = blood_agent.change.change_make(req={workspace_sid=room, task_sid=work.tas
     no retry
 change = validate made.sid as string
     when tried.fixed
-proven = prove(change=change, own=said.proof, own_files=said.tests, lines=[test])
+proven = prove(change=change, own=said.proof, own_files=said.tests, line=test)
     when tried.fixed
     timeout 40m
 
-# 4. Another employee reads the change. This is an opinion: it goes along to the person, and does not decide.
-look = ask_coder(employee=reviewer, duty_run=duty_run, name='review', skill='review_change', workspace=room, text='Review this change for the issue: ' + title, items=[{name='Change', kind='text', location='blood_agent.change.' + change, text=''}], shape='')
+# 4. Another employee reads the change. This is an opinion: it goes along to the person, and does not decide. When it does
+# not work, the person hears that.
+look = ask_coder(employee=reviewer, duty_run=duty_run, name='review', skill='review_change', workspace=room, text='Review this change for the issue: ' + title, items=[{name='Change', kind='text', location='blood_agent.change.' + change, text=''}], shape='', must=false)
     when tried.fixed
     after proven
     timeout 20m
@@ -63,8 +64,8 @@ flow prove "Prove a change"
 input change: string
 input own: string
 input own_files: [string]
-input lines: [string]
-begun = blood_agent.change.change_prove(req={change_sid=change, own=own, own_files=own_files, lines=lines})
+input line: string
+begun = blood_agent.change.change_prove(req={change_sid=change, own=own, own_files=own_files, lines=[line]})
     no retry
 ready = false
 loop
@@ -74,7 +75,7 @@ now = blood_agent.change.change_get(sid=change)
 ready = !(now.?state.orValue('proving') in ['made', 'proving'])
 until ready
 result = blood_agent.change.change_get(sid=change)
-    after ready
+    after ready_loop
 good = validate (result.?proven.orValue(false) ? 'yes' : 'no') as 'yes'
 output text = result.?proofs.orValue([]).filter(p, has(p.line) && has(p.before) && has(p.after)).map(p, p.line + ': before ' + string(p.before) + ', after ' + string(p.after)).join('; ')
 output good
@@ -89,6 +90,8 @@ input workspace: string
 input text: string
 input items: [{name: string, kind: string, location: string, text: string}]
 input shape: string
+# false=when it fails, the answer says so and the flow goes on
+input must: bool
 task = blood_agent.work.task_start(req={employee=employee, skill=skill, text=text, done_when='', inputs=items, answer_shape=shape, key=duty_run + '/' + name, max_usd=0.0, workspace_sid=workspace, repo='', source='duty', source_sid=duty_run})
     no retry
 sid = validate task.sid as string
@@ -103,7 +106,7 @@ until ended
 result = blood_agent.work.task_wait(req={task_sid=sid, wait_ms=0u})
     after ended_loop
     no retry
-good = validate (result.?ok.orValue(false) ? 'yes' : 'no: ' + result.?error.orValue('')) as 'yes'
-output answer = result.?answer.orValue('')
+good = validate ((result.?ok.orValue(false) || !must) ? 'yes' : 'no: ' + result.?error.orValue('')) as 'yes'
+output answer = result.?ok.orValue(false) ? result.?answer.orValue('') : 'IT DID NOT WORK: ' + result.?error.orValue('')
 output task_sid = sid
 output good

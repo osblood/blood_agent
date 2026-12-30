@@ -1,0 +1,129 @@
+/// Copies of repositories, for work that nobody sits beside, and everything Git does with them. It all happens in a room,
+/// with settings of ours: no hook, filter or helper of a repository is run outside one, and in one none that Git starts.
+namespace agent.workspace
+
+/// How long a copy stays after the last work in it.
+priv const KEEP_S: i64 = 3 * 86_400
+
+/// Our mirror of a repository. All copies come from it, and every change goes back into it.
+pub fn mirror_of(repo: str) -> str needs { agent.Home } { "${own_of("mirror_${repo.replace("/", "__")}")}/git" }
+
+/// The mirror for a workspace. The folder of a person can be of a repository that no Forge knows.
+pub fn mirror_for(w: Workspace) -> str needs { agent.Home } { if w.kind == .Checkout { "${own_of("mirror_of_${w.sid ?? ""}")}/git" } else { mirror_of(w.repo) } }
+
+priv const QUIET: str = "export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=5 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false GIT_CONFIG_KEY_2=commit.gpgSign GIT_CONFIG_VALUE_2=false GIT_CONFIG_KEY_3=gc.auto GIT_CONFIG_VALUE_3=0 GIT_CONFIG_KEY_4=core.autocrlf GIT_CONFIG_VALUE_4=false
+"
+
+/// A shell script of ours in a room, in `folder`. What comes back is its output; a code that is not 0 fails, but for `fine`.
+pub fn in_room(folder: str, reads: Vec<room.Seen>, store: str, script: str, words: Vec<str>, fine: i32) -> agent.Ran needs { agent.Hands } fails { rpcbin.Fault } {
+    let walls = room.Walls { folder: folder.clone(), writes: !store.starts_with("-"), reads: reads.clone(), store: if store.starts_with("-") { "" } else { store.clone() }, memory_mb: 4096, disk_mb: 16_384 }
+    let all: Vec<str> = ["bash", "-c", "set -euo pipefail\n$QUIET$script", "bash"]
+    for w in words { all.push(w.clone()) }
+    let r = agent.Hands.run(words_in(walls, all)?, 600)?
+    if r.is_late { fail rpcbin.Fault { status: 8, code: -32058, text: "Git took more than ten minutes" } }
+    if r.code != 0 && r.code != fine { fail rpcbin.Fault { status: 1, code: -32603, text: "git: ${agent.cut(if r.err.is_empty() { r.out } else { r.err }, 600)}" } }
+    r
+}
+
+/// For a script that only reads in `folder`.
+pub const READS: str = "-"
+
+/// A whole repository from the mirror, on a new branch at one commit. `$1` commit, `$2` branch, `$3` address, `$4` one more ref.
+priv const COPY: str = "
+git init -q --template= .
+git config core.hooksPath /dev/null
+git remote add origin \"$$3\"
+git fetch -q --no-tags /from '+refs/heads/*:refs/remotes/origin/*' $${4:+\"+$$4:$$4\"}
+git update-ref \"refs/heads/$$2\" \"$$1\"
+git symbolic-ref HEAD \"refs/heads/$$2\"
+git reset -q --hard
+"
+
+pub struct NewCopy { pub folder: str, pub mirror: str, pub repo: str, pub commit: str, pub branch: str, pub also: str = "" }
+
+pub fn copy_into(n: NewCopy) needs { agent.Hands, std.sys.Fs } fails { rpcbin.Fault } {
+    // What is there from a try that broke off goes first. Only ever a folder in our own.
+    let folder = n.folder.clone()
+    if !folder.contains("/workspaces/") { fail store.refused("a copy lies in our own folder only") }
+    std.sys.Fs.remove_tree(folder) catch { std.sys.IoError { kind, .. } => if kind != .NotFound { fail broken(folder, kind) } }
+    std.sys.Fs.make_dir_all(folder) catch { std.sys.IoError { kind, .. } => fail broken(folder, kind) }
+    let _ = in_room(folder, [room.Seen { outside: n.mirror.clone(), inside: "/from" }], "", COPY, [n.commit.clone(), n.branch.clone(), "https://forge.ourworld.tf/${n.repo}.git", n.also.clone()], 0)?
+}
+
+/// A row for a copy that is still to be made: that takes too long for a call. Work in it waits until it is there.
+pub fn open_copy(e: agent.staff.Employee, person: str, req: WorkspaceReq) -> Workspace needs { agent.Home, sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let repo = req.repo.clone()
+    let base = req.base.clone()
+    let key = req.key.clone()
+    let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+    let .Some(r) = v.profile.room else { fail store.refused("${e.name} has no room in its profile, so it cannot run anything") }
+    if !agent.is_repo(repo) || !is_named(r.repos, repo) { fail store.refused("repo: ${e.name} works in ${std.text.join(r.repos, ", ")}") }
+    if base.starts_with("-") || base.contains("..") || base.contains(":") || base.contains(" ") { fail store.refused("base: the name of a branch") }
+    // The key is kept as the branch: that is one name for one piece of work too.
+    let mine = store.having<Workspace>([store.word_cell("employee_sid", e.sid ?? "")])?
+    let mark = if key.is_empty() { "" } else { "agent/${name_of(e)}/key-${agent.cut(agent.sha256_of(key), 12)}" }
+    if !mark.is_empty() { for w in mine { if w.kind == .Copy && w.branch == mark && w.state != .Closed { return w.clone() } } }
+    let w = store.put<Workspace>(Workspace { kind: .Copy, state: .Making, repo: repo.clone(), path: "", base: base.clone(), branch: mark.clone(), employee_sid: (e.sid ?? "").clone(), person: person.clone(), room: r, r#test: req.r#test.clone(), trust: .Inside, closes_at: .Some(rpcbin.Time { secs: agent.now().secs + KEEP_S }) })?
+    let sid = (w.sid ?? "").clone()
+    w.path = "${own_of(sid)}/code/${repo.split("/")[1]}"
+    if mark.is_empty() { w.branch = "agent/${name_of(e)}/work-$sid" }
+    store.put<Workspace>(w)?
+}
+
+/// The name of an employee as a part of a branch.
+pub fn name_of(e: agent.staff.Employee) -> str {
+    let out = ""
+    for c in std.text.lower(e.name).chars() { if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { out.push_char(c) } else if !out.is_empty() && !out.ends_with("-") { out.push("-") } }
+    if out.is_empty() || out.ends_with("-") { "${out}e${e.sid ?? ""}" } else { out }
+}
+
+/// Fetches, and makes the copy that a row asks for.
+priv fn make_copy(w: Workspace) -> Workspace needs { agent.Home, agent.Hands, agent.Forge, std.sys.Fs } fails { rpcbin.Fault } {
+    let sid = (w.sid ?? "").clone()
+    make_own(sid)?
+    let mirror = mirror_of(w.repo)
+    std.sys.Fs.make_dir_all(mirror) catch { std.sys.IoError { kind, .. } => fail broken(mirror, kind) }
+    let first = agent.Forge.fetch(w.repo, mirror)?
+    let x = w.clone()
+    if x.base.is_empty() { x.base = first }
+    let at = in_room(mirror, [], READS, "git --git-dir=. rev-parse --verify --quiet \"refs/heads/$$1^{commit}\"", [x.base.clone()], 1)?
+    x.base_commit = std.text.trim(at.out)
+    if !agent.is_commit(x.base_commit) { fail store.refused("base: ${w.repo} has no branch ${x.base}") }
+    copy_into(NewCopy { folder: w.path.clone(), mirror: mirror.clone(), repo: w.repo.clone(), commit: x.base_commit.clone(), branch: w.branch.clone() })?
+    x.path = std.sys.Fs.resolve(w.path) catch { std.sys.IoError { kind, .. } => fail broken(w.path, kind) }
+    x.state = .Ready
+    x
+}
+
+/// Puts a copy away, with all that lies beside it. The row stays, and what was made of the work is in the mirror.
+pub fn put_away(w: Workspace) -> Workspace needs { agent.Home, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let sid = (w.sid ?? "").clone()
+    std.sys.Fs.remove_tree(own_of(sid)) catch { std.sys.IoError { kind, .. } => if kind != .NotFound { fail broken("the workspace cannot be put away", kind) } }
+    let _ = sql"DELETE FROM agent_undo WHERE workspace_sid = $sid".exec() catch { e => fail store.broken(e) }
+    let x = w.clone()
+    x.state = .Closed
+    store.put<Workspace>(x)?
+}
+
+/// Why it cannot be put away now, or nothing.
+pub fn in_use(w: Workspace) -> str needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let sid = (w.sid ?? "").clone()
+    for t in store.having<agent.work.Task>([store.word_cell("workspace_sid", sid)])? { if !agent.work.is_over(t.state) { return "task ${t.sid ?? ""} works in it: stop that first" } }
+    for c in store.having<agent.change.Change>([store.word_cell("workspace_sid", sid)])? { if c.state == .Asked || c.state == .Proving { return "change ${c.sid ?? ""} is ${store.word(c.state)}" } }
+    ""
+}
+
+/// One round: makes the copies that are asked for, and puts away those that nobody used for a while.
+pub fn round_of_copies() needs { agent.Home, agent.Hands, agent.Forge, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    for w in store.having<Workspace>([store.word_cell("state", "making")])? {
+        let done = make_copy(w) catch { rpcbin.Fault { text, .. } => { let x = w.clone(); x.state = .Lost; x.error = agent.cut(text, 1000); x } }
+        let _ = store.put<Workspace>(done)?
+    }
+    let now = agent.now().secs
+    for w in store.all<Workspace>()? {
+        if w.kind != .Copy || (w.state != .Ready && w.state != .Lost) { continue }
+        let .Some(until) = w.closes_at else { continue }
+        if until.secs > now { continue }
+        if in_use(w)?.is_empty() { let _ = put_away(w)? } else { let x = w.clone(); x.closes_at = .Some(rpcbin.Time { secs: now + KEEP_S }); let _ = store.put<Workspace>(x)? }
+    }
+}

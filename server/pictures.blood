@@ -91,6 +91,36 @@ pub fn differ(w: Workspace, pairs: Vec<(str, str)>) -> Vec<Set<str>> needs { age
     out
 }
 
+/// What a task changed in all, and nobody else: and what somebody else changed too.
+pub fn changed_by(w: Workspace, task_sid: str) -> (Vec<str>, Vec<str>) needs { agent.Home, agent.Hands, sql.Db, std.sys.Fs } fails { rpcbin.Fault } {
+    let all = points_of(w.sid ?? "")?
+    let pairs: Vec<(str, str)> = []
+    let is_ours: Vec<bool> = []
+    let has_begun = false
+    let last = ""
+    for p in all {
+        let mine = p.task_sid == task_sid
+        if !has_begun && !mine { continue }
+        if has_begun && last != p.before { pairs.push((last.clone(), p.before.clone())); is_ours.push(false) }
+        has_begun = true
+        pairs.push((p.before.clone(), p.after.clone()))
+        is_ours.push(mine)
+        last = p.after.clone()
+    }
+    if !has_begun { return ([], []) }
+    let now = picture(w)?
+    if last != now { pairs.push((last, now)); is_ours.push(false) }
+    let sets = differ(w, pairs)?
+    let ours = Set.new<str>()
+    let theirs = Set.new<str>()
+    for i in 0..sets.len() { for n in sets[i].items() { let _ = if is_ours[i] { ours.insert(n.clone()) } else { theirs.insert(n.clone()) } } }
+    let only = [n.clone() for n in ours.items() if !theirs.contains(n)]
+    let both = [n.clone() for n in ours.items() if theirs.contains(n)]
+    only.sort()
+    both.sort()
+    (only, both)
+}
+
 /// First what is too much goes, then what was there is put back: so a folder can stand where a file was, and the reverse.
 priv const BACK: str = "
 set -eu

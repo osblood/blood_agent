@@ -93,7 +93,7 @@ priv fn ends(it: std.sync.Mutex<Reflex>, run: str, nothing: bool, mark: str) -> 
 
 /// A step of a flow, as a task.
 priv fn step(run: str, name: str) -> agent.work.Task needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
-    agent.work.begin(agent.work.TaskReq { employee: "Mira", skill: "look", text: "sort", source: .Duty, source_sid: run.clone(), key: "$run/$name" }, agent.BOX)?
+    provide { agent.Home.Nowhere } { agent.work.begin(agent.work.TaskReq { employee: "Mira", skill: "look", text: "sort", source: .Duty, source_sid: run.clone(), key: "$run/$name" }, agent.BOX)? }
 }
 
 priv fn started(it: std.sync.Mutex<Reflex>) -> u64 { it.with { mut w => w.started.len() } }
@@ -102,6 +102,9 @@ priv fn told_ann() -> str needs { sql.Db, store.Place } fails { rpcbin.Fault } {
 
 test "the calls of a flow: all of them, and nothing from elsewhere" {
     let flow = "{\"steps\":[{\"call\":\"a/b/c\",\"body\":\"\"},{\"call\":\"\",\"body\":\"part\"}],\"subflows\":[{\"name\":\"part\",\"steps\":[{\"call\":\"d/e/f\"}],\"subflows\":[{\"name\":\"deep\",\"steps\":[{\"call\":\"g/h/i\"}]}]}]}"
+    let text = "flow a \"A\"\ninput duty_run: string\n# more\ninput topic: string\nflow b\ninput since: string\n"
+    assert asks_for(text) == ["duty_run", "topic"]
+    assert only_asked("{\"duty_run\":\"1\",\"since\":\"x\",\"topc\":\"y\"}", text) == "{\"duty_run\":\"1\",\"topc\":\"y\"}"
     assert calls_in(flow)? == ["a.b.c", "d.e.f", "g.h.i"]
     assert (try calls_in("{\"steps\":[{\"body\":\"stored_somewhere\"}]}")) is .Err(_)
     assert (try calls_in("{\"steps\":[{\"call\":\"node/a/b/c\"}]}")) is .Err(_)
@@ -299,11 +302,11 @@ test "busy, paused, too long, and a start that nobody saw end" {
 
 priv fn asks(it: std.sync.Mutex<Reflex>, run: str) -> agent.approval.Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     let req = agent.approval.ProposalReq { duty_run: run.clone(), title: "Send it", why: "new", shows: [agent.work.Item { name: "Brief", kind: "document", location: "x.docx", text: "the text" }], change_sid: "", flow: "blood_agent/flows/send_document", inputs: "{\"path\":\"x.docx\"}", hours: 48 }
-    provide { rpcbin.Caller.Is(person(agent.BOX)), rpcbin.Live.Nobody, Flows.Told(it) } { provide { agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.proposal_open(req)? } }
+    provide { rpcbin.Caller.Is(person(agent.BOX)), rpcbin.Live.Nobody, Flows.Told(it) } { provide { agent.Home.Nowhere, agent.Hands.Nobody, agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.proposal_open(req)? } }
 }
 
 priv fn says(it: std.sync.Mutex<Reflex>, p: agent.approval.Proposal, yes: bool) -> agent.approval.Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
-    provide { rpcbin.Caller.Is(person("ann")), rpcbin.Live.Nobody, Flows.Told(it) } { provide { agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: (p.sid ?? "").clone(), yes, note: "", args: "" })? } }
+    provide { rpcbin.Caller.Is(person("ann")), rpcbin.Live.Nobody, Flows.Told(it) } { provide { agent.Home.Nowhere, agent.Hands.Nobody, agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: (p.sid ?? "").clone(), yes, note: "", args: "" })? } }
 }
 
 priv fn case_7(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {

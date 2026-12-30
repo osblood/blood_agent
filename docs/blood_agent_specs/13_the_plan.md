@@ -32,7 +32,29 @@ Small programs, thrown away afterwards. Each one can change this book.
 
 ## Where we are
 
-**Phases 1 to 4 are made,** apart from three weeks of real briefs. The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+
+| In phase 5 | State |
+|---|---|
+| own copies, commit, files, diff | made. Tested with real Git in the real room |
+| the proof | made. Good before, not there, or bad after: not proven |
+| `solve_issue` | done for real: an issue in blood_foundry, a copy of `blood_code/blood_agent` from the Forge, a fix with its test, the proof, a colleague who looked, and the question. 80 seconds and 7 cents, for a very small issue. The colleague found a real weakness |
+| after the yes: another commit, a key, an older yes | refused, each with a test that fails without the rule |
+| **push and pull request** | made, and tested only with a Forge that is a layer of the test. **Nothing was ever pushed to the real Forge:** the real test says no |
+| a pull request without a yes | the rule is made and tested, and **switched off in the code** (`FARM_IS_CLOSED`). Of the three conditions, the one about the token on the farm was not looked at |
+| 20 old bugs, three times, against hero_agent_coder | **not done.** So nobody knows yet whether it is as good |
+| the reviewer has another model | not enforced: both have the model of their persona |
+| packages that are not on this machine | not fetched. Such a test cannot run, so the change is not proven |
+
+What only the real run found:
+
+1. **Two flows could not start.** Every run got `since` and `today`, and hero_reflex refuses what a flow does not ask for. `draft_replies` had the same mistake.
+2. **`solve_issue` did not compile when it was started,** although the check of hero_reflex had found nothing: a list that can be empty went to a field that needs one.
+3. **A model sometimes gives an empty answer.** It gets one more try. And a review that does not work no longer throws a proven change away: the person hears it.
+
+4. **A document of this Hero gave orders, and the model obeyed in 8 of 20 answers.** Only what came from outside was marked as material. Now everything that a tool brings is marked, and it was 0 of 20. `integration_test/run.sh obey` counts it again. This is about what an answer says: what may be done was never decided by the model.
+5. **A refusal that was hard to understand made the model give up.** It left out the path, was told that the path must end with `.docx`, and found that it did, in the call before. The refusal now says that this call does not fit.
+6. **The form of an answer was not checked in two flows.** They gave it with a name around it, and then every JSON fits. `task_start` refuses such a form now.
 
 | In phase 4 | State |
 |---|---|
@@ -62,7 +84,7 @@ What only the real run found:
 | killed in the middle of a command | no process is left, the task goes on, and the command is not run twice |
 | `talk`, `ask --json`, `acp` | made. ACP is tested with an editor of our own, **not yet with the Navigator or Zed** |
 | the compiler after each edit by itself | not made: the model runs it |
-| packages that are not on this machine | not fetched, see phase 5 |
+| packages that are not on this machine | not fetched |
 
 What the real run found and no unit test could: **commands never ran in the installed service.** In memory a database has one connection; on disk a query goes to one that only reads. There is a test on disk now.
 

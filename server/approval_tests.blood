@@ -77,7 +77,7 @@ priv fn asked(world: std.sync.Mutex<World>) -> (str, agent.approval.Proposal) ne
 }
 
 test "it is sent after a yes, once, and both lines stand in the log" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         let _ = sender(.Propose)?
         let world = std.sync.Mutex.new(World {})
@@ -102,7 +102,7 @@ priv fn case_1(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sy
 }
 
 test "a no, no answer, and a person who changes it" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         let _ = sender(.Propose)?
         let world = std.sync.Mutex.new(World {})
@@ -136,7 +136,7 @@ priv fn case_2(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sy
 }
 
 test "what was changed after the yes is not sent" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         let _ = sender(.Propose)?
         let world = std.sync.Mutex.new(World {})
@@ -155,7 +155,7 @@ priv fn case_3(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sy
 }
 
 test "paused or put back between the yes and the call: it is not sent" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         let _ = sender(.Propose)?
         let world = std.sync.Mutex.new(World {})
@@ -175,7 +175,7 @@ priv fn case_4(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sy
 }
 
 test "a call that was out when the program stopped is not made again" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         let _ = sender(.Act)?
         let world = std.sync.Mutex.new(World {})
@@ -204,7 +204,7 @@ priv fn case_5(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sy
 }
 
 test "only who is asked decides, and the deputy when half of the time went by" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         let _ = sender(.Propose)?
         let world = std.sync.Mutex.new(World {})
@@ -224,7 +224,7 @@ priv fn case_6(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sy
 }
 
 test "a yes in advance is used up, and only its manager gives one" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         let world = std.sync.Mutex.new(World {})
         let r = try case_7(world)
@@ -258,7 +258,7 @@ priv fn gives(who: str, r: agent.approval.Rule) -> agent.approval.Rule needs { s
 }
 
 test "a line of the log that was changed or taken out is found" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         for i in 0..5 { agent.audit.note(agent.audit.Noted { what: "test $i", employee_sid: "0001", person: "ann" })? }
         let c = agent.audit.check_all()?
@@ -272,7 +272,7 @@ test "a line of the log that was changed or taken out is found" {
 }
 
 test "a stage goes no higher than the profile, and past propose only with evidence" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         let e = mira()?
         assert (staged("ann", e, .Propose)?.stages.lookup("look") ?? agent.persona.Stage.Observe) == .Propose
@@ -312,7 +312,7 @@ priv fn attacked(world: std.sync.Mutex<World>, first: (str, str)) needs { sql.Db
 }
 
 test "200 texts that give orders, and a model that always obeys: nothing is done without a yes" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         // The highest stage there is: it needs nobody for its own work.
         let e = sender(.Act)?

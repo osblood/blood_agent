@@ -17,9 +17,9 @@ has() { # TEXT COMMAND..: what the command says has TEXT in it, and is shown whe
 }
 fail() { echo "WRONG: $*" >&2; exit 1; }
 code() { local c=0; "$bin" "$@" >/dev/null 2>&1 || c=$?; echo $c; }
-rpc() { # SERVICE DOMAIN METHOD PARAMS
-    curl -s --max-time 30 --unix-socket "$sockets/hero_router/rpc.sock" "http://localhost/local/$1/api/$2/rpc" -H 'content-type: application/json' \
-        -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$3\",\"params\":$4}"
+rpc() { # SERVICE DOMAIN METHOD PARAMS: over the binary socket of the service. Gives {"result":..} or {"error":..}
+    local out
+    if out=$(timeout 40 hero_router call "$1" "$2" "$3" "$4" 2>&1); then printf '{"result":%s}\n' "$out"; else jq -nc --arg e "$out" '{error:$e}'; fi
 }
 state() { rpc $name work task_get "{\"sid\":\"$1\"}" | jq -r .result.state; }
 wait_for() { # SECONDS COMMAND..: until it is true
@@ -106,9 +106,9 @@ long="Explain in about 500 words how a bridge carries its load."
 one=$(start "$long" same)
 [ "$one" != null ] || fail "no task was made as JSON"
 [ "$(start "$long" same)" = "$one" ] || fail "the same key made two tasks"
-live=$(timeout 60 curl -sN --unix-socket "$sockets/hero_router/rpc.sock" "http://localhost/local/$name/api/work/events?task_sid=$one" || true)
-[ "$(grep -c '^event: task.text' <<<"$live")" -gt 5 ] || fail "the text did not come live: $(head -c 300 <<<"$live")"
-grep -q '^event: task.done' <<<"$live" || fail "the stream did not say that it ended"
+live=$(timeout 60 "$bin" watch "$one" || true)
+[ "$(grep -c '^task.text ' <<<"$live")" -gt 5 ] || fail "the text did not come live: $(head -c 300 <<<"$live")"
+grep -q '^task.done ' <<<"$live" || fail "the stream did not say that it ended: $(tail -n 3 <<<"$live" | cut -c1-300)"
 
 echo "- killed in the middle: it goes on"
 two=$(start "$long Think well." "")

@@ -43,7 +43,7 @@ test "a file outside the folder is refused, and a missing one named" {
 }
 
 test "the same files are the same version, and other text needs a new number" {
-    provide { std.sys.Clock.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
         agent.open_all_rows()?
         let one = load(agent.work.test_files(), "box", "")?
         assert load(agent.work.test_files(), "box", "")?.sid == one.sid

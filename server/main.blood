@@ -19,6 +19,7 @@ priv const OWN: str = "
         --json: one line for a script. Exit code: 0 good, 1 failed, 3 a limit, 4 waits for a yes, 130 stopped
   talk [FOLDER] [--with NAME] [--test COMMAND] [--posture look|ask|work]    work together in a folder, from the terminal
   acp                      the same for an editor or the Navigator: ACP over standard input and output
+  watch TASK               what happens in a task, live: one event a line, as JSON
   copy EMPLOYEE ORG/REPO [BRANCH]   a copy of a repository, to work in alone;  copy-away PLACE
   commit PLACE TITLE WHY   what is in a copy, as one change;  changes  all of them
   change SID [diff [PATH]] what it is;  change SID prove [--own LINE FILE,..] LINE ..;  change SID ask|drop
@@ -269,7 +270,7 @@ pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio
 
 /// `--server`: opens the rows and serves until it is told to stop.
 priv fn serve(about: command_line.About) -> u8
-    needs { std.sys.Signals, std.sys.Env, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
+    needs { std.sys.Signals, std.sys.Env, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
 {
     let folder = "${std.sys.Env.var("PATH_VAR") ?? "${std.sys.Env.var("HOME") ?? ""}/hero/var"}/$NAME"
     let file = "$folder/$NAME.sqlite"

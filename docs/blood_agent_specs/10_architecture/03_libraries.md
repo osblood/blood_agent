@@ -38,6 +38,6 @@ CEL deserves a word. hero_reflex has its own in Rust. We do not copy it: a small
 
 - **No sandbox for programs.** bubblewrap does it, and it must be on each Hero: a small package to install.
 - **`blood check` wants to write in its package cache,** and without one it goes to the network. In the room it gets a copy of its own.
-- **The language moves.** `workspace.blood` names version 0.0.26, and we move on purpose.
+- **The language moves.** `workspace.blood` names version 0.0.28, and we move on purpose.
 - **TLS has not been reviewed by others.** For models we need none: hero_router does that traffic. A push to the Forge does need it: through hero_system_sal, which has its own.
 - A check that is good can still fail to build, when `provide` and `scope` stand in one function. Use two.

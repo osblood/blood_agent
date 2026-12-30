@@ -28,6 +28,17 @@ priv fn read_lines(to: std.sync.Channel<Come>) needs { std.sys.Stdio } {
 
 priv fn stream_id() -> Vec<u8> { for m in agent.rpc_methods(agent.NAME) { if m.full == "${agent.NAME}/work/task_follow" { return m.id.clone() } }; [] }
 
+/// `watch TASK`: each event of a task as one line, its name and its JSON, until the task is over.
+pub fn watch(peer: rpcbin.Peer, task: str) -> u8 needs { std.sys.Net, std.sys.Stdio } fails { rpcbin.Fault } {
+    let l = rpcbin.listen(peer, stream_id(), [("task_sid", task.clone())], "")?
+    defer rpcbin.Listening.close(move l)
+    while l.next()? is .Some(e) {
+        command_line.say("${e.name} ${e.json}")
+        if e.name == "task.done" { return 0 }
+    }
+    1
+}
+
 /// Says when there is something new in a task, until the task is over or nobody wants to know.
 priv fn follow(peer: rpcbin.Peer, task: str, to: std.sync.Channel<Come>) needs { std.sys.Net, std.tasks.Tasks } {
     while true {

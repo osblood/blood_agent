@@ -19,6 +19,11 @@ CLIENTS = {
         "messages": ["conversation_inbox", "conversation_get", "message_thread", "message_send"],
         "mail": ["mail_box", "mail_thread", "mail_get", "mail_draft_save", "mail_send"],
     }),
+    "reflex": ("hero_reflex/services/hero_reflex/oschemas", "hero_reflex", {
+        "schedule": ["schedule_save", "schedule_remove"],
+        "check": ["check_document"],
+        "run": ["run_flow", "run_query", "run_cancel"],
+    }),
 }
 # Calls that a model may ask for, when a right names them. Their description and JSON schema go in the program too.
 TOOLS = ["ai_web_search", "ai_web_fetch", "document_open", "document_list", "document_outline", "document_markdown", "document_find", "document_create", "document_save",

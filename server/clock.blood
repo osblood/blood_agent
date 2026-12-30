@@ -1,0 +1,57 @@
+/// Moments in the zone of a person. hero_reflex knows only UTC, so "Monday 07:00" is computed here, one moment at a time.
+namespace agent.duty
+
+priv const S: i64 = 1_000_000_000
+
+/// The zone, or why it is none. "" is UTC.
+pub fn zone_of(name: str) -> time.TimeZone needs { std.sys.Fs } fails { rpcbin.Fault } {
+    if name.is_empty() || name == "UTC" { return time.TimeZone.utc() }
+    if !time.is_valid_zone_name(name) { fail store.refused("zone: $name is no name of a zone. Like Europe/Brussels") }
+    time.load_system(name) catch { _ => fail store.refused("zone: this machine does not know $name. Like Europe/Brussels") }
+}
+
+/// The first moment after `after` (seconds) at which this line is due. Nothing: never.
+/// An hour that is skipped in spring counts as the moment of the change, and one that comes twice in autumn counts once.
+pub fn next_due(cron: str, zone: str, after: i64) -> Option<i64> needs { std.sys.Fs } fails { rpcbin.Fault } {
+    let c = schedule.CronSchedule.parse(cron) catch { schedule.CronError { .. } => fail store.refused("cron: five fields, like `0 7 * * 1` for Monday at 7") }
+    let z = zone_of(zone)?
+    match c.next_after_with_offset(after * S, { at => z.offset_at(at / S).offset_secs }, .ShiftForward, .First) { .Some(ns) => .Some(ns / S), .None => .None }
+}
+
+priv fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// The date there: YYYY-MM-DD.
+pub fn day_in(zone: str, at: i64) -> str needs { std.sys.Fs } fails { rpcbin.Fault } {
+    let d = zone_of(zone)?.date_time_at(std.time.Timestamp { ns: at * S })
+    "${d.date.year}-${two(d.date.month.to_i64())}-${two(d.date.day.to_i64())}"
+}
+
+/// The one minute of a moment, as a line for a clock in UTC.
+pub fn minute_of(at: i64) -> str {
+    let d = time.TimeZone.utc().date_time_at(std.time.Timestamp { ns: at * S })
+    "${d.time.minute.to_i64()} ${d.time.hour.to_i64()} ${d.date.day.to_i64()} ${d.date.month.to_i64()} *"
+}
+
+priv const DAYS: [str; 7] = ["thu", "fri", "sat", "sun", "mon", "tue", "wed"]
+
+priv fn minutes(text: str) -> Option<i64> {
+    let p = text.split(":")
+    if p.len() != 2 { return .None }
+    let h = std.num.parse_u64(p[0]) catch { _ => return .None }
+    let m = std.num.parse_u64(p[1]) catch { _ => return .None }
+    if h > 24 || m > 59 { return .None }
+    .Some((h * 60 + m).to_i64())
+}
+
+priv fn is_on(h: agent.persona.Hours, day: i64) -> bool { h.days.is_empty() || h.days.contains(DAYS[(day % 7).to_u64()]) }
+
+/// Whether somebody works at that moment. After midnight the evening before counts: 22:00 to 06:00 on Friday ends on Saturday.
+pub fn is_at_work(h: agent.persona.Hours, at: i64) -> bool needs { std.sys.Fs } fails { rpcbin.Fault } {
+    let there = at + zone_of(h.zone)?.offset_at(at).offset_secs.to_i64()
+    let day = there / 86_400
+    let now = (there % 86_400) / 60
+    if h.r#from.is_empty() { return is_on(h, day) }
+    let .Some(a) = minutes(h.r#from) else { fail store.refused("hours.from: like 08:30") }
+    let .Some(b) = minutes(h.until) else { fail store.refused("hours.until: like 18:00") }
+    if a < b { is_on(h, day) && now >= a && now < b } else { (is_on(h, day) && now >= a) || (is_on(h, day - 1) && now < b) }
+}

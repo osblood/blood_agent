@@ -1,0 +1,67 @@
+namespace agent.duty
+
+/// Seconds of a moment in UTC.
+priv fn utc(y: i64, mo: i64, d: i64, h: i64, mi: i64) -> i64 {
+    // Days since 1970, by the civil calendar.
+    let y2 = if mo <= 2 { y - 1 } else { y }
+    let era = y2 / 400
+    let yoe = y2 - era * 400
+    let doy = (153 * (if mo > 2 { mo - 3 } else { mo + 9 }) + 2) / 5 + d - 1
+    ((era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468) * 24 + h) * 3600 + mi * 60
+}
+
+test "Monday at seven stays at seven when the clocks change" {
+    provide { std.sys.Host } {
+        let line = "0 7 * * 1"
+        // In spring: 06:00 in UTC before, 05:00 after. In autumn the reverse.
+        assert next_due(line, "Europe/Brussels", utc(2027, 3, 20, 0, 0))? == .Some(utc(2027, 3, 22, 6, 0))
+        assert next_due(line, "Europe/Brussels", utc(2027, 3, 22, 6, 0))? == .Some(utc(2027, 3, 29, 5, 0))
+        assert next_due(line, "Europe/Brussels", utc(2027, 10, 24, 0, 0))? == .Some(utc(2027, 10, 25, 5, 0))
+        assert next_due(line, "Europe/Brussels", utc(2027, 10, 25, 5, 0))? == .Some(utc(2027, 11, 1, 6, 0))
+        // The other half of the world, and a place without summer time.
+        assert next_due(line, "America/New_York", utc(2027, 3, 10, 0, 0))? == .Some(utc(2027, 3, 15, 11, 0))
+        assert next_due(line, "Africa/Cairo", utc(2027, 1, 1, 0, 0))? == .Some(utc(2027, 1, 4, 5, 0))
+        assert next_due(line, "", utc(2027, 3, 22, 7, 0))? == .Some(utc(2027, 3, 29, 7, 0))
+    }
+}
+
+test "each day of a year has one run, also those of 23 and 25 hours" {
+    provide { std.sys.Host } {
+        for line in ["30 2 * * *", "0 7 * * *", "0 0 * * *", "59 23 * * *"] {
+            let at = utc(2027, 1, 1, 0, 0) - 3600 - 1
+            let seen = Set.new<str>()
+            let n: u64 = 0
+            while next_due(line, "Europe/Brussels", at)? is .Some(t) {
+                if t >= utc(2027, 12, 31, 23, 0) { break }
+                assert t > at
+                at = t
+                n += 1
+                let _ = seen.insert(day_in("Europe/Brussels", t)?)
+            }
+            assert n == 365 && seen.len() == 365
+        }
+    }
+}
+
+test "a wrong line or zone is refused in words" {
+    provide { std.sys.Host } {
+        for line in ["", "7", "0 25 * * 1", "every monday", "0 7 * * 1 2 3"] { assert (try next_due(line, "Europe/Brussels", 0)) is .Err(_) }
+        for zone in ["Europe/Nowhere", "../../etc/passwd", "CEST!", "/etc/localtime"] { assert (try next_due("0 7 * * 1", zone, 0)) is .Err(_) }
+        assert next_due("0 0 30 2 *", "", 0)? is .None
+        assert minute_of(utc(2027, 3, 29, 5, 7)) == "7 5 29 3 *"
+    }
+}
+
+test "hours of work, also past midnight" {
+    provide { std.sys.Host } {
+        let day = agent.persona.Hours { zone: "Europe/Brussels", days: ["mon", "tue", "wed", "thu", "fri"], r#from: "08:00", until: "18:00" }
+        // Monday 29 March 2027: 08:00 there is 06:00 in UTC.
+        assert !is_at_work(day, utc(2027, 3, 29, 5, 59))? && is_at_work(day, utc(2027, 3, 29, 6, 0))?
+        assert is_at_work(day, utc(2027, 3, 29, 15, 59))? && !is_at_work(day, utc(2027, 3, 29, 16, 0))?
+        assert !is_at_work(day, utc(2027, 3, 28, 10, 0))?
+        let night = agent.persona.Hours { zone: "Europe/Brussels", days: ["fri"], r#from: "22:00", until: "06:00" }
+        // Friday 2 April to Saturday 3 April.
+        assert is_at_work(night, utc(2027, 4, 2, 21, 0))? && is_at_work(night, utc(2027, 4, 3, 3, 0))? && !is_at_work(night, utc(2027, 4, 3, 5, 0))? && !is_at_work(night, utc(2027, 4, 2, 3, 0))?
+        assert is_at_work(agent.persona.Hours { zone: "", days: [], r#from: "", until: "" }, 0)?
+    }
+}

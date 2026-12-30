@@ -60,7 +60,7 @@ priv fn ask(args: Vec<str>) -> u8 needs { agent.work.WorkApi, agent.work.WorkRow
     while true {
         let r = agent.work.WorkApi.task_wait(agent.work.TaskWaitReq { task_sid: sid.clone(), wait_ms: 700 })?
         if !quiet { for s in agent.work.WorkApi.task_steps(agent.work.StepsReq { task_sid: sid.clone(), after: seen, limit: 100 })? { std.sys.Stdio.eprintln(line_of(s)); seen = s.nr } }
-        if r.state == .Waiting && !told && !is_json { std.sys.Stdio.eprintln("it waits for a yes: blood_agent mine"); told = true }
+        if r.state == .Waiting && !told && !is_json { std.sys.Stdio.eprintln("it waits for a yes: hagent mine"); told = true }
         if r.state != .Waiting { told = false }
         // A script does not wait for a person. It gets the number of the question, and can come back.
         if !r.ended && !(is_json && r.state == .Waiting) { continue }

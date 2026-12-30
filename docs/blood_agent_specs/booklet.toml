@@ -1,6 +1,6 @@
 title    = "Blood Agent: Specification"
 subtitle = "One agent for all work, coding included: what we port of hero_agent and hero_agent_coder, and how"
-author   = "OurWorld Engineering"
+author   = "Incubaid NV, Belgium"
 date     = "December 2026"
 template = "clean-eu"
 formats  = ["html", "ebook"]

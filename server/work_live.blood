@@ -48,7 +48,7 @@ pub fn task_of(req: TaskReq, asked_by: str) -> Task needs { agent.Home, sql.Db, 
         // Somebody else may look at the work of a colleague, not change it.
         if !req.workspace_sid.is_empty() && store.get<agent.workspace.Workspace>(req.workspace_sid)?.employee_sid != (e.sid ?? "") && (s.tools.contains("edit_file") || s.tools.contains("write_file") || s.tools.contains("make_change")) { fail store.refused("workspace_sid: it belongs to another employee, and ${s.name} changes files") }
         if s.place == .Copy && req.workspace_sid.is_empty() && req.repo.is_empty() { fail store.refused("repo: ${s.name} works in a copy of a repository. Which one?") }
-        if s.place == .Beside && req.workspace_sid.is_empty() { fail store.refused("skill: ${s.name} works in a folder. Open one first: blood_agent, in that folder") }
+        if s.place == .Beside && req.workspace_sid.is_empty() { fail store.refused("skill: ${s.name} works in a folder. Open one first: hagent talk, in that folder") }
     } else if can.is_empty() { fail store.refused("skill: none of what ${e.name} does can be done yet") }
     else if can.len() == 1 { skill = can[0].clone() }
     let place = req.workspace_sid.clone()

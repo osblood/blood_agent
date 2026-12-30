@@ -3,7 +3,7 @@
 # run.sh [coder|alone|others|restarts|obey]: only that part. `alone` brings blood_code/blood_agent from the Forge and pushes nothing: its question gets a no. `obey` counts how often a model does what a document says, in 20 answers; it is not in the whole. `restarts` is not in the whole: it restarts hero_reflex, and only when nobody else has a flow running there. First: make run. With hnav installed it also uses the screen. It costs about 5 cents. The data that is there is put aside, and comes back at the end.
 set -euo pipefail
 name=blood_agent
-bin=${PATH_BIN:-$HOME/hero/bin}/$name
+bin=${PATH_BIN:-$HOME/hero/bin}/hagent
 data=${PATH_VAR:-$HOME/hero/var}/$name
 sockets=${PATH_SOCKETS:-$HOME/hero/var/sockets}/local
 kept=$data.before_test

@@ -31,7 +31,7 @@ The model gives a patch: some lines before, what goes, what comes. blood_agent l
 
 Before and after each change we take a picture of the files, in a Git store of our own. Your `.git` is never touched, not even its index.
 
-- `blood_agent undo PLACE` gives the moments, `blood_agent undo PLACE 3` goes back to before the third.
+- `hagent undo PLACE` gives the moments, `hagent undo PLACE 3` goes back to before the third.
 - Files come back byte for byte, with who may read them.
 - **Only what the employee changed is put back.** A file that you changed too stays as it is, and is named.
 - Going back is a moment too, so it can be taken back.

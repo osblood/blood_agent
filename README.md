@@ -1,31 +1,51 @@
 # Blood Agent
 
-The one agent of a Hero, for all work, coding included, in the language [Blood](https://github.com/anomalyco/blood). It keeps virtual employees: who they are, what they may do, and what they did. It is to replace both `hero_agent` and `hero_agent_coder`.
+**Virtual employees for a Hero, coding included. They ask before anything leaves.** Written in the language [Blood](https://github.com/anomalyco/blood). The program is `hagent`, the service `blood_agent`.
 
-It takes the proven parts of both, makes the persona the centre, and works with `hero_reflex` for all work that comes back.
+An employee has a job, a manager, a budget and a log. It looks things up in your documents, writes, and codes. What it wants to save or send waits for your yes, and you see exactly what it would be. When that changes after your yes, it is not sent.
 
-## What works
+![A question of an employee, with the letter that it wrote](docs/blood_agent_manual/images/agent-you.webp)
 
-**Phases 1 to 5 of [the plan](docs/blood_agent_specs/13_the_plan.md): an employee answers and reads, and what it wants to write or send waits for your yes.** You see exactly what would be sent; when that changes after your yes, it is not sent. A coder works beside you in a folder: it reads, changes and runs commands in a closed room without network or keys, and you can go back to each moment. Work that comes back is a duty: `blood_agent duty brief for Rita weekly_brief '0 7 * * 1' topics=... `, then `duty brief on`. Alone, a coder takes an issue, works in a copy of its own, proves the fix (its test is bad before and good after, on a clean copy), lets a colleague look, and asks you. **No pull request was made on the real Forge yet, and it was not compared with `hero_agent_coder` yet.** A method that is not made yet says so.
+**[The manual](docs/blood_agent_manual/01_what_it_is.md)**, also as one file to open in a browser: [ebook/blood-agent-ebook.html](ebook/blood-agent-ebook.html). On the web: [the program](https://bloodos.twin.tf/programs/blood_agent/) and [how agents are held](https://bloodos.twin.tf/tech/agents/).
+
+## Why
+
+A model can be talked into anything, by a page, a mail or an issue. So no sentence in a prompt is a wall here. Two walls of ordinary code are: a **gate** that decides on each call to another service, and a closed **room** for each command, without network, keys or your home folder. There is no mode that allows everything.
+
+## Start
+
+You need `hero_proc` and `hero_router`, with a model behind the role `expert`. For documents `blood_office`, for duties `hero_reflex`, for coding Linux with `bubblewrap`.
 
 ```bash
 make run                                  # build, install, start under hero_proc
-blood_agent load examples/personas        # five profiles; the librarian and the coder are ready, the others are drafts
-blood_agent hire librarian Mira           # you are its manager
-blood_agent ask Mira "What do my open documents say about the budget?"
-blood_agent hire coder Kim && blood_agent stage Kim work_along propose "we begin"
-cd ~/hero/code/blood_planner && blood_agent talk     # code together, in this folder
-blood_agent changes                       # what was made in copies;  change 0001  what it is and how it was proven;  change 0001 ask
-blood_agent steps 0001                    # what it did, and what the gate said of each call
-blood_agent stage Mira look_up propose "why"   # how far it may go: observe reads, propose asks. Not past what its persona says
-blood_agent mine                          # what waits for your yes. Then: blood_agent yes 0001, or no 0001 "why"
-blood_agent log                           # everything with an effect;  log-check: whether nobody changed it
-blood_agent stop --all "why"              # everybody stops
+hagent load examples/personas             # five profiles; the librarian and the coder are ready, the others are drafts
+hagent hire librarian Mira                # you are its manager
+hagent ask Mira "What do my open documents say about the budget?"
+
+hagent hire coder Kim && hagent stage Kim work_along propose "we begin"
+cd ~/hero/code/blood_planner && hagent talk     # code together, in this folder
 ```
 
-The same in a window: `hnav --app blood_agent/agent`.
+| Often used | |
+|---|---|
+| `hagent mine`, `hagent yes 0001`, `hagent no 0001 "why"` | what waits for you, and your answer |
+| `hagent steps 0001` | what it did, and what the gate said of each call |
+| `hagent staff`, `hagent spent` | who works here, and what it costs |
+| `hagent stage NAME SKILL propose "why"` | how far it may go: `observe` reads, `propose` asks. Not past what its persona says |
+| `hagent duties`, `hagent changes` | work that comes back; what was made in copies |
+| `hagent log`, `hagent log-check` | everything with an effect; whether nobody changed it |
+| `hagent stop --all "why"` | everybody stops |
 
-It reads its own files, documents that are open in blood_office, and the web when hero_router has a role `web`. Which model it uses stands in the persona, as a role of hero_router.
+`hagent` alone shows all commands. The same in a window: `hnav --app blood_agent/agent`.
+
+## How far it is
+
+Early. **Phases 1 to 5 of the eight of [the plan](docs/blood_agent_specs/13_the_plan.md) are made:** reading, writing after a yes, coding beside you, duties by the clock, and a coder that solves an issue alone, proves the fix on a clean copy, lets a colleague look, and asks you.
+
+- **No pull request was made on the real Forge yet,** and nothing was sent to a person.
+- It was not compared with `hero_agent_coder` yet. It is to replace that and `hero_agent`; it does not read their data.
+- Nobody comes past the stage `propose`. Memory, trials and learning beside a person are not made. A method that is not made says so.
+- The web needs a role `web` in `hero_router`. The weekly brief was not tried with real pages.
 
 ## The code
 
@@ -37,13 +57,28 @@ It reads its own files, documents that are open in blood_office, and the web whe
 | `models`, `keys`, `office`, `messenger`, `reflex` | clients of hero_router, blood_office, blood_communicator and hero_reflex, made by `make clients` |
 | `services/blood_agent` | the contract of 12 domains and six flows, inside the program |
 | `examples/personas` | five personas |
-| `docs/blood_agent_specs` | the book: research, design, plan. First read its [open questions](docs/blood_agent_specs/14_open_questions.md) |
+| `integration_test` | the running service with a real model |
+| `docs/blood_agent_manual`, `ebook` | the manual, and what `make manual` makes of it |
+| `docs/blood_agent_specs` | the design book: research, design, plan. First read its [open questions](docs/blood_agent_specs/14_open_questions.md) |
 
 ```bash
+make build                   # target/hagent, for debug
+make run                     # release build, into ~/hero/bin, and restart
 make check                   # unit tests, linter, and whether what is generated is right
 make test-integration        # the running service with a real model: a kill, a stop, a document with orders in it. A few cents
 scripts/check_flows.py       # the flows, by the hero_reflex that runs here
 scripts/check_personas.py    # the personas against the flows
+make manual                  # ebook/blood-agent-ebook.html
 ```
 
+`make test-integration` puts the data of the service aside and brings it back at the end. Do not run it while somebody works with an employee.
+
 Work happens on the branch `development`.
+
+## Related
+
+[blood_reflex](https://forge.ourworld.tf/blood_code/blood_reflex) runs the flows, [blood_office](https://forge.ourworld.tf/blood_code/blood_office) has the documents, [blood_communicator](https://forge.ourworld.tf/blood_code/blood_communicator) the mail, and [blood_home](https://forge.ourworld.tf/blood_code/blood_home) tells about all of Blood OS.
+
+## Licence
+
+Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright 2026 Incubaid NV, Belgium. What the program holds of others is in [THIRD_PARTY.md](THIRD_PARTY.md).

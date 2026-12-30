@@ -25,8 +25,8 @@ This is about both programs, hero_agent and hero_agent_coder. The three tables o
 | Snapshots and going back | `undo_list`, `undo_to` | Lets a person be generous |
 | Checks that compute facts | the check `command`, and `change_prove` | The one kind that was kept there |
 | A list of what is to be done | `Task.todo` | Helps long tasks, and people see it |
-| One question from a script, with JSON and exit codes | `blood_agent ask --json` | hero_reflex, `lab` and scripts need it |
-| ACP | `blood_agent acp` | hero_acp, the Navigator and editors work at once |
+| One question from a script, with JSON and exit codes | `hagent ask --json` | hero_reflex, `lab` and scripts need it |
+| ACP | `hagent acp` | hero_acp, the Navigator and editors work at once |
 | Skills in the format `SKILL.md` | read as a procedure | Our 100 skills are written that way |
 
 ## Redesign
@@ -107,8 +107,8 @@ We went through all 281 methods of the two, 216 of hero_agent and 65 of hero_age
 | Who | Changes to |
 |---|---|
 | flows and services that call hero_agent | `task_start`, `task_wait`, `task_follow` |
-| hero_acp, the Navigator, editors | one line: the command `blood_agent acp` |
-| people in a terminal | `blood_agent` in the folder |
-| scripts with `-p` | `blood_agent ask --json` |
+| hero_acp, the Navigator, editors | one line: the command `hagent acp` |
+| people in a terminal | `hagent talk` in the folder |
+| scripts with `-p` | `hagent ask --json` |
 
 The old programs stop when nobody starts them any more, and that is a decision per Hero: see [The Plan](13_the_plan.md).

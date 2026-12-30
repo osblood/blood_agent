@@ -26,7 +26,7 @@ dioxuswidgets = []
 dependencies = []
 
 [[services.binaries]]
-name = "blood_agent"
+name = "hagent"
 server_args = ["--server"]
 description = "The server (--server) and the command line."
 
@@ -37,6 +37,15 @@ display      = "blood_agent Docs"
 description  = "Collection marker over the blood_agent books."
 status       = "ok"
 content_type = "hero_collection"
+dependencies = []
+
+[[content]]
+name         = "blood_agent_manual"
+path         = "docs/blood_agent_manual"
+display      = "Blood Agent: Manual"
+description  = "How to work with virtual employees: hire, ask, say yes, trust, duties, the coder, the closed room, costs and the log."
+status       = "ok"
+content_type = "hero_doc"
 dependencies = []
 
 [[content]]

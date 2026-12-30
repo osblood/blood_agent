@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 250" width="960" height="250" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace" role="img" aria-label="A persona becomes an employee, and an employee does tasks">
+<defs><marker id="r" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#ff4258"/></marker><marker id="d" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#c9c3bc"/></marker></defs>
+<rect width="960" height="250" fill="#0a0a0a"/>
+<rect x="20" y="60" width="270" height="150" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="34" y="86" font-size="15" fill="#f4f1ee" font-weight="600">Persona</text>
+<text x="34" y="109" font-size="13" fill="#c9c3bc">the profile of a job</text>
+<text x="34" y="129" font-size="13" fill="#c9c3bc">a folder with files</text>
+<text x="34" y="149" font-size="13" fill="#c9c3bc"></text>
+<text x="34" y="169" font-size="13" fill="#c9c3bc">librarian 1.0.0</text>
+<rect x="345" y="60" width="270" height="150" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
+<text x="359" y="86" font-size="15" fill="#f4f1ee" font-weight="600">Employee</text>
+<text x="359" y="109" font-size="13" fill="#c9c3bc">somebody in that job</text>
+<text x="359" y="129" font-size="13" fill="#c9c3bc">manager, rights, budget</text>
+<text x="359" y="149" font-size="13" fill="#c9c3bc"></text>
+<text x="359" y="169" font-size="13" fill="#c9c3bc">Mira, works for you</text>
+<rect x="670" y="60" width="270" height="150" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="684" y="86" font-size="15" fill="#f4f1ee" font-weight="600">Task</text>
+<text x="684" y="109" font-size="13" fill="#c9c3bc">one piece of work</text>
+<text x="684" y="129" font-size="13" fill="#c9c3bc">steps, costs, answer</text>
+<text x="684" y="149" font-size="13" fill="#c9c3bc"></text>
+<text x="684" y="169" font-size="13" fill="#c9c3bc">0001, done, $0.0032</text>
+<polyline points="290,135 343,135" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="615,135 668,135" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<rect x="20" y="20" width="231" height="24" fill="#ff4258"/>
+<text x="28" y="37" font-size="14" fill="#0a0a0a" font-weight="600">THREE THINGS, THREE LIVES</text>
+<text x="282" y="40" font-size="14" fill="#f4f1ee">hire</text>
+<text x="625" y="40" font-size="14" fill="#f4f1ee">ask</text>
+</svg>

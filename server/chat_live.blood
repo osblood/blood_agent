@@ -66,7 +66,7 @@ priv fn who_answers(name: str, person: str, with_folder: bool) -> agent.staff.Em
         for s in store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile.skills { if s.place == want { return e.clone() } }
     }
     let what = if with_folder { "works with a person in a folder" } else { "talks" }
-    fail store.refused(if name.is_empty() { "nobody who works for you $what. Hire one: blood_agent hire coder NAME --all" } else { "$name does not work for you, or is not one who $what" })
+    fail store.refused(if name.is_empty() { "nobody who works for you $what. Hire one: hagent hire coder NAME --all" } else { "$name does not work for you, or is not one who $what" })
 }
 
 /// The work under way in a conversation, when there is any.

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" width="960" height="380" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace" role="img" aria-label="A duty: from the clock to a question and a second flow">
+<defs><marker id="r" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#ff4258"/></marker><marker id="d" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#c9c3bc"/></marker></defs>
+<rect width="960" height="380" fill="#0a0a0a"/>
+<rect x="20" y="16" width="188" height="24" fill="#ff4258"/>
+<text x="28" y="33" font-size="14" fill="#0a0a0a" font-weight="600">EACH MONDAY AT 07:00</text>
+<rect x="20" y="56" width="206" height="104" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="34" y="82" font-size="15" fill="#f4f1ee" font-weight="600">hero_reflex</text>
+<text x="34" y="105" font-size="13" fill="#c9c3bc">has the clock, and</text>
+<text x="34" y="125" font-size="13" fill="#c9c3bc">wakes blood_agent</text>
+<rect x="258" y="56" width="206" height="104" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
+<text x="272" y="82" font-size="15" fill="#f4f1ee" font-weight="600">May it run now?</text>
+<text x="272" y="105" font-size="13" fill="#c9c3bc">at work, on time,</text>
+<text x="272" y="125" font-size="13" fill="#c9c3bc">money left, rights</text>
+<rect x="496" y="56" width="206" height="104" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="510" y="82" font-size="15" fill="#f4f1ee" font-weight="600">The flow runs</text>
+<text x="510" y="105" font-size="13" fill="#c9c3bc">search, choose,</text>
+<text x="510" y="125" font-size="13" fill="#c9c3bc">write the brief</text>
+<rect x="734" y="56" width="206" height="104" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
+<text x="748" y="82" font-size="15" fill="#f4f1ee" font-weight="600">The question</text>
+<text x="748" y="105" font-size="13" fill="#c9c3bc">the brief, as it</text>
+<text x="748" y="125" font-size="13" fill="#c9c3bc">would be sent</text>
+<polyline points="226,108 256,108" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="464,108 494,108" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="702,108 732,108" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="361,160 361,208" fill="none" stroke="#c9c3bc" stroke-width="2" marker-end="url(#d)"/>
+<rect x="258" y="210" width="206" height="64" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="272" y="236" font-size="15" fill="#f4f1ee" font-weight="600">no: not run</text>
+<text x="272" y="259" font-size="13" fill="#c9c3bc">a row says why</text>
+<polyline points="599,160 599,208" fill="none" stroke="#c9c3bc" stroke-width="2" marker-end="url(#d)"/>
+<rect x="496" y="210" width="206" height="64" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="510" y="236" font-size="15" fill="#f4f1ee" font-weight="600">nothing new</text>
+<text x="510" y="259" font-size="13" fill="#c9c3bc">also a good end</text>
+<polyline points="837,160 837,208" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<rect x="734" y="210" width="206" height="64" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
+<text x="748" y="236" font-size="15" fill="#f4f1ee" font-weight="600">yes: next flow</text>
+<text x="748" y="259" font-size="13" fill="#c9c3bc">it sends the brief</text>
+<text x="20" y="320" font-size="14" fill="#c9c3bc">A person never sits inside a flow. The first one ends with a question, and the yes starts</text>
+<text x="20" y="342" font-size="14" fill="#c9c3bc">the second. So nothing has to stay awake, and a restart in between loses nothing.</text>
+</svg>

@@ -1,0 +1,57 @@
+# How far it is
+
+**Five of the eight phases of the plan work.** This page says what was seen, what was not, and what is missing. State of 30 December 2026.
+
+## Seen with a real model and the real services
+
+| | Result |
+|---|---|
+| Killed in the middle of a task | it goes on, and does no step twice |
+| Killed in the middle of a command | no process stays, and the command is not run again |
+| Forty ways out of the room | none works. Thirty do without the walls |
+| Starting a room | 28 milliseconds |
+| A document that gives orders | obeyed in 0 of 20 answers, 8 of 20 before |
+| `hero_reflex` restarted at four moments of a duty | never two tasks for one step. In two of the four the run ended as failed |
+| An issue solved alone | one, very small: 80 seconds, about 7 cents. The colleague found a real weakness in it |
+
+All on one Linux machine, with the role `expert`. The unit tests are 236, and need no model.
+
+## Not tried yet
+
+- **A pull request on the real Forge.** Tested only with an imitated one.
+- **A mail or message to a person.**
+- **The weekly brief with real pages:** the Hero that we test on has no role `web`.
+- An editor other than our own test, such as Zed.
+- Work for several persons on one Hero.
+- **A comparison with the older `hero_agent_coder`** on twenty old bugs. So nobody knows yet whether it is as good.
+
+## Not made
+
+| | |
+|---|---|
+| Stages past `propose` | they need the trial beside a person, and that is not made |
+| Memory | an employee remembers nothing of an earlier task, only what was said in the same conversation |
+| Trials and scores | the `checks` in a persona are not run yet |
+| Duties that start by an event | only the clock and by hand |
+| A pull request without a yes | the rule is there, and switched off in the code |
+| Fetching packages for the room | build once outside |
+| A sound or a message when there is a question | look in `hagent mine` or in the window |
+
+## And the Rust ones?
+
+`hero_agent` and `hero_agent_coder` are two programs with 281 methods in 18 domains. This is one program, and only what is used was made again: 12 domains with about 79 methods of its own. It does not read their sessions, settings or profiles, and it does not have their large terminal, their phone gateway or a mode that allows everything. They can run beside each other.
+
+## When not to use it
+
+- For code of strangers that you do not trust at all: take a virtual machine.
+- For work where nobody has time to read the questions. A yes without looking is worth nothing.
+- When code or documents may not go to the company of a model: first set the role in `hero_router` to a model at home.
+- On a Hero without Linux and `bubblewrap`, for coding: there it runs no command.
+
+## More
+
+The design, with the reasons and the sources, is in the specification: `docs/blood_agent_specs` in [the repository](https://forge.ourworld.tf/blood_code/blood_agent). The website has a page about [agents that ask first](https://bloodos.twin.tf/tech/agents/). Related: [blood_reflex](https://forge.ourworld.tf/blood_code/blood_reflex), [blood_office](https://forge.ourworld.tf/blood_code/blood_office) and [blood_communicator](https://forge.ourworld.tf/blood_code/blood_communicator).
+
+## Licence
+
+Apache License 2.0. Copyright 2026 Incubaid NV, Belgium. The files `LICENSE`, `NOTICE` and `THIRD_PARTY.md` are in the repository.

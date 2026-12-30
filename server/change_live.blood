@@ -179,7 +179,7 @@ pub fn shown(c: Change) -> Vec<agent.work.Item> needs { agent.Home, agent.Hands,
     out.push(item(if c.proven { "Proof" } else { "NOT PROVEN" }, if tried.is_empty() { "nothing was run" } else { std.text.join(tried, "\n") }))
     out.push(item("What and why", "${c.repo}, from ${agent.cut(c.base_commit, 12)} to ${agent.cut(c.commit, 12)} on ${c.branch}\n${if c.about.is_empty() { "" } else { "for ${c.about}\n" }}${c.text}"))
     let d = diff_of(Between { mirror: mirror.clone(), old: c.base_commit.clone(), new: c.commit.clone() }, "")?
-    out.push(item("Diff: ${c.files} files, +${c.added} -${c.removed}", if d.len() > 60_000 { "${agent.cut(d, 60_000)}\n[${d.len() - 60_000} bytes more: blood_agent change ${c.sid ?? ""} diff]" } else { d }))
+    out.push(item("Diff: ${c.files} files, +${c.added} -${c.removed}", if d.len() > 60_000 { "${agent.cut(d, 60_000)}\n[${d.len() - 60_000} bytes more: hagent change ${c.sid ?? ""} diff]" } else { d }))
     out
 }
 

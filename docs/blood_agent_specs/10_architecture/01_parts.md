@@ -1,6 +1,6 @@
 # The Parts
 
-One program, `blood_agent`, with its schemas, flows and screens inside, as every Hero service in Blood. It listens only on `rpc_bin.sock`.
+One program, `hagent`, with its schemas, flows and screens inside, as every Hero service in Blood. It listens only on `rpc_bin.sock`.
 
 ```text
 blood_agent/

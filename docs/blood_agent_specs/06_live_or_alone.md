@@ -45,7 +45,7 @@ In hero_agent_coder, being away meant that everything was allowed. That is under
 
 ## Hiring without ceremony
 
-Nobody wants to fill in a form to ask a question about a folder. So `blood_agent` in a folder hires, the first time, **your own coder**: from the persona `coder`, reporting to you, with the standard budget. Its skill `work_along` starts at `propose`, not at `observe`, because you are there and see what it does. The skill `fix_issue`, where you are not, starts at `observe` like every other.
+Nobody wants to fill in a form to ask a question about a folder. So `hagent talk` in a folder hires, the first time, **your own coder**: from the persona `coder`, reporting to you, with the standard budget. Its skill `work_along` starts at `propose`, not at `observe`, because you are there and see what it does. The skill `fix_issue`, where you are not, starts at `observe` like every other.
 
 What it learns beside you helps it when it works alone: the notes are of the employee, not of the session.
 

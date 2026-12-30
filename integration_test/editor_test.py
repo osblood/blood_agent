@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An editor for a test: it speaks ACP with the installed blood_agent, in a small repository with a bug.
+"""An editor for a test: it speaks ACP with the installed hagent, in a small repository with a bug.
 
    editor_test.py BINARY REPOSITORY. Prints what it saw; stops with 1 when something is wrong."""
 import json, os, queue, subprocess, sys, threading, time

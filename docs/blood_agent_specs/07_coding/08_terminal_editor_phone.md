@@ -4,9 +4,9 @@ All of them are only windows. The work is in the server, and goes on when the wi
 
 | Window | How | When |
 |---|---|---|
-| **a script, a flow** | `blood_agent ask --json`, or `task_start` | first |
-| **the Navigator, an editor** | `blood_agent acp` | first |
-| **a plain terminal** | `blood_agent talk` in a folder | first |
+| **a script, a flow** | `hagent ask --json`, or `task_start` | first |
+| **the Navigator, an editor** | `hagent acp` | first |
+| **a plain terminal** | `hagent talk` in a folder | first |
 | the happ "Staff" | hview | with the other screens |
 | a full terminal interface | | after counting |
 | phone | the list "For you" | later |
@@ -24,20 +24,20 @@ ACP is a protocol between editors and coding agents. The editor starts a program
 | `session/set_mode` | `chat_posture`: look, ask, work |
 | `session/cancel` | `task_stop` |
 
-`blood_agent acp` holds nothing. It opens a session at `rpc_bin.sock` as the person who started it, and translates. An editor sends its own MCP servers along; they are not used, and the first message says so. **A window that closes gives no answer:** the question stays in "For you".
+`hagent acp` holds nothing. It opens a session at `rpc_bin.sock` as the person who started it, and translates. An editor sends its own MCP servers along; they are not used, and the first message says so. **A window that closes gives no answer:** the question stays in "For you".
 
 ## The terminal
 
 ```bash
 cd ~/hero/code/blood_planner
-blood_agent talk                          # with your coder, in this folder
-blood_agent talk --posture look           # it only looks
-blood_agent ask Kim "why is this test slow?" --in .   # one answer, and out
-blood_agent ask Kim "..." --in . --json   # one line for a script
-blood_agent mine                          # what waits for your yes
+hagent talk                          # with your coder, in this folder
+hagent talk --posture look           # it only looks
+hagent ask Kim "why is this test slow?" --in .   # one answer, and out
+hagent ask Kim "..." --in . --json   # one line for a script
+hagent mine                          # what waits for your yes
 ```
 
-Without arguments `blood_agent` shows its help, as each of our programs does.
+Without arguments `hagent` shows its help, as each of our programs does.
 
 The terminal is plain: lines that scroll, the text as it comes, one line per tool, a diff in colour, a question with yes, no and why. What you type while it works goes to the work; `/stop`, `/undo`, `/look`, `/ask`, `/work` and `/quit` are for you. That is about a hundred lines, not 35,000. The large interface of today has a lot, and we do not know which parts people use. That is part of open question 1.
 

@@ -17,7 +17,7 @@ service = "hero_reflex"
 service = "hero_system_sal"
 
 [[programs]]
-name = "blood_agent"
+name = "hagent"
 kind = "daemon"
 dir  = "server"
 line = "The server (--server) and the command line."

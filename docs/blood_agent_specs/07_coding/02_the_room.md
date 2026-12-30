@@ -32,9 +32,9 @@
 With `bubblewrap`, a small program that uses the walls the Linux kernel has. blood_agent makes the argument list itself, in the package `room`, which can do nothing else, and starts it. **When the room cannot be made, the command is not run.** There is no way without it.
 
 ```bash
-blood_agent places          # the folders that are open
-blood_agent room 0101       # what a command there can reach, and the exact command line
-blood_agent room-try        # forty ways to get out, tried now, on this machine
+hagent places          # the folders that are open
+hagent room 0101       # what a command there can reach, and the exact command line
+hagent room-try        # forty ways to get out, tried now, on this machine
 ```
 
 - **Our own file tools run in a room too.** So a link that leads out leads nowhere, for them as for a command. There is no check that somebody could be quicker than.

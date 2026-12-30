@@ -111,7 +111,7 @@ Column gap=4 padding=5
                     Button "Resume" size=sm disabled=resume.running
                         on click: resume(sid=e.employee_sid)
             empty
-                Text "Nobody works here. In a terminal: blood_agent hire librarian Mira" tone=mut
+                Text "Nobody works here. In a terminal: hagent hire librarian Mira" tone=mut
         Row
             Button "Stop everybody" tone=danger disabled=stop_all.running
                 on click: stop_all()

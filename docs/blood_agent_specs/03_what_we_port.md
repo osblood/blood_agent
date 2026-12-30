@@ -80,6 +80,26 @@ This is about both programs, hero_agent and hero_agent_coder. The three tables o
 | Moving old folders and old settings | 2,000 lines | Nothing old is kept working |
 | `[runs]` in a persona: what a Hero installs | hero_personas | That is a recipe for a machine, not a person. It should have a file of its own |
 
+## Compared method by method
+
+We went through all 281 methods of the two, 216 of hero_agent and 65 of hero_agent_coder. The tables above name most of them. These were still missing, and this is where they go:
+
+| What | hero_agent or hero_agent_coder | In blood_agent |
+|---|---|---|
+| Deleting a conversation | `conversation_delete`, a trash with 7 methods | **Port:** `chat_delete`, for good. `chat_archive` is for who may want it back |
+| Giving a picture or a file with a question | parts of `message_send` | **Port:** an `Item` in `chat_say`, with `kind` and `location`. For a picture the role `vision` answers |
+| `@name` for a file, `/name` for a command | `mention_list`, `slash_command_list` | **Port, in the terminal and the screen:** a file becomes an `Item`, and `/name` starts a skill of that name |
+| Making the context shorter when you ask | `connection_compact` | **Port:** it happens by itself, and `/compact` in the terminal does it now |
+| Another folder beside the first | `connection_add_dir` | **Redesign:** the `Room` of the workspace names every folder. More folders is a new workspace, because it is more rights |
+| Thinking harder, another model | `connection_set_effort`, `connection_set_aiconfig` | **Open:** [question 6](14_open_questions.md) |
+| Projects: chats, files and folders that belong together | 16 methods | **Leave out:** a folder is a workspace, and what the agent must know is knowledge of the persona. The files are in hero_code or blood_office |
+| Another try from an earlier message | `connection_branch`, `conversation_fork` | **Leave out at first:** `task_again` repeats the last question, and `undo_to` gives the files back |
+| Searching in conversations | `connection_search`, `message_search` | `task_search`: each answer is a task |
+| What a conversation did | `receipt_get`, `connection_outcomes` | `task_steps` and `audit_search` |
+| Conversations of Claude Code | `conversation_import_claude` | **Leave out:** nothing old is read |
+| Extensions and hooks of others | 3 methods | **Leave out:** a file in a repository cannot give rights |
+| A better prompt, a next question, reporting a mistake in the program | `prompt_improve`, `next_suggest`, `issue_report` | **Leave out:** nobody but its own screens calls them |
+
 ## What this means for who uses the two today
 
 **One tool replaces two, but not on one day.** blood_agent has its own name and its own methods, and does not read the old sessions, settings or profiles.

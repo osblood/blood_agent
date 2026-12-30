@@ -9,7 +9,7 @@
 | May a coder make its own copies of repositories? | **Yes, when it works alone.** Made and removed by the tool, never in `~/hero/code`. Beside you it works in your checkout | you, December 2026 |
 | May this repo be public? | **Yes.** Everybody who can sign in to our Forge can read it | you, December 2026 |
 
-## Five questions for you
+## Six questions for you
 
 Each with what we propose. Until you answer, the book follows the proposal.
 
@@ -20,6 +20,7 @@ Each with what we propose. Until you answer, the book follows the proposal.
 | 3 | **What may shadowing see?** | only mail, only with the consent of the person who is followed, and no list for the manager. For people in service, ask for legal advice before the first use | hero_router would have to pass on what people do |
 | 4 | **How does somebody hear that there is a question?** hero_communicator has notifications and does not run here; blood_communicator has none | the screen "For you" first, and ask for notifications in blood_communicator | mail to outside, or another channel |
 | 5 | **Which personas first?** | the coder beside you in phase 3, Market Researcher in 4, the coder alone in 5, Mail Assistant in 7. Then two of the 18 of today, chosen after question 1 | another example in the plan |
+| 6 | **May you choose the model, or how hard it thinks, in a conversation?** In both old agents you can. Here the persona names what it needs, and the Hero chooses the model | yes, in a conversation only: one of the roles that the persona allows, for the next answer. Never for work that runs alone, because its score is for one model | without it: `/model` in the terminal does not exist, and somebody who wants more changes the persona |
 
 ## A pull request without a yes
 

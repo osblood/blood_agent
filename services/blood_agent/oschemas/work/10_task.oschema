@@ -8,7 +8,7 @@ TaskSource = "person" | "duty" | "flow" | "employee" | "shadow"
 # Something a task made or used
 Item = {
   name:     str
-  kind:     str     # document | mail | page | file | row | text
+  kind:     str     # document | mail | page | file | picture | row | text
   location: str     # <service>.<domain>.<sid>, or https
   text:     str     # ""=see location; max 64 KiB
 }

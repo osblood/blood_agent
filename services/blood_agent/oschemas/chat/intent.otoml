@@ -69,3 +69,11 @@ purposes = [
   "let it only look, not change anything",
   "ask me before each edit",
 ]
+
+[[method]]
+name    = "chat_delete"
+summary = "Delete a conversation for good, with its messages."
+purposes = [
+  "delete this chat",
+  "remove what I talked about with the coder last week",
+]

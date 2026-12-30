@@ -1,6 +1,6 @@
 # The Schemas
 
-The files are in `services/blood_agent/oschemas`: 12 domains, 21 stored types, 78 methods of our own. The generator makes 315 methods from it, with the usual ones for stored types.
+The files are in `services/blood_agent/oschemas`: 12 domains, 21 stored types, 79 methods of our own. The generator makes 316 methods from it, with the usual ones for stored types.
 
 **What was tested:** `oschema ids` and `oschema gen` accept them, and `blood check` accepts the 5,900 lines of Blood that come out, with version 0.0.26. `lab tools intent check` finds no error in the `intent.otoml` files. It does warn that they are shorter than its target, and that the generated methods have no sentences yet.
 

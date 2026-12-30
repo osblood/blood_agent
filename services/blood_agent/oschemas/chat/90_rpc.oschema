@@ -39,4 +39,5 @@ service ChatApi {
   chat_read(req: ReadReq)              -> [Message] @readonly       # oldest first
   chat_mine(archived: bool)            -> [Conversation] @readonly  # newest first
   chat_archive(conversation_sid: str)  -> Conversation
+  chat_delete(conversation_sid: str)   -> bool                      # its messages and tasks too, for good; the audit keeps what was done, without the text
 }

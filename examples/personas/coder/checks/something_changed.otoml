@@ -1,0 +1,5 @@
+O:
+kind   = "command"
+text   = "Is any file changed?"
+rule   = "test -n \"$(git status --porcelain)\""
+blocks = true

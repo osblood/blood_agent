@@ -1,9 +1,31 @@
-/// The rules of `quality` that its schema cannot say. This file is yours: `oschema` made it once.
-///
-/// `fn before(mut x: Self) fails { rpcbin.Fault }` looks at a row before it is written: it refuses
-/// the row, or puts it right. `store.Rules` has the others. Without them a type has only the rules of the schema.
+/// The rules of `quality` that its schema cannot say.
 namespace agent.quality
 
-impl store.Rules for Case {}
-impl store.Rules for Check {}
+impl store.Rules for Case {
+    fn before(mut x: Case) fails { rpcbin.Fault } {
+        if !agent.is_name(x.name) { fail store.refused("name: small letters, digits and _, and a letter first") }
+        if store.is_blank(x.persona) || store.is_blank(x.skill) { fail store.refused("a case is for a skill of a persona") }
+        if x.must.is_empty() && x.must_not.is_empty() { fail store.refused("must: at least one check, or a method in must_not. Else every answer is good") }
+    }
+}
+
+impl store.Rules for Check {
+    fn before(mut x: Check) fails { rpcbin.Fault } { let why = wrong_check(x); if !why.is_empty() { fail store.refused(why) } }
+}
 impl store.Rules for Verdict {}
+
+/// What is wrong with a check, or nothing.
+pub fn wrong_check(x: Check) -> str {
+    if !agent.is_name(x.name) { return "name: small letters, digits and _, and a letter first" }
+    if x.sample_pct == 0 || x.sample_pct > 100 { return "sample_pct: 1 to 100" }
+    match x.kind {
+        .Rule => { let why = gate.wrong_rule(x.rule, "task"); if !why.is_empty() { return "rule: $why" } },
+        .Command => if store.is_blank(x.rule) { return "rule: a command line" },
+        .Call => if x.rule != LINKS { return "rule: only $LINKS, which is called for each link in the answer" },
+        .Model => if !x.rule.is_empty() { return "rule: a model answers `text`, so this stays empty" },
+        .Person => if x.blocks { return "blocks: a person looks afterwards, so this cannot hold the work back. What must be asked first is a stage" },
+    }
+    ""
+}
+
+pub const LINKS: str = "hero_router.aimodels.ai_web_fetch"

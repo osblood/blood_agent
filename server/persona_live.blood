@@ -35,6 +35,8 @@ pub fn load(files: PersonaFiles, by: str, collection: str) -> PersonaVersion nee
     row.status = p.status
     row.collection = collection.clone()
     let _ = store.set<Persona>(row)?
+    agent.quality.take_files(p.name, files)?
+    for s in p.skills { for c in s.checks { if agent.quality.check_named(c)? is .None { fail store.refused("skills.${s.name}: there is no check $c. Put it in checks/$c.otoml") } } }
     kept
 }
 
@@ -45,10 +47,10 @@ pub fn files_of(folder: str) -> PersonaFiles needs { std.sys.Fs } fails { rpcbin
     let out = Map.new<str, str>()
     let root = std.sys.Fs.resolve(folder) catch { std.sys.IoError { kind, .. } => fail cannot(folder, "$kind") }
     for name in ["persona.otoml", "instructions.md", "avatar.svg"] { read_in(root, name, mut out)? }
-    for sub in ["skills", "knowledge"] {
+    for (sub, tail) in [("skills", ".md"), ("knowledge", ".md"), ("checks", ".otoml"), ("cases", ".otoml")] {
         if !(std.sys.Fs.exists("$root/$sub") ?? false) { continue }
         let all = std.sys.Fs.list("$root/$sub") catch { std.sys.IoError { kind, .. } => fail cannot("$folder/$sub", "$kind") }
-        for e in all { if e.name.ends_with(".md") && !e.name.starts_with(".") { read_in(root, "$sub/${e.name}", mut out)? } }
+        for e in all { if e.name.ends_with(tail) && !e.name.starts_with(".") { read_in(root, "$sub/${e.name}", mut out)? } }
     }
     PersonaFiles { files: out }
 }

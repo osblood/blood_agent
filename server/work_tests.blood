@@ -9,7 +9,7 @@ layer agent.Model.Script(script: std.sync.Mutex<Script>): agent.Model needs { st
     fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault } {
         let r = script.with { mut s => s.asked.push(args.clone()); let i = s.asked.len() - 1; if i < s.replies.len() { s.replies[i].clone() } else { Reply { text: "I have nothing more to say" } } }
         if r.ms > 0 && (try std.tasks.sleep(std.time.millis(r.ms))) is .Err(_) { fail rpcbin.Fault { status: 8, code: -1, text: "cancelled" } }
-        let call = models.AiCallRecord { call_id: args.call_id.clone(), kind: .Completion, model_id: "test", status: if r.error.is_empty() { .Ok } else { .Failed }, started_at: rpcbin.Time { secs: 0 }, cost_usd: r.usd, input_tokens: 10, output_tokens: 5, error: r.error.clone() }
+        let call = models.AiCallRecord { call_id: args.call_id.clone(), kind: .Completion, model_id: "model_of_${args.name}", status: if r.error.is_empty() { .Ok } else { .Failed }, started_at: rpcbin.Time { secs: 0 }, cost_usd: r.usd, input_tokens: 10, output_tokens: 5, error: r.error.clone() }
         models.AiChatResult { call, text: r.text.clone(), tool_calls: [models.AiToolCall { id: "", name: agent.spoken(c.0), arguments: c.1.clone() } for c in r.calls] }
     }
 }

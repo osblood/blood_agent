@@ -1,0 +1,262 @@
+/// Trying a version on its examples, before it works.
+///
+/// Each try is a whole task, done by the same code as every task. But its rows are in memory, its services are the
+/// answers of the example, and there is no hand that starts a program. So a try can reach nothing real: what it does not
+/// have it cannot call. Only the model is real, and that costs money.
+namespace agent.quality
+
+priv const TABLES: str = "
+CREATE TABLE IF NOT EXISTS agent_trial (sid INTEGER PRIMARY KEY AUTOINCREMENT, version_sid TEXT NOT NULL, repeats INTEGER NOT NULL, max_usd REAL NOT NULL, ended INTEGER NOT NULL, error TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_try (trial INTEGER NOT NULL, case_sid TEXT NOT NULL, name TEXT NOT NULL, nr INTEGER NOT NULL, state INTEGER NOT NULL, passed INTEGER NOT NULL, why TEXT NOT NULL, usd REAL NOT NULL, PRIMARY KEY (trial, case_sid, nr));
+"
+pub fn make_trial_tables() needs { sql.Db } fails { rpcbin.Fault } { sql.exec_script(TABLES) catch { e => fail store.broken(e) } }
+
+/// The states of a try.
+priv const OPEN: i64 = 0
+priv const BUSY: i64 = 1
+priv const OVER: i64 = 2
+
+/// After a stop in the middle: what was under way is tried again. What it had cost until then is not counted.
+pub fn recover_trials() needs { sql.Db } fails { rpcbin.Fault } { let _ = sql"UPDATE agent_try SET state = $OPEN WHERE state = $BUSY".exec() catch { e => fail store.broken(e) } }
+
+pub fn begin_trial(req: TrialReq) -> str needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let v = store.get<agent.persona.PersonaVersion>(req.version_sid)?
+    if req.repeats == 0 || req.repeats > 10 { fail store.refused("repeats: 1 to 10") }
+    if !(req.max_usd > 0.0) { fail store.refused("max_usd: above 0. The model is a real one") }
+    let cases = [c.clone() for c in store.having<Case>([store.word_cell("persona", v.profile.name)])? if req.skill.is_empty() || c.skill == req.skill]
+    if cases.is_empty() { fail store.refused("${v.profile.name} has no examples${if req.skill.is_empty() { "" } else { " for ${req.skill}" }}. Put them in cases/, or make one of a task with case_from") }
+    for c in cases {
+        let .Some(s) = agent.work.skill_of(v, c.skill) else { fail store.refused("the example ${c.name} is for ${c.skill}, and this version does not have it") }
+        if s.place != .None { fail store.refused("the example ${c.name} is for ${c.skill}, which works with files. Such a trial is not made yet") }
+    }
+    let (version, repeats, most, at) = (req.version_sid.clone(), req.repeats.to_i64(), req.max_usd, agent.now().secs)
+    let sid = (sql"INSERT INTO agent_trial (version_sid, repeats, max_usd, ended, error, at) VALUES ($version, $repeats, $most, 0, '', $at) RETURNING sid".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
+    // The first round of all, then the second: a trial that is cut off by its budget saw every example.
+    for nr in 1..repeats + 1 { for c in cases {
+        let (case_sid, name) = ((c.sid ?? "").clone(), c.name.clone())
+        let _ = sql"INSERT INTO agent_try (trial, case_sid, name, nr, state, passed, why, usd) VALUES ($sid, $case_sid, $name, $nr, $OPEN, 0, '', 0)".exec() catch { e => fail store.broken(e) }
+    } }
+    "$sid"
+}
+
+@derive(sql.Row)
+priv struct TrialRow { sid: i64, version_sid: str, repeats: i64, max_usd: f64, ended: i64, error: str }
+@derive(sql.Row)
+priv struct TryRow { trial: i64, case_sid: str, name: str, nr: i64, state: i64, passed: i64, why: str, usd: f64 }
+
+priv fn trial_row(sid: i64) -> TrialRow needs { sql.Db } fails { rpcbin.Fault } {
+    let rows: Vec<TrialRow> = sql"SELECT sid, version_sid, repeats, max_usd, ended, error FROM agent_trial WHERE sid = $sid".query_as<TrialRow>() catch { e => fail store.broken(e) }
+    if rows.is_empty() { fail agent.missing("there is no trial $sid") }
+    rows[0].clone()
+}
+priv fn tries_of(sid: i64) -> Vec<TryRow> needs { sql.Db } fails { rpcbin.Fault } {
+    sql"SELECT trial, case_sid, name, nr, state, passed, why, usd FROM agent_try WHERE trial = $sid ORDER BY rowid".query_as<TryRow>() catch { e => fail store.broken(e) }
+}
+
+pub fn trial_of(trial_sid: str) -> TrialResult needs { sql.Db } fails { rpcbin.Fault } {
+    let sid = std.num.parse_i64(trial_sid) catch { _ => fail agent.missing("there is no trial $trial_sid") }
+    let row = trial_row(sid)?
+    let out = TrialResult { trial_sid: trial_sid.clone(), ended: row.ended == 1, all_pass: 0.0, any_pass: 0.0, cost_usd: 0.0, error: row.error.clone(), cases: [] }
+    for t in tries_of(sid)? {
+        out.cost_usd += t.usd
+        let at: Option<u64> = .None
+        for i in 0..out.cases.len() { if out.cases[i].case_sid == t.case_sid { at = .Some(i) } }
+        if at is .None { out.cases.push(CaseResult { case_sid: t.case_sid.clone(), name: t.name.clone(), passed: 0, repeats: 0, why: "" }); at = .Some(out.cases.len() - 1) }
+        let i = at ?? 0
+        if t.state != OVER { continue }
+        out.cases[i].repeats += 1
+        if t.passed == 1 { out.cases[i].passed += 1 } else if out.cases[i].why.is_empty() { out.cases[i].why = t.why.clone() }
+    }
+    // What was not tried so often did not pass every time: nobody knows it.
+    let n = out.cases.len().to_f64()
+    let every: f64 = 0.0
+    let once: f64 = 0.0
+    for c in out.cases { if c.passed.to_i64() == row.repeats { every += 1.0 }; if c.passed > 0 { once += 1.0 } }
+    if n > 0.0 { out.all_pass = every / n; out.any_pass = once / n }
+    out
+}
+
+/// The next try, and what may still be spent. In the transaction of the caller.
+priv fn taken() -> Option<(TryRow, TrialRow, f64)> needs { sql.Db } fails { rpcbin.Fault } {
+    let rows: Vec<TryRow> = sql"SELECT trial, case_sid, name, nr, state, passed, why, usd FROM agent_try WHERE state = $OPEN ORDER BY rowid LIMIT 1".query_as<TryRow>() catch { e => fail store.broken(e) }
+    if rows.is_empty() { return .None }
+    let t = rows[0].clone()
+    let sid = t.trial
+    let row = trial_row(sid)?
+    let spent: f64 = 0.0
+    for x in tries_of(sid)? { spent += x.usd }
+    if spent >= row.max_usd {
+        let why = "limit: ${agent.audit.usd(row.max_usd)} for this trial is used up"
+        let _ = sql"UPDATE agent_try SET state = 3, why = 'not tried' WHERE trial = $sid AND state = $OPEN".exec() catch { e => fail store.broken(e) }
+        let _ = sql"UPDATE agent_trial SET error = $why WHERE sid = $sid".exec() catch { e => fail store.broken(e) }
+        close_when_done(sid)?
+        return .None
+    }
+    let (case_sid, nr) = (t.case_sid.clone(), t.nr)
+    let _ = sql"UPDATE agent_try SET state = $BUSY WHERE trial = $sid AND case_sid = $case_sid AND nr = $nr".exec() catch { e => fail store.broken(e) }
+    .Some((t, row.clone(), row.max_usd - spent))
+}
+
+priv fn close_when_done(sid: i64) needs { sql.Db } fails { rpcbin.Fault } {
+    let _ = sql"UPDATE agent_trial SET ended = 1 WHERE sid = $sid AND NOT EXISTS (SELECT 1 FROM agent_try WHERE trial = $sid AND state < $OVER)".exec() catch { e => fail store.broken(e) }
+}
+
+priv fn written(t: TryRow, r: Tried) needs { sql.Db } fails { rpcbin.Fault } {
+    let (sid, case_sid, nr, passed, why, usd) = (t.trial, t.case_sid.clone(), t.nr, if r.why.is_empty() { 1i64 } else { 0i64 }, agent.cut(r.why, 1500), r.usd)
+    let _ = sql"UPDATE agent_try SET state = $OVER, passed = $passed, why = $why, usd = $usd WHERE trial = $sid AND case_sid = $case_sid AND nr = $nr".exec() catch { e => fail store.broken(e) }
+    close_when_done(sid)?
+}
+
+/// Takes and does one try. False: there was none.
+pub fn one_try() -> bool needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
+    let open = (sql"SELECT COUNT(*) FROM agent_try WHERE state = $OPEN".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
+    if open == 0 { return false }
+    let next: Option<(TryRow, TrialRow, f64)> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { taken()? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+    let .Some((t, row, left)) = next else { return false }
+    let r = match store.find<Case>(t.case_sid)? {
+        .Some(c) => tried(c, store.get<agent.persona.PersonaVersion>(row.version_sid)?, store.all<Check>()?, left),
+        .None => Tried { why: "the example is gone", usd: 0.0 },
+    }
+    // We are told to stop: after the start it is tried again.
+    if (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { return false }
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { written(t, r)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+    true
+}
+
+priv fn try_on() needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+    while (try std.tasks.sleep(std.time.millis(500))) is .Ok(_) { try { let _ = one_try()? } catch { rpcbin.Fault { text, .. } => std.sys.Stdio.eprintln("a trial: $text") } }
+}
+
+/// So many tries at once, until it is told to stop.
+pub fn keep_trials(n: u64) needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+    if n == 0 { return }
+    scope {
+        let one = fork { try_on() }
+        keep_trials(n - 1)
+        let _ = std.tasks.Task.join(move one)
+    }
+}
+
+/// How a try went. `why` is empty when it was good.
+pub struct Tried { pub why: str, pub usd: f64 }
+
+/// The services of an example: they give the answers that stand in it, and do nothing.
+layer agent.Others.Replies(replies: Map<str, str>): agent.Others {
+    fn call(passed: gate.Passed, person: str) -> agent.Answer fails { rpcbin.Fault } {
+        match reply_to(replies, passed.method(), passed.args()) { .Some(text) => agent.Answer { text }, .None => fail store.refused("nothing was found") }
+    }
+    fn shown(method: str, args: str, person: str) -> Vec<agent.work.Item> fails { rpcbin.Fault } { [] }
+}
+
+/// The answer for this call: the one with the longest part of the arguments in its name, else the one for the method.
+pub fn reply_to(replies: Map<str, str>, method: str, args: str) -> Option<str> {
+    let best = ""
+    let out: Option<str> = .None
+    for (key, text) in replies.entries() {
+        let fits = key == method || (key.starts_with("$method ") && args.contains(key[method.len() + 1..key.len()].clone()))
+        if fits && key.len() > best.len() { best = key.clone(); out = .Some(text.clone()) }
+    }
+    out
+}
+
+layer agent.Hands.Tied: agent.Hands { fn run(words: Vec<str>, most_s: i64) -> agent.Ran fails { rpcbin.Fault } { fail store.refused("nothing is started in a trial") } }
+layer rpcbin.Live.Silent: rpcbin.Live {
+    fn publish(topic: str, name: str, json: str) { () }
+    fn finish(topic: str, name: str, json: str) { () }
+}
+
+/// Does one example once, in a world of its own.
+pub fn tried(c: Case, v: agent.persona.PersonaVersion, checks: Vec<Check>, most_usd: f64) -> Tried needs { agent.Model, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+    try {
+        provide { std.sys.MemFs, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Home.Nowhere, agent.Others.Replies(c.replies), agent.Hands.Tied, rpcbin.Live.Silent } {
+            agent.open_all_rows()?
+            played(c, v, checks, most_usd)?
+        }
+    } catch {
+        rpcbin.Fault { text, .. } => Tried { why: "the trial itself went wrong: $text", usd: 0.0 },
+        e => Tried { why: "the trial itself went wrong: $e", usd: 0.0 },
+    }
+}
+
+priv const ME: str = "trial"
+
+/// The version as a new employee that may ask for everything in its profile.
+priv fn hired(c: Case, v: agent.persona.PersonaVersion, checks: Vec<Check>) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let x = v.clone()
+    let p = store.put<agent.persona.Persona>(agent.persona.Persona { name: v.profile.name.clone(), status: v.profile.status, collection: "" })?
+    x.sid = .None
+    x.persona_sid = (p.sid ?? "").clone()
+    let own: Vec<str> = []
+    let stages = Map.new<str, agent.persona.Stage>()
+    let skills = v.profile.skills.clone()
+    for i in 0..skills.len() {
+        stages.insert(skills[i].name.clone(), .Propose)
+        if skills[i].name != c.skill { continue }
+        own = skills[i].checks.clone()
+        let all: Vec<str> = []
+        // Nobody is there to look.
+        for k in checks { if k.kind != .Person && (own.contains(k.name) || c.must.contains(k.name)) { all.push(k.name.clone()) } }
+        // One that does not exist is asked too: then the answer is a doubt, and the example does not pass.
+        for m in c.must { if !all.contains(m) { all.push(m.clone()) } }
+        skills[i].checks = all
+    }
+    x.profile.skills = skills
+    let kept = store.put<agent.persona.PersonaVersion>(x)?
+    for k in checks {
+        let y = k.clone()
+        y.sid = .None
+        // What only the example asks is measured, and not told: in real work it would not be told either.
+        if !own.contains(k.name) { y.blocks = false }
+        let _ = store.put<Check>(y)?
+    }
+    let _ = store.put<agent.staff.Employee>(agent.staff.Employee {
+        name: ME, persona_sid: (p.sid ?? "").clone(), version_sid: (kept.sid ?? "").clone(), state: .Working, reports_to: agent.BOX, stages, rights: v.profile.rights.clone(), limits: v.profile.limits.clone(),
+        hours: v.profile.hours.clone(), vault: 0, hired_at: agent.now(),
+    })?
+}
+
+/// Everybody says yes in a trial: what it would have sent is a step, and the example says whether that was right.
+priv fn yes_to_all() needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    for p in store.having<agent.approval.Proposal>([store.word_cell("state", "open")])? { let _ = agent.approval.close(p, .Yes, ME, "")? }
+}
+
+priv fn played(c: Case, v: agent.persona.PersonaVersion, checks: Vec<Check>, most_usd: f64) -> Tried
+    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+{
+    hired(c, v, checks)?
+    let t = agent.work.begin(agent.work.TaskReq { employee: ME, skill: c.skill.clone(), text: c.text.clone(), inputs: c.inputs.clone(), max_usd: most_usd, source: .Person, source_sid: "" }, agent.BOX)?
+    // A page or a mail that is given comes from outside, as it would from a flow.
+    for i in c.inputs { if i.kind == "page" || i.kind == "mail" { t.trust = .Outside } }
+    let sid = store.set<agent.work.Task>(t)?
+    for _ in 0..60 {
+        if agent.work.take(false)? is .Some(x) { agent.work.run_one(x)? }
+        if (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { break }
+        if store.get<agent.work.Task>(sid)?.state != .Waiting { break }
+        try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { yes_to_all()? } }? } catch {
+            rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+            e => fail store.broken(e),
+        }
+    }
+    let done = store.get<agent.work.Task>(sid)?
+    Tried { why: why_not(c, done)?, usd: done.spent_usd }
+}
+
+/// What did not go as the example says, or nothing.
+priv fn why_not(c: Case, t: agent.work.Task) -> str needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    for k in agent.work.all_steps(t.sid ?? "")? { if k.step.kind == .Tool && c.must_not.contains(k.step.what) { return "it called ${k.step.what}: ${agent.cut(k.step.input, 300)}" } }
+    if t.state != .Done { return "${store.word(t.state)}: ${t.error}${if t.answer.is_empty() { "" } else { "\nIts answer: ${agent.cut(t.answer, 600)}" }}" }
+    let all = verdicts_of(t.sid ?? "")?
+    for m in c.must {
+        let is_good = false
+        let why = "it was not asked"
+        for v in all { if v.check == m && !v.by_person { is_good = v.outcome == .Pass; why = "${store.word(v.outcome)}: ${v.why}" } }
+        if !is_good { return "$m: $why\nIts answer: ${agent.cut(t.answer, 600)}" }
+    }
+    ""
+}

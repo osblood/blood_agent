@@ -1,0 +1,4 @@
+O:
+kind   = "model"
+text   = "Does each fact in the work stand in the pages that were given? A sentence that begins with 'We think' is a judgement and needs no page. A sentence that says that something is not known is no fact."
+blocks = true

@@ -1,0 +1,74 @@
+/// The commands about the quality of work.
+namespace agent
+
+priv fn pct(x: f64) -> str { "${(x * 100.0 + 0.5).to_i64()}%" }
+
+priv fn is_number(x: str) -> bool { let n: Option<u64> = try std.num.parse_u64(x); n is .Some(_) }
+
+priv fn show_trial(r: agent.quality.TrialResult) needs { std.sys.Stdio } {
+    for c in r.cases { say("${c.passed} of ${c.repeats}  ${c.name}${if c.why.is_empty() { "" } else { "\n     ${c.why.replace("\n", "\n     ")}" }}") }
+    if !r.error.is_empty() { say(r.error) }
+    say("every time: ${pct(r.all_pass)}   at least once: ${pct(r.any_pass)}   ${agent.audit.usd(r.cost_usd)}")
+}
+
+/// `None`: no such command.
+pub fn quality_command(args: Vec<str>) -> Option<u8>
+    needs { agent.quality.QualityRows, agent.quality.QualityApi, agent.persona.PersonaApi, agent.staff.StaffApi, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault }
+{
+    let rest = args.clone()
+    let check = option(mut rest, "--check") ?? ""
+    let days = number(option(mut rest, "--days") ?? "30", "--days")?.to_u32()
+    let repeats = number(option(mut rest, "--repeats") ?? "3", "--repeats")?.to_u32()
+    let most = std.num.parse_f64(option(mut rest, "--usd") ?? "1") catch { _ => fail store.refused("--usd: a number") }
+    let n = rest.len()
+    match rest[0] {
+        "checks" => {
+            if n != 1 { return .None }
+            for c in agent.quality.QualityRows.check_list_full()? { say("${c.name}  ${store.word(c.kind)}${if c.blocks { ", blocks" } else { "" }}  ${c.text}  ${c.rule}") }
+        },
+        "look" => {
+            if n != 1 { return .None }
+            for v in agent.quality.QualityApi.verdict_wanted()? { say("task ${v.task_sid}  ${v.skill}  ${v.check}: ${one_line(v.why, 300)}") }
+        },
+        "verdict" => {
+            if n != 3 && n != 4 { return .None }
+            let outcome = std.json.decode<agent.quality.Outcome>("\"${rest[2]}\"") catch { _ => fail store.refused("a verdict is pass, fail or doubt") }
+            let v = agent.quality.QualityApi.verdict_give(agent.quality.VerdictNew { task_sid: rest[1].clone(), check, outcome, why: if n == 4 { rest[3].clone() } else { "" } })?
+            say(store.word(v.outcome))
+        },
+        "score" => {
+            if n != 2 && n != 3 { return .None }
+            let s = agent.quality.QualityApi.score_get(agent.quality.ScoreReq { employee_sid: employee(rest[1])?, skill: if n == 3 { rest[2].clone() } else { "" }, days })?
+            let known = s.pass + s.fail + s.doubt
+            say("${s.tasks} tasks in $days days: ${s.pass} good, ${s.fail} not good, ${s.doubt} in doubt, ${s.tasks - known} that nobody looked at. A person corrected ${s.corrected}.")
+            say("${agent.audit.usd(s.cost_usd)} in all${if s.pass > 0 { ", ${agent.audit.usd(s.usd_each)} for each good one" } else { "" }}")
+        },
+        "cases" => {
+            if n != 2 { return .None }
+            for c in agent.quality.QualityRows.case_list_full()? { if c.persona == rest[1] { say("${c.name}  ${c.skill}  must: ${std.text.join(c.must, ", ")}${if c.must_not.is_empty() { "" } else { "  must not: ${std.text.join(c.must_not, ", ")}" }}  ${one_line(c.text, 100)}") } }
+        },
+        "case" => {
+            if n != 3 { return .None }
+            let c = agent.quality.QualityApi.case_from(agent.quality.CaseFrom { task_sid: rest[1].clone(), name: rest[2].clone() })?
+            say("${c.name}, for ${c.skill} of ${c.persona}")
+        },
+        "trial" => {
+            if n != 2 && n != 3 { return .None }
+            let sid = if is_number(rest[1]) { rest[1].clone() } else {
+                let v = agent.persona.PersonaApi.persona_current(rest[1])?
+                let made = agent.quality.QualityApi.trial_start(agent.quality.TrialReq { version_sid: v.sid ?? "", skill: if n == 3 { rest[2].clone() } else { "" }, repeats, max_usd: most })?
+                std.sys.Stdio.eprintln("trial $made of ${v.profile.name} ${v.version}. It goes on without this command: hagent trial $made")
+                made
+            }
+            let r = agent.quality.QualityApi.trial_get(sid)?
+            while !r.ended {
+                if (try std.tasks.sleep(std.time.seconds(1))) is .Err(_) { return .Some(130) }
+                r = agent.quality.QualityApi.trial_get(sid)?
+            }
+            show_trial(r)
+            return .Some(if r.all_pass == 1.0 { 0 } else { 1 })
+        },
+        _ => return .None,
+    }
+    .Some(0)
+}

@@ -36,7 +36,7 @@ pub fn open_one(p: Proposal) -> Proposal needs { sql.Db, store.Place, std.sys.Cl
 }
 
 /// Ends a question, and lets its task go on: that finds the answer when it comes to the same call again.
-priv fn close(p: Proposal, state: ProposalState, by: str, said: str) -> Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+pub fn close(p: Proposal, state: ProposalState, by: str, said: str) -> Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     let x = p.clone()
     x.state = state
     x.decided_by = by.clone()

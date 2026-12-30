@@ -40,11 +40,11 @@ cd ~/hero/code/blood_planner && hagent talk     # code together, in this folder
 
 ## How far it is
 
-Early. **Phases 1 to 5 of the eight of [the plan](docs/blood_agent_specs/13_the_plan.md) are made:** reading, writing after a yes, coding beside you, duties by the clock, and a coder that solves an issue alone, proves the fix on a clean copy, lets a colleague look, and asks you.
+Early. **Phases 1 to 6 of the eight of [the plan](docs/blood_agent_specs/13_the_plan.md) are made:** reading, writing after a yes, coding beside you, duties by the clock, and a coder that solves an issue alone, proves the fix on a clean copy, lets a colleague look, and asks you. Work is checked before it goes out, and a new version of an employee is tried on examples first.
 
 - **No pull request was made on the real Forge yet,** and nothing was sent to a person.
 - It was not compared with `hero_agent_coder` yet. It is to replace that and `hero_agent`; it does not read their data.
-- Nobody comes past the stage `propose`. Memory, trials and learning beside a person are not made. A method that is not made says so.
+- Nobody comes past the stage `propose`. Memory and learning beside a person are not made. A method that is not made says so.
 - The web needs a role `web` in `hero_router`. The weekly brief was not tried with real pages.
 
 ## The code

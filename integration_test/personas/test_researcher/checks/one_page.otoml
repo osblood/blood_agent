@@ -1,0 +1,5 @@
+O:
+kind   = "rule"
+text   = "Has the brief at most 450 words?"
+rule   = "task.words <= 450"
+blocks = true

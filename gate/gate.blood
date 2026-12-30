@@ -113,15 +113,18 @@ pub fn right_for(rights: Vec<Right>, method: str, effect: Effect) -> Option<Righ
 }
 
 /// Whether a condition holds. What cannot be read or computed, or is no plain yes, does not hold.
-priv fn holds(only_if: str, args: str) -> bool {
-    let v = std.json.Value.parse(args) ?? std.json.Value.Null
-    let n = cel.parse(only_if, 32) catch { cel.CelError { .. } => return false }
+priv fn holds(only_if: str, args: str) -> bool { match rule_says(only_if, "args", args) { .Ok(yes) => yes, .Err(_) => false } }
+
+/// What a rule says of a JSON value, which it knows as `name`. An error when that is no plain yes or no.
+pub fn rule_says(rule: str, name: str, json: str) -> Result<bool, str> {
+    let v = std.json.Value.parse(json) ?? std.json.Value.Null
+    let n = cel.parse(rule, 32) catch { cel.CelError { message, .. } => return .Err("it cannot be read: $message") }
     let values = cel.Values.empty()
-    values.set("args", v)
+    values.set(name, v)
     let e = cel.Evaluator.new(MOST_COST)
-    match e.run(values, n) catch { cel.CelError { .. } => return false } {
-        .Val { value } => value.as_bool() ?? false,
-        .Absent { .. } => false,
+    match e.run(values, n) catch { cel.CelError { message, .. } => return .Err("it cannot be computed: $message") } {
+        .Val { value } => match value.as_bool() { .Some(b) => .Ok(b), .None => .Err("it says neither yes nor no") },
+        .Absent { what } => .Err("there is no $what"),
     }
 }
 
@@ -129,11 +132,14 @@ priv fn holds(only_if: str, args: str) -> bool {
 priv const MOST_COST: u64 = 100_000
 
 /// What is wrong with a condition, before anybody uses it. Empty: it can be read, and only looks at `args`.
-pub fn wrong_condition(only_if: str) -> str {
-    let n = cel.parse(only_if, 32) catch { cel.CelError { message, .. } => return "it cannot be read: $message" }
+pub fn wrong_condition(only_if: str) -> str { wrong_rule(only_if, "args") }
+
+/// The same for a rule over something else than `args`.
+pub fn wrong_rule(rule: str, name: str) -> str {
+    let n = cel.parse(rule, 32) catch { cel.CelError { message, .. } => return "it cannot be read: $message" }
     let refs = cel.references(n)
-    for r in refs { if r.root != "args" { return "it can only look at `args`, not at `${r.root}`" } }
-    if refs.is_empty() { return "it does not look at `args`, so it says nothing about the call" }
+    for r in refs { if r.root != name { return "it can only look at `$name`, not at `${r.root}`" } }
+    if refs.is_empty() { return "it does not look at `$name`, so it says nothing about it" }
     ""
 }
 

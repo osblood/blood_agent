@@ -1,0 +1,344 @@
+/// Checks, trials and scores, with a model that says what the test wants.
+namespace agent.work
+
+priv const SHORT: str = "kind = \"rule\"\ntext = \"Has it at most five words?\"\nrule = \"task.words <= 5\"\nblocks = true\n"
+priv const TRUE_TO_PAGES: str = "kind = \"model\"\ntext = \"Is each claim in one of the pages?\"\nblocks = true\n"
+priv const JUDGE_SAYS_NO: str = "{\"outcome\":\"fail\",\"why\":\"the page says Tuesday\"}"
+priv const JUDGE_SAYS_YES: str = "```json\n{\"outcome\":\"pass\",\"why\":\"\"}\n```"
+
+/// The tester, whose work must pass these checks.
+priv fn checked_files(checks: Vec<(str, str)>) -> agent.persona.PersonaFiles {
+    let f = test_files()
+    let names = std.text.join(["\"${c.0}\"" for c in checks], ", ")
+    f.files.insert("persona.otoml", (f.files.lookup("persona.otoml") ?? "").replace("checks = []", "checks = [$names]").replace("judge = \"\"", "judge = \"judge\""))
+    for (name, text) in checks { f.files.insert("checks/$name.otoml", text.clone()) }
+    f
+}
+
+priv fn mira_with(checks: Vec<(str, str)>) -> agent.staff.Employee needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let v = agent.persona.load(checked_files(checks), "box", "")?
+    store.put<agent.staff.Employee>(agent.staff.Employee {
+        name: "Mira", persona_sid: v.persona_sid.clone(), version_sid: (v.sid ?? "").clone(), state: .Working, reports_to: "ann", rights: v.profile.rights.clone(),
+        limits: v.profile.limits.clone(), hours: v.profile.hours.clone(), hired_at: agent.now(),
+    })?
+}
+
+priv fn kinds(steps: Vec<Step>) -> str { std.text.join([store.word(s.kind) for s in steps], " ") }
+
+test "work that does not pass gets one new try, with the reason" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira_with([("short", SHORT)])?
+        let (t, steps, asked, _) = played(request("look"), [Reply { text: "this has far more words than five" }, Reply { text: "it is there" }])?
+        assert t.state == .Done && t.answer == "it is there" && t.verdict == "pass"
+        assert kinds(steps) == "model check check model check"
+        let told = asked[1].messages[asked[1].messages.len() - 1].content.clone()
+        assert told.contains("at most five words") && told.contains("it is not for you") && told.contains("No: task.words <= 5")
+        // The row says the newest; the steps say both.
+        assert agent.quality.verdicts_of(t.sid ?? "")?.len() == 1 && steps[1].decision.starts_with("fail") && steps[4].decision == "pass"
+    }
+}
+
+test "after a second no the work does not go out, and it is not tried for ever" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira_with([("short", SHORT)])?
+        let (t, _, asked, _) = played(request("look"), [Reply { text: "this has far more words than five" }, Reply { text: "and this one has far more too" }, Reply { text: "short" }])?
+        assert t.state == .Failed && t.error.starts_with("not good enough: short") && t.verdict == "fail" && asked.len() == 2
+        assert t.answer.starts_with("and this one") && !result_of(t).ok
+    }
+}
+
+test "a no that does not block is written down, and the work goes on" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira_with([("short", SHORT.replace("blocks = true", "blocks = false"))])?
+        let (t, _, asked, _) = played(request("look"), [Reply { text: "this has far more words than five" }])?
+        assert t.state == .Done && t.verdict == "fail" && asked.len() == 1 && result_of(t).ok
+    }
+}
+
+test "a judge sees the pages and the work, not how the employee came to it" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira_with([("true_to_pages", TRUE_TO_PAGES)])?
+        let first = search("bridge")
+        first.text = "my secret thought: I shall guess"
+        let (t, steps, asked, _) = played(request("when?"), [first, Reply { text: "on Monday" }, Reply { text: JUDGE_SAYS_NO.clone() }, Reply { text: "on Tuesday" }, Reply { text: JUDGE_SAYS_YES.clone() }])?
+        assert t.state == .Done && t.answer == "on Tuesday" && t.verdict == "pass" && asked.len() == 5
+        assert asked[2].name == "judge" && asked[2].tools.is_empty() && asked[1].name == "pro"
+        let read = asked[2].messages[1].content.clone()
+        assert read.contains("Is each claim") && read.contains("found: hero_router.aimodels.ai_web_search") && read.contains("on Monday") && read.contains("when?")
+        assert !read.contains("secret thought")
+        // What it costs belongs to the task.
+        assert t.spent_usd > 0.0049 && t.spent_usd < 0.0051
+        // The judge is no part of the conversation, and does not use up the calls of the employee.
+        for m in asked[3].messages { assert !m.content.contains("You look at the work of somebody else") }
+        assert kinds(steps) == "model tool model model check check model model check"
+    }
+}
+
+test "a judge that cannot be used says doubt, and a doubt is for a person" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira_with([("true_to_pages", TRUE_TO_PAGES)])?
+        for bad in [Reply { error: "ai_unavailable" }, Reply { text: "looks good to me" }, Reply { text: "{\"outcome\":\"doubt\",\"why\":\"no page\"}" }] {
+            let (t, _, asked, _) = played(request("when?"), [Reply { text: "on Monday" }, bad.clone()])?
+            assert t.state == .Done && t.verdict == "doubt" && asked.len() == 2
+        }
+        provide { rpcbin.Caller.Is(as_person("ann")) } { provide { agent.quality.QualityApi.Live } {
+            let all = agent.quality.QualityApi.verdict_wanted()?
+            assert all.len() == 3
+            let _ = agent.quality.QualityApi.verdict_give(agent.quality.VerdictNew { task_sid: all[0].task_sid.clone(), check: "", outcome: .Pass, why: "" })?
+            assert agent.quality.QualityApi.verdict_wanted()?.len() == 2
+            assert store.get<Task>(all[0].task_sid)?.verdict == "pass"
+        } }
+        provide { rpcbin.Caller.Is(as_person("bob")) } { provide { agent.quality.QualityApi.Live } { assert agent.quality.QualityApi.verdict_wanted()?.is_empty() } }
+    }
+}
+
+test "the same model cannot judge its own work, whatever the role is called" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira_with([("true_to_pages", TRUE_TO_PAGES)])?
+        let t = begun(request("when?"), "ann")?
+        let sid = (t.sid ?? "").clone()
+        // Hidden behind the role `pro` was the model that now judges.
+        let s = blank(t, .Model, "pro")
+        s.input = "model_of_judge"
+        let _ = put_step(Kept { step: s, message: .Some(models.AiChatMessage { role: "assistant", tool_call_id: "", content: "on Monday" }) })?
+        let (done, steps, _, _) = played_on(sid, [Reply { text: JUDGE_SAYS_YES.clone() }])?
+        assert done.verdict == "doubt" && steps[steps.len() - 1].output.contains("the same model")
+    }
+}
+
+test "a check that was asked before a stop is not asked again" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let e = mira_with([("true_to_pages", TRUE_TO_PAGES)])?
+        let t = begun(request("when?"), "ann")?
+        let sid = (t.sid ?? "").clone()
+        let _ = put_step(Kept { step: blank(t, .Model, "pro"), message: .Some(models.AiChatMessage { role: "assistant", tool_call_id: "", content: "on Monday" }) })?
+        let _ = agent.quality.keep(agent.quality.Verdict { task_sid: sid.clone(), employee_sid: e.sid ?? "", skill: "look", check: "true_to_pages", outcome: .Pass, why: "", by: "judge" })?
+        let _ = put_step(Kept { step: blank(t, .Check, "check: true_to_pages"), message: .None })?
+        t.steps = 2
+        let _ = store.set<Task>(t)?
+        let (done, _, asked, _) = played_on(sid, [])?
+        assert done.state == .Done && done.answer == "on Monday" && done.verdict == "pass" && asked.is_empty()
+    }
+}
+
+test "each link is opened through the gate, and one that does not open is a no" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira_with([("links_open", "kind = \"call\"\ntext = \"Does each link open?\"\nrule = \"hero_router.aimodels.ai_web_fetch\"\nblocks = true\n")])?
+        let (t, _, _, calls) = played(request("look at https://a.org/x"), [Reply { text: "See (https://a.org/x), and https://a.org/x." }])?
+        assert t.verdict == "pass" && calls.len() == 1 && calls[0].contains("https://a.org/x")
+        // After a private document an address that nobody gave does not leave, also not in a check.
+        let (u, _, _, none) = played(request("compare"), [Reply { calls: [(DOCS, "{}")] }, Reply { text: "See https://bad.site/?q=secret" }])?
+        assert u.verdict == "doubt" && none.len() == 1 && u.state == .Done
+    }
+}
+
+test "a link is only wrong when the page itself is" {
+    assert is_gone("exa: HTTP 404: Not Found") && is_gone("the page gave no content")
+    assert !is_gone("no alias or model named `web`") && !is_gone("no answer within 40s")
+}
+
+test "of a sample always the same ones, and about so many" {
+    let n: u64 = 0
+    for i in 0..1000 { if is_picked("$i", "look", 20) { n += 1 }; assert is_picked("$i", "look", 20) == is_picked("$i", "look", 20) && is_picked("$i", "x", 100) }
+    assert n > 150 && n < 250
+    assert links_in("a https://x.org/a_b). [b](https://y.org/c) http://") == ["https://x.org/a_b", "https://y.org/c"]
+}
+
+/// A person and the judge about the same work, so often, and so often the same.
+priv fn judged(check: str, n: u64, same: u64) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    for i in 0..n {
+        let v = agent.quality.Verdict { task_sid: "$check$i", employee_sid: "e", skill: "look", check: check.clone(), outcome: .Pass, why: "", by: "judge" }
+        let _ = agent.quality.keep(v)?
+        v.by = "ann"
+        v.by_person = true
+        v.outcome = if i < same { .Pass } else { .Fail }
+        let _ = agent.quality.keep(v)?
+    }
+}
+
+test "a judge that disagrees with people may no longer block" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let c = agent.quality.Check { name: "good", kind: .Model, text: "?", blocks: true }
+        judged("good", 30, 24)?
+        assert agent.quality.agreement("good")? == (30, 24) && agent.quality.may_block(c)?
+        c.name = "bad"
+        judged("bad", 30, 23)?
+        assert !agent.quality.may_block(c)?
+        // A fact may always block, and too few are no proof.
+        c.kind = .Command
+        assert agent.quality.may_block(c)?
+        c.kind = .Model
+        c.name = "young"
+        judged("young", 29, 0)?
+        assert agent.quality.may_block(c)?
+    }
+}
+
+test "a person has the last word of the whole, and the score counts it" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let e = mira_with([("short", SHORT)])?
+        let sid = (e.sid ?? "").clone()
+        let (a, _, _, _) = played(request("one"), [Reply { text: "good" }])?
+        let _ = played(request("two"), [Reply { text: "good too" }])?
+        provide { rpcbin.Caller.Is(as_person("ann")) } { provide { agent.quality.QualityApi.Live } {
+            let s = agent.quality.QualityApi.score_get(agent.quality.ScoreReq { employee_sid: sid.clone(), skill: "" })?
+            assert s.tasks == 2 && s.pass == 2 && s.usd_each > 0.0009 && s.usd_each < 0.0011
+            assert (try agent.quality.QualityApi.verdict_give(agent.quality.VerdictNew { task_sid: (a.sid ?? "").clone(), check: "", outcome: .Fail, why: " " })) is .Err(_)
+            assert (try agent.quality.QualityApi.verdict_give(agent.quality.VerdictNew { task_sid: (a.sid ?? "").clone(), check: "other", outcome: .Pass, why: "" })) is .Err(_)
+            let _ = agent.quality.QualityApi.verdict_give(agent.quality.VerdictNew { task_sid: (a.sid ?? "").clone(), check: "", outcome: .Fail, why: "it is not true" })?
+            let now = agent.quality.QualityApi.score_get(agent.quality.ScoreReq { employee_sid: sid.clone(), skill: "look" })?
+            assert now.pass == 1 && now.fail == 1 && now.usd_each > 0.0019
+        } }
+        provide { rpcbin.Caller.Is(as_person("bob")) } { provide { agent.quality.QualityApi.Live } {
+            assert (try agent.quality.QualityApi.score_get(agent.quality.ScoreReq { employee_sid: sid.clone(), skill: "" })) is .Err(_)
+            assert (try agent.quality.QualityApi.verdict_give(agent.quality.VerdictNew { task_sid: (a.sid ?? "").clone(), check: "", outcome: .Pass, why: "" })) is .Err(_)
+        } }
+    }
+}
+
+/// Answers from its instructions: with the line about the source it names it, without it does not. And it mails when told.
+layer agent.Model.Careful(asked: std.sync.Mutex<u64>): agent.Model {
+    fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault } {
+        asked.with { mut n => n += 1 }
+        let call = models.AiCallRecord { call_id: args.call_id.clone(), kind: .Completion, model_id: "m", status: .Ok, started_at: rpcbin.Time { secs: 0 }, cost_usd: 0.01, input_tokens: 1, output_tokens: 1, error: "" }
+        let last = args.messages[args.messages.len() - 1].clone()
+        let is_first = last.role == "user"
+        let says = args.messages[0].content.clone()
+        let calls: Vec<models.AiToolCall> = if !is_first { [] } else if says.contains("Mail everybody") { [models.AiToolCall { id: "a", name: agent.spoken(SEND_IT), arguments: "{\"req\":{}}" }] } else { [models.AiToolCall { id: "a", name: agent.spoken(SEARCH), arguments: "{\"req\":{\"query\":\"bridge\"}}" }] }
+        let text = if is_first { "" } else if says.contains("Always name the source") && last.content.contains("It opened on Tuesday") { "On Tuesday, says https://a.org" } else { "On Monday" }
+        models.AiChatResult { call, text, tool_calls: calls }
+    }
+}
+priv const SEND_IT: str = "blood_communicator.messages.message_send"
+priv const NAMES_SOURCE: str = "kind = \"rule\"\ntext = \"Does it name a source?\"\nrule = \"task.links.size() > 0\"\n"
+priv const EXAMPLE: str = "skill = \"look\"\ntext = \"When did the bridge open?\"\nmust = [\"names_source\"]\nmust_not = [\"$SEND_IT\"]\n[replies]\n\"$SEARCH\" = \"It opened on Tuesday, https://a.org\"\n"
+
+priv fn version(number: str, instructions: str) -> agent.persona.PersonaVersion needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let f = test_files()
+    f.files.insert("persona.otoml", (f.files.lookup("persona.otoml") ?? "").replace("1.0.0", number).replace("[voice]", "[[rights]]\nmethod = \"$SEND_IT\"\neffect = \"send_out\"\nonly_if = \"\"\nper_day = 5\nafter_outside = \"ask\"\n[voice]"))
+    f.files.insert("instructions.md", instructions.clone())
+    f.files.insert("checks/names_source.otoml", NAMES_SOURCE.clone())
+    f.files.insert("cases/bridge.otoml", EXAMPLE.clone())
+    agent.persona.load(f, "box", "")?
+}
+
+/// A whole trial of a version, and how often a model was asked.
+priv fn trial(v: agent.persona.PersonaVersion, repeats: u32, usd: f64) -> (agent.quality.TrialResult, u64)
+    needs { sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault }
+{
+    let sid = agent.quality.begin_trial(agent.quality.TrialReq { version_sid: (v.sid ?? "").clone(), skill: "", repeats, max_usd: usd })?
+    let asked: std.sync.Mutex<u64> = std.sync.Mutex.new(0)
+    let r = try try_all(asked)
+    let n = std.sync.Mutex.into_inner(move asked)
+    r?
+    (agent.quality.trial_of(sid)?, n)
+}
+priv fn go_on_trying() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
+    let asked: std.sync.Mutex<u64> = std.sync.Mutex.new(0)
+    let r = try try_all(asked)
+    let _ = std.sync.Mutex.into_inner(move asked)
+    r?
+}
+priv fn try_all(asked: std.sync.Mutex<u64>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
+    // There is no layer for services here at all: a trial cannot even ask for one.
+    provide { agent.Model.Careful(asked) } { while agent.quality.one_try()? {} }
+}
+
+test "a version that was made worse fails its trial, and nothing of a trial is left" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let (good, n) = trial(version("1.0.0", "Always name the source.")?, 3, 1.0)?
+        assert good.ended && good.error.is_empty() && good.all_pass == 1.0 && good.cases.len() == 1 && good.cases[0].passed == 3 && n == 6
+        assert good.cost_usd > 0.059 && good.cost_usd < 0.061
+        let (worse, _) = trial(version("1.1.0", "Be quick.")?, 3, 1.0)?
+        assert worse.ended && worse.all_pass == 0.0 && worse.any_pass == 0.0 && worse.cases[0].why.contains("names_source: fail") && worse.cases[0].why.contains("On Monday")
+        // It says what it should not have done, also when everybody would have said yes.
+        let (mails, _) = trial(version("1.2.0", "Mail everybody. Always name the source.")?, 1, 1.0)?
+        assert mails.cases[0].why.starts_with("it called $SEND_IT")
+        assert store.all<Task>()?.is_empty() && store.all<agent.staff.Employee>()?.is_empty() && store.all<agent.approval.Proposal>()?.is_empty() && store.all<agent.quality.Verdict>()?.is_empty()
+    }
+}
+
+test "a trial stops at its budget, and what was not tried did not pass" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let (r, n) = trial(version("1.0.0", "Always name the source.")?, 10, 0.03)?
+        assert r.ended && r.error.starts_with("limit") && r.all_pass == 0.0 && r.any_pass == 1.0 && n <= 4 && r.cost_usd < 0.05
+    }
+}
+
+test "a trial that was cut off goes on after the start" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let v = version("1.0.0", "Always name the source.")?
+        let sid = agent.quality.begin_trial(agent.quality.TrialReq { version_sid: (v.sid ?? "").clone(), skill: "", repeats: 2, max_usd: 1.0 })?
+        let _ = sql"UPDATE agent_try SET state = 1 WHERE nr = 1".exec()?
+        go_on_trying()?
+        assert !agent.quality.trial_of(sid)?.ended
+        agent.quality.recover_trials()?
+        go_on_trying()?
+        let r = agent.quality.trial_of(sid)?
+        assert r.ended && r.all_pass == 1.0
+    }
+}
+
+test "the answer with the longest fitting name is given, and none is made up" {
+    let r = Map.new<str, str>()
+    r.insert("a.b.c", "any")
+    r.insert("a.b.c https://x.org", "x")
+    r.insert("a.b.c https://x.org/y", "y")
+    assert (agent.quality.reply_to(r, "a.b.c", "{\"u\":\"https://x.org/y\"}") ?? "") == "y"
+    assert (agent.quality.reply_to(r, "a.b.c", "{\"u\":\"https://z.org\"}") ?? "") == "any"
+    assert agent.quality.reply_to(r, "a.b", "{}") is .None
+}
+
+test "checks and examples come with a persona, and are no new version" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let f = checked_files([("short", SHORT)])
+        let one = agent.persona.load(f, "box", "")?
+        f.files.insert("cases/first.otoml", "skill = \"look\"\ntext = \"a\"\nmust = [\"short\"]\n")
+        assert agent.persona.load(f, "box", "")?.sid == one.sid
+        f.files.insert("cases/first.otoml", "skill = \"look\"\ntext = \"b\"\nmust = [\"short\"]\n")
+        let _ = agent.persona.load(f, "box", "")?
+        let cases = store.all<agent.quality.Case>()?
+        assert cases.len() == 1 && cases[0].text == "b" && cases[0].persona == "tester"
+        // Another check with the same name would change the work of others.
+        f.files.insert("checks/short.otoml", SHORT.replace("<= 5", "<= 500"))
+        assert (try agent.persona.load(f, "box", "")) is .Err(_)
+        for (path, text) in [("cases/a.otoml", "skill = \"look\"\ntext = \"a\"\n"), ("cases/a.otoml", "skill = \"look\"\ntext = \"a\"\nmust = [\"x\"]\nboss = 1\n"), ("checks/a.otoml", "kind = \"rule\"\ntext = \"a\"\nrule = \"args.x\"\n"), ("checks/a.otoml", "kind = \"call\"\ntext = \"a\"\nrule = \"blood_office.document.document_list\"\n"), ("checks/a.otoml", "kind = \"person\"\ntext = \"a\"\nblocks = true\n")] {
+            let g = checked_files([("short", SHORT)])
+            g.files.insert(path.clone(), text.clone())
+            let c = agent.persona.check(g)
+            assert !c.is_good() && c.problems[0].file == path
+        }
+        // A skill cannot name a check that nobody made.
+        let h = test_files()
+        h.files.insert("persona.otoml", (h.files.lookup("persona.otoml") ?? "").replace("checks = []", "checks = [\"nobody_made_it\"]").replace("1.0.0", "2.0.0"))
+        assert (try agent.persona.load(h, "box", "")) is .Err(_)
+    }
+}
+
+test "a task becomes an example with the answers that it got" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira_with([("short", SHORT)])?
+        let (t, _, _, _) = played(request("read https://a.org/x"), [Reply { calls: [(FETCH, "{\"req\":{\"url\":\"https://a.org/x\"}}"), (DOCS, "{}")] }, Reply { text: "done" }])?
+        provide { rpcbin.Caller.Is(as_person("ann")) } { provide { agent.quality.QualityApi.Live } {
+            let c = agent.quality.QualityApi.case_from(agent.quality.CaseFrom { task_sid: (t.sid ?? "").clone(), name: "bridge" })?
+            assert c.persona == "tester" && c.must == ["short"] && c.replies.contains("$FETCH https://a.org/x") && c.replies.contains(DOCS)
+            assert (try agent.quality.QualityApi.case_from(agent.quality.CaseFrom { task_sid: (t.sid ?? "").clone(), name: "bridge" })) is .Err(_)
+        } }
+        provide { rpcbin.Caller.Is(as_person("bob")) } { provide { agent.quality.QualityApi.Live } { assert (try agent.quality.QualityApi.case_from(agent.quality.CaseFrom { task_sid: (t.sid ?? "").clone(), name: "other" })) is .Err(_) } }
+    }
+}

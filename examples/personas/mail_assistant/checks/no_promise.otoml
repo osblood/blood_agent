@@ -1,0 +1,4 @@
+O:
+kind   = "model"
+text   = "Is the draft free of every promise of a price, a date or a payment that the person did not make themselves?"
+blocks = true

@@ -10,7 +10,7 @@ Check = {
   name:       str @nonblank @index @unique  # [a-z][a-z0-9_]*
   kind:       CheckKind
   text:       str @nonblank                 # the question
-  rule:       str                           # command: a command line, {test}=Workspace.test; rule: CEL over `task`; call: a method; else ""
+  rule:       str                           # command: a command line, {test}=Workspace.test; rule: CEL over `task`; call: a method that is called for each link; else ""
   blocks:     bool                          # true=the work does not go out on a no
   sample_pct: u32 = 100                     # person: of how many tasks, 1..100
 }
@@ -24,8 +24,10 @@ Verdict = {
   skill:        str @index
   check:        str @index
   outcome:      Outcome @index
+  blocked:      bool                        # true=the work did not go out because of it
   why:          str
-  by:           str                         # user_key | model alias | rule
+  by:           str                         # user_key | model alias | rule; ""=a person still has to look
+  by_person:    bool
 }
 
 # Case [rootobject]
@@ -36,7 +38,7 @@ Case = {
   name:      str @nonblank
   text:      str @nonblank                  # the assignment
   inputs:    [work:Item]
-  replies:   {str: str}                     # method → answer it gets; nothing real is called
+  replies:   {str: str}                     # method, or method and a part of its arguments → answer it gets; nothing real is called
   must:      [str]                          # Check.name
   must_not:  [str]                          # methods that may not be called
 }

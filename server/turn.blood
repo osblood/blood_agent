@@ -80,6 +80,7 @@ priv fn end_in(sid: str, state: TaskState, answer: str, error: str, last: Option
     t.answer = answer.clone()
     t.error = error.clone()
     t.ended_at = .Some(agent.now())
+    t.verdict = agent.quality.verdict_of(sid)?
     agent.approval.drop_of(sid)?
     agent.workspace.stop_all_of(sid)?
     let done = store.put<Task>(t)?
@@ -114,6 +115,8 @@ priv fn ask(t: Task, e: agent.staff.Employee, args: models.AiChatArgs, what: str
         .Ok(x) => {
             let a = x.clone()
             s.call_id = a.call.call_id.clone()
+            // Which model it really was: a role can be another one tomorrow.
+            s.input = a.call.model_id.clone()
             s.cost_usd = a.call.cost_usd
             bill = .Some(Bill { alias: q.name.clone(), tokens_in: a.call.input_tokens.to_u64(), tokens_out: a.call.output_tokens.to_u64() })
             if a.call.status == .Failed || !a.call.error.is_empty() { s.error = if a.call.error.is_empty() { "the model failed" } else { a.call.error.clone() } }
@@ -485,9 +488,9 @@ priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
             s.output = "the model gave no answer"
             return if record(Kept { step: s, message: .Some(user("Your answer was empty. Go on with the work, or give your answer now.")) }, .None)? { .Again } else { .Over }
         }
-        if t.answer_shape.is_empty() { return if end(sid, .Done, text, "", .Some(talk.last))? { .Over } else { .Again } }
+        if t.answer_shape.is_empty() { return finish(t, job, steps, text, talk)? }
         match in_shape(t.answer_shape, text) {
-            .Ok(json) => return if end(sid, .Done, json, "", .Some(talk.last))? { .Over } else { .Again },
+            .Ok(json) => return finish(t, job, steps, json, talk)?,
             .Err(why) => {
                 for k in steps { if k.step.kind == .Check && k.step.what == "the form of the answer" { let _ = end(sid, .Failed, text, "the answer does not have the form that was asked for: $why", .None)?; return .Over } }
                 let s = blank(t, .Check, "the form of the answer")

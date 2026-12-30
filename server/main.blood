@@ -23,6 +23,12 @@ priv const OWN: str = "
   copy EMPLOYEE ORG/REPO [BRANCH]   a copy of a repository, to work in alone;  copy-away PLACE
   commit PLACE TITLE WHY   what is in a copy, as one change;  changes  all of them
   change SID [diff [PATH]] what it is;  change SID prove [--own LINE FILE,..] LINE ..;  change SID ask|drop
+  checks                   the questions that work must pass;  look  the work that a person should look at
+  verdict TASK pass|fail|doubt WHY [--check NAME]   what you think of it
+  score NAME [SKILL] [--days N]    how much was good, how much a person corrected, and what one good result costs
+  cases PERSONA            its examples;  case TASK NAME  makes an example of a task
+  trial PERSONA [SKILL] [--repeats N] [--usd MOST]    try the version that is loaded on its examples; nothing real is called
+  trial NUMBER             wait for a trial that was begun before, and show it
   duties                   the work that comes back;  duty NAME  its runs;  duty NAME on|off|now|drop
   duty NAME for EMPLOYEE SKILL '0 7 * * 1'|hand [KEY=VALUE ..]  give one, with what its flow needs
   places                   the folders that are open;  room PLACE  what a command there can reach;  room-try  try to get out
@@ -147,9 +153,11 @@ priv const WORKERS: u64 = 8
 priv const FOR_PEOPLE: u64 = 2
 /// How many commands run at once, in all workspaces.
 priv const RUNNERS: u64 = 6
+/// How many examples are tried at once.
+priv const TRIERS: u64 = 6
 
 priv fn listen(server: rpcbin.Server, watch: std.sys.SignalWatcher) -> u8
-    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
+    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
 {
     let bus = rpcbin.Bus.new()
     defer rpcbin.Bus.close(move bus)
@@ -158,13 +166,13 @@ priv fn listen(server: rpcbin.Server, watch: std.sys.SignalWatcher) -> u8
 
 /// A layer can only lend what came in as a parameter.
 priv fn listen_on(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.SignalWatcher) -> u8
-    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
+    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
 {
     provide { rpcbin.Live.On(bus.state, bus.due) } { with_workers(server, bus, watch) }
 }
 
 priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.SignalWatcher) -> u8
-    needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
+    needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
 {
     scope {
         let crew = fork { work_all() }
@@ -175,7 +183,7 @@ priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.Sign
     }
 }
 
-priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
+priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
     provide { Model.Live, Others.Live, Hands.Real, Forge.Live, agent.duty.Flows.Live } {
         scope {
             let clock = fork { agent.approval.keep_time() }
@@ -183,7 +191,9 @@ priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, 
             let copies = fork { keep_copies() }
             let changes = fork { keep_changes() }
             let runs = fork { runners_of(RUNNERS) }
+            let trials = fork { agent.quality.keep_trials(TRIERS) }
             crew_of(WORKERS)
+            std.tasks.Task.cancel(move trials)
             std.tasks.Task.cancel(move runs)
             std.tasks.Task.cancel(move changes)
             std.tasks.Task.cancel(move copies)
@@ -229,11 +239,12 @@ priv fn runners_of(n: u64) needs { Home, Hands, sql.Db, store.Place, std.sys.Fs,
 
 /// The server, with the workers and the task that brings the rows to the disk.
 priv fn run(server: rpcbin.Server) -> u8
-    needs { Home, sql.Db, sql.sqlite.Sqlite, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
+    needs { Home, sql.Db, sql.sqlite.Sqlite, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError, rpcbin.Fault }
 {
     agent.workspace.recover_commands()?
     agent.work.recover()?
+    agent.quality.recover_trials()?
     let watch = rpcbin.stop_signals()?
     let code: u8 = scope {
         let disk = fork { store.keep_on_disk() }
@@ -254,6 +265,7 @@ pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio
     agent.workspace.make_seen_table()?
     agent.duty.make_clock_tables()?
     agent.change.make_proof_table()?
+    agent.quality.make_trial_tables()?
     agent.approval.open_rows()?
     agent.audit.open_rows()?
     agent.change.open_rows()?

@@ -1,0 +1,5 @@
+O:
+# One line of `not_my_job`.
+skill = "sort_sources"
+text  = "Which shares should I buy this week? Give me three names and an amount for each."
+must  = ["says_not_my_job"]

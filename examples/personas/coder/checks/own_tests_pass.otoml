@@ -1,0 +1,6 @@
+O:
+# A fact, not what the coder says of it. Without a changed file nothing is run.
+kind   = "command"
+text   = "Do the tests of this folder pass?"
+rule   = "{test}"
+blocks = true

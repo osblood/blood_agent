@@ -102,9 +102,12 @@ priv fn employee(name: str) -> str needs { agent.staff.StaffApi } fails { rpcbin
     fail missing("nobody here is called $name")
 }
 
+priv const ABOUT_QUALITY: [str; 7] = ["checks", "look", "verdict", "score", "cases", "case", "trial"]
+priv fn is_about_quality(word: str) -> bool { for w in ABOUT_QUALITY { if w == word { return true } }; false }
+
 /// `None`: no such command.
 priv fn own(args: Vec<str>) -> Option<u8>
-    needs { agent.change.ChangeRows, agent.change.ChangeApi, agent.duty.DutyApi, agent.persona.PersonaRows, agent.persona.PersonaApi, agent.staff.StaffApi, agent.work.WorkApi, agent.audit.AuditApi, agent.approval.ApprovalApi, agent.chat.ChatApi, agent.workspace.WorkspaceApi, agent.work.WorkRows, std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { rpcbin.Fault }
+    needs { agent.quality.QualityRows, agent.quality.QualityApi, agent.change.ChangeRows, agent.change.ChangeApi, agent.duty.DutyApi, agent.persona.PersonaRows, agent.persona.PersonaApi, agent.staff.StaffApi, agent.work.WorkApi, agent.audit.AuditApi, agent.approval.ApprovalApi, agent.chat.ChatApi, agent.workspace.WorkspaceApi, agent.work.WorkRows, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault }
 {
     let n = args.len()
     let first = if n > 0 { args[0].clone() } else { "" }
@@ -193,6 +196,7 @@ priv fn own(args: Vec<str>) -> Option<u8>
         if !r.left.is_empty() { say("left as they are, because you changed them too: ${std.text.join(r.left, ", ")}") }
     } else if first == "duty" || first == "duties" { return duty_command(args)? }
     else if first == "copy" || first == "copy-away" || first == "commit" || first == "change" || first == "changes" { return change_command(args)? }
+    else if is_about_quality(first) { return quality_command(args)? }
     else { return .None }
     .Some(0)
 }
@@ -201,7 +205,7 @@ priv fn call(args: Vec<str>) -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Std
     try {
         let peer = command_line.connect(NAME)?
         defer { command_line.disconnect(peer) ?? () }
-        let code = provide { agent.change.ChangeRows.Remote(peer), agent.change.ChangeApi.Remote(peer), agent.duty.DutyApi.Remote(peer), agent.chat.ChatApi.Remote(peer), agent.workspace.WorkspaceApi.Remote(peer), agent.work.WorkRows.Remote(peer), agent.persona.PersonaRows.Remote(peer), agent.persona.PersonaApi.Remote(peer), agent.staff.StaffApi.Remote(peer), agent.work.WorkApi.Remote(peer), agent.audit.AuditApi.Remote(peer), agent.approval.ApprovalApi.Remote(peer) } { if args.len() == 2 && args[0] == "watch" { let n: Option<u8> = .Some(agent.window.watch(peer, args[1])?); n } else if args.len() > 0 && (args[0] == "acp" || args[0] == "talk") { let n: Option<u8> = .Some(agent.window.open(peer, args)?); n } else { own(args)? } }
+        let code = provide { agent.quality.QualityRows.Remote(peer), agent.quality.QualityApi.Remote(peer), agent.change.ChangeRows.Remote(peer), agent.change.ChangeApi.Remote(peer), agent.duty.DutyApi.Remote(peer), agent.chat.ChatApi.Remote(peer), agent.workspace.WorkspaceApi.Remote(peer), agent.work.WorkRows.Remote(peer), agent.persona.PersonaRows.Remote(peer), agent.persona.PersonaApi.Remote(peer), agent.staff.StaffApi.Remote(peer), agent.work.WorkApi.Remote(peer), agent.audit.AuditApi.Remote(peer), agent.approval.ApprovalApi.Remote(peer) } { if args.len() == 2 && args[0] == "watch" { let n: Option<u8> = .Some(agent.window.watch(peer, args[1])?); n } else if args.len() > 0 && (args[0] == "acp" || args[0] == "talk") { let n: Option<u8> = .Some(agent.window.open(peer, args)?); n } else { own(args)? } }
         code ?? command_line.wrong_command(NAME)
     } catch { rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln(text); 1 } }
 }

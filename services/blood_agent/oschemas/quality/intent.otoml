@@ -31,6 +31,22 @@ purposes = [
 ]
 
 [[method]]
+name    = "verdict_wanted"
+summary = "The work that a person should look at, because a check was in doubt or because a part is always looked at."
+purposes = [
+  "which answers should I check",
+  "what work was the judge not sure about",
+]
+
+[[method]]
+name    = "case_from"
+summary = "Makes an example of a task, to try the next version of a persona with."
+purposes = [
+  "this went wrong, never again: make it an example",
+  "keep this question as a test for the researcher",
+]
+
+[[method]]
 name    = "trial_start"
 summary = "Try a version on its examples, with nothing real called."
 purposes = [

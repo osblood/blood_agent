@@ -1,0 +1,4 @@
+O:
+kind   = "model"
+text   = "Is each amount, invoice number and date in the reminder exactly the one in the rows that were read?"
+blocks = true

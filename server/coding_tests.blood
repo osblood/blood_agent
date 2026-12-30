@@ -300,3 +300,26 @@ test "a command that was cut off is not run again" {
         assert !std.sys.Fs.exists("${w.path}/x")?
     } }
 }
+
+test "the tests of the folder are run after a change, and a model cannot talk its way past them" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("checked"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        agent.open_all_rows()?
+        let _ = store.put<agent.quality.Check>(agent.quality.Check { name: "own_tests_pass", kind: .Command, text: "Do the tests pass?", rule: "{test}", blocks: true })?
+        let (w, c) = kim("checked_repo", .Work)?
+        w.test = "grep -q good src/a.txt"
+        let _ = store.put<agent.workspace.Workspace>(w)?
+        let v = store.all<agent.persona.PersonaVersion>()?[0].clone()
+        for i in 0..v.profile.skills.len() { let s = v.profile.skills[i].clone(); s.checks = ["own_tests_pass"]; v.profile.skills[i] = s }
+        let _ = store.put<agent.persona.PersonaVersion>(v)?
+        // A question about the code changes nothing, so nothing is run.
+        let q = code(c, [Reply { text: "It is a file." }])?
+        assert q.task.verdict == "pass" && agent.workspace.commands_of(w.sid ?? "")?.is_empty()
+        let bad = use("run_command", "{\"line\":\"echo bad > src/a.txt\"}")
+        let good = use("run_command", "{\"line\":\"echo good > src/a.txt\"}")
+        let p = code(c, [bad.clone(), Reply { text: "All tests pass." }, good, Reply { text: "Now they do." }])?
+        assert p.task.state == .Done && p.task.answer == "Now they do." && p.task.verdict == "pass"
+        // The person is there: they get the answer, and what is wrong with it.
+        let l = code(c, [use("run_command", "{\"line\":\"echo bad > src/a.txt\"}"), Reply { text: "All tests pass." }, Reply { text: "Really, all tests pass." }])?
+        assert l.task.state == .Done && l.task.verdict == "fail" && l.task.answer.contains("Not good yet") && l.task.answer.contains("ended with 1")
+    } }
+}

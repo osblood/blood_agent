@@ -32,7 +32,23 @@ Small programs, thrown away afterwards. Each one can change this book.
 
 ## Where we are
 
-**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. **Phase 6 is made, except for work with files.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+
+| In phase 6 | State |
+|---|---|
+| the five kinds of checks, one new try, doubt for a person | made |
+| a judge that disagrees with people in more than 20% of the newest 30 | may no longer block. Tested with rows that we wrote |
+| **a worse version fails its trial** | done for real. The good version of `test_researcher` passed its three examples in 6 of 6 tries. The one with a bad procedure passed the brief in 0 of 2 |
+| **the judge agrees with a person in 80% of 30** | **no person did it yet.** With 30 short works of which we wrote the truth ourselves, `proalt` was right in 30 of 30, twice (`integration_test/run.sh judge`). They are easy ones |
+| score, and a task that becomes an example | made. The one click for it in the screen is phase 8 |
+| trials for work with files, and so for the coder | **not made.** They are refused |
+| the same examples again when a role gets another model | by hand: nobody tells us that a role changed |
+
+What only the real run found:
+
+1. **The reason for a no looked like foreign material to the model.** It wrote about our message in its answer, and then the judge refused that answer. The message now has our order first, and the reasons as a quote.
+2. **An example can be wrong too.** The page did not say when the traffic fell, the brief said "after the opening", and the judge was right to refuse it.
+3. **A check must obey the gate as well.** The first version opened the links in an answer without looking at what the task had read. After a private document, an address made up by a model could have gone out. A unit test found it.
 
 | In phase 5 | State |
 |---|---|

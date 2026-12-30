@@ -1,0 +1,4 @@
+O:
+kind   = "model"
+text   = "Is the draft in the language of the mail that it answers?"
+blocks = true

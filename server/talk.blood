@@ -9,6 +9,8 @@ pub const TALK_MOST: u64 = 256_000
 priv const FRESH: u64 = 2
 /// How the step begins in which a model chose the kind of work. It is no part of the conversation.
 pub const CHOOSING: str = "choose the skill: "
+/// The same for a model that judges the work.
+pub const JUDGING: str = "judge: "
 
 pub fn system(text: str) -> models.AiChatMessage { models.AiChatMessage { role: "system", tool_call_id: "", content: text.clone() } }
 pub fn user(text: str) -> models.AiChatMessage { models.AiChatMessage { role: "user", tool_call_id: "", content: text.clone() } }
@@ -53,7 +55,7 @@ pub fn talk_of(first: Vec<models.AiChatMessage>, steps: Vec<Kept>) -> Talk {
     let held: Vec<models.AiChatMessage> = []
     for k in steps {
         t.last = k.step.nr
-        if k.step.kind == .Model && !k.step.what.starts_with(CHOOSING) {
+        if k.step.kind == .Model && !k.step.what.starts_with(CHOOSING) && !k.step.what.starts_with(JUDGING) {
             t.asked += 1
             t.failed = if k.step.error.is_empty() { 0 } else { t.failed + 1 }
         }

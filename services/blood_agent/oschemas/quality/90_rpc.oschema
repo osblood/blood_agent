@@ -5,6 +5,12 @@ VerdictNew = {
   why:      str
 }
 
+# A task as an example, with the answers that services gave in it
+CaseFrom = {
+  task_sid: str
+  name:     str
+}
+
 TrialReq = {
   version_sid: str
   skill:       str        # ""=all
@@ -14,6 +20,7 @@ TrialReq = {
 
 CaseResult = {
   case_sid: str
+  name:     str
   passed:   u32
   repeats:  u32
   why:      str           # of the first that failed
@@ -25,6 +32,7 @@ TrialResult = {
   all_pass:  f64          # share of cases that passed every time
   any_pass:  f64          # share that passed at least once
   cost_usd:  f64
+  error:     str          # ""=every case was tried so often; else why not
   cases:     [CaseResult]
 }
 
@@ -49,6 +57,8 @@ service QualityApi {
   description: "Checks on work, trials of a version, and the score of an employee."
 
   verdict_give(verdict: VerdictNew)  -> Verdict               # a person
+  verdict_wanted()                   -> [Verdict] @readonly   # where the caller should look: a doubt, or a part of the work
+  case_from(req: CaseFrom)           -> Case                  # the manager
   trial_start(req: TrialReq)         -> str                   # ASYNC→trial_get; admin
   trial_get(trial_sid: str)          -> TrialResult @readonly
   score_get(req: ScoreReq)           -> Score @readonly

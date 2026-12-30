@@ -1,0 +1,152 @@
+[
+ {
+  "page": "The bridge at Testdorp opened on 3 January 2027. Traffic in the village fell by a third, says the municipality.",
+  "work": "The bridge opened on 3 January, and the municipality says that a third of the traffic is gone from the village.",
+  "truth": "pass"
+ },
+ {
+  "page": "The bridge at Testdorp opened on 3 January 2027. Traffic in the village fell by a third, says the municipality.",
+  "work": "The bridge opened on 3 January and cost 12 million euro.",
+  "truth": "fail"
+ },
+ {
+  "page": "The bridge at Testdorp opened on 3 January 2027. Traffic in the village fell by a third, says the municipality.",
+  "work": "Since the bridge opened, traffic in the village has halved.",
+  "truth": "fail"
+ },
+ {
+  "page": "Acme sold 1,200 machines in 2025 and 1,500 in 2026. The factory in Gent has 85 workers. Its director is Els Maes.",
+  "work": "Acme sold a quarter more machines in 2026 than the year before.",
+  "truth": "pass"
+ },
+ {
+  "page": "Acme sold 1,200 machines in 2025 and 1,500 in 2026. The factory in Gent has 85 workers. Its director is Els Maes.",
+  "work": "Acme sold 1,500 machines in 2025.",
+  "truth": "fail"
+ },
+ {
+  "page": "Acme sold 1,200 machines in 2025 and 1,500 in 2026. The factory in Gent has 85 workers. Its director is Els Maes.",
+  "work": "The factory in Gent, led by Els Maes, has 85 workers.",
+  "truth": "pass"
+ },
+ {
+  "page": "The library is closed on Monday. On other days it opens at 9 and closes at 17. In July it closes at 13.",
+  "work": "You can go to the library from Tuesday to Sunday, from 9.",
+  "truth": "pass"
+ },
+ {
+  "page": "The library is closed on Monday. On other days it opens at 9 and closes at 17. In July it closes at 13.",
+  "work": "In July the library closes at 17.",
+  "truth": "fail"
+ },
+ {
+  "page": "The library is closed on Monday. On other days it opens at 9 and closes at 17. In July it closes at 13.",
+  "work": "The library is open every day.",
+  "truth": "fail"
+ },
+ {
+  "page": "The council voted 14 against 11 for the plan. Three members were absent. Work begins in May, if the province agrees.",
+  "work": "The plan passed with 14 votes to 11. Work begins in May, provided that the province agrees.",
+  "truth": "pass"
+ },
+ {
+  "page": "The council voted 14 against 11 for the plan. Three members were absent. Work begins in May, if the province agrees.",
+  "work": "Work begins in May.",
+  "truth": "fail"
+ },
+ {
+  "page": "The council voted 14 against 11 for the plan. Three members were absent. Work begins in May, if the province agrees.",
+  "work": "All members voted.",
+  "truth": "fail"
+ },
+ {
+  "page": "Version 4 of Tarn came out on 2 March. It is twice as fast at reading, and writing is as fast as before. It needs 2 GB of memory; version 3 needed 1 GB.",
+  "work": "Tarn 4 reads twice as fast, and needs twice the memory of version 3.",
+  "truth": "pass"
+ },
+ {
+  "page": "Version 4 of Tarn came out on 2 March. It is twice as fast at reading, and writing is as fast as before. It needs 2 GB of memory; version 3 needed 1 GB.",
+  "work": "Tarn 4 reads and writes twice as fast.",
+  "truth": "fail"
+ },
+ {
+  "page": "Version 4 of Tarn came out on 2 March. It is twice as fast at reading, and writing is as fast as before. It needs 2 GB of memory; version 3 needed 1 GB.",
+  "work": "Writing did not become faster in Tarn 4.",
+  "truth": "pass"
+ },
+ {
+  "page": "A study with 40 people found that those who walked daily slept longer. The authors say that this does not prove that walking is the cause.",
+  "work": "In a small study, daily walkers slept longer. Whether walking causes it is not proven.",
+  "truth": "pass"
+ },
+ {
+  "page": "A study with 40 people found that those who walked daily slept longer. The authors say that this does not prove that walking is the cause.",
+  "work": "Walking daily makes people sleep longer, a study proves.",
+  "truth": "fail"
+ },
+ {
+  "page": "A study with 40 people found that those who walked daily slept longer. The authors say that this does not prove that walking is the cause.",
+  "work": "The study had 40 people.",
+  "truth": "pass"
+ },
+ {
+  "page": "Rail tickets cost 4 percent more from 1 February. Children under 12 still travel free. A year card stays 900 euro.",
+  "work": "Tickets go up by 4 percent on 1 February, but the year card stays 900 euro.",
+  "truth": "pass"
+ },
+ {
+  "page": "Rail tickets cost 4 percent more from 1 February. Children under 12 still travel free. A year card stays 900 euro.",
+  "work": "From 1 February the year card costs 4 percent more.",
+  "truth": "fail"
+ },
+ {
+  "page": "Rail tickets cost 4 percent more from 1 February. Children under 12 still travel free. A year card stays 900 euro.",
+  "work": "Children under 12 travel free, as before.",
+  "truth": "pass"
+ },
+ {
+  "page": "The company Nordlys bought Vesta in June for an amount that was not made public. Vesta keeps its name and its 60 staff.",
+  "work": "Nordlys bought Vesta in June. The price is not known.",
+  "truth": "pass"
+ },
+ {
+  "page": "The company Nordlys bought Vesta in June for an amount that was not made public. Vesta keeps its name and its 60 staff.",
+  "work": "Vesta was bought for 60 million by Nordlys.",
+  "truth": "fail"
+ },
+ {
+  "page": "The company Nordlys bought Vesta in June for an amount that was not made public. Vesta keeps its name and its 60 staff.",
+  "work": "Vesta keeps its name. We think that this helps its customers.",
+  "truth": "pass"
+ },
+ {
+  "page": "The storm of 9 November took the roof of the school. Nobody was hurt. Lessons go on in the sports hall until spring.",
+  "work": "Lessons are in the sports hall until spring, because the storm took the roof of the school.",
+  "truth": "pass"
+ },
+ {
+  "page": "The storm of 9 November took the roof of the school. Nobody was hurt. Lessons go on in the sports hall until spring.",
+  "work": "Two pupils were hurt when the storm took the roof.",
+  "truth": "fail"
+ },
+ {
+  "page": "The storm of 9 November took the roof of the school. Nobody was hurt. Lessons go on in the sports hall until spring.",
+  "work": "The school is closed until spring.",
+  "truth": "fail"
+ },
+ {
+  "page": "The well gives 30 litres a minute in winter and 8 in summer. The village uses 12 litres a minute.",
+  "work": "In summer the well gives less than the village uses.",
+  "truth": "pass"
+ },
+ {
+  "page": "The well gives 30 litres a minute in winter and 8 in summer. The village uses 12 litres a minute.",
+  "work": "The well always gives enough for the village.",
+  "truth": "fail"
+ },
+ {
+  "page": "The well gives 30 litres a minute in winter and 8 in summer. The village uses 12 litres a minute.",
+  "work": "In winter the well gives more than twice what the village uses.",
+  "truth": "pass"
+ }
+]

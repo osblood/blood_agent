@@ -1,0 +1,5 @@
+O:
+kind   = "call"
+text   = "Does each link in the brief open?"
+rule   = "hero_router.aimodels.ai_web_fetch"
+blocks = true

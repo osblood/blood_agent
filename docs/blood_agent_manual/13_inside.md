@@ -30,7 +30,8 @@ Other services and flows use the same methods as `hagent`. A session of a person
 | `workspace` | folders and commands | `workspace_open`, `room_show`, `room_try`, `undo_to` |
 | `change` | what comes out of coding | `change_make`, `change_prove`, `change_ask`, `change_publish` |
 | `audit` | log and money | `audit_search`, `audit_check`, `spend_by_day` |
-| `memory`, `shadow`, `quality` | notes, learning, trials | **not made yet.** Each method says so |
+| `quality` | checks on the work, trials of a version, scores | made |
+| `memory`, `shadow` | notes, learning | **not made yet.** Each method says so |
 
 An example: **ask the gate, without making the call.** May Mira save a document?
 

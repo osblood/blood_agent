@@ -31,7 +31,7 @@ All on one Linux machine, with the role `expert`. The unit tests are 236, and ne
 |---|---|
 | Stages past `propose` | they need the trial beside a person, and that is not made |
 | Memory | an employee remembers nothing of an earlier task, only what was said in the same conversation |
-| Trials and scores | the `checks` in a persona are not run yet |
+| Trials of work with files | a trial is made for work without files: `hagent trial PERSONA`. For a coder it is not |
 | Duties that start by an event | only the clock and by hand |
 | A pull request without a yes | the rule is there, and switched off in the code |
 | Fetching packages for the room | build once outside |

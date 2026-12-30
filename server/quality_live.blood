@@ -1,9 +1,207 @@
-/// What the domain `quality` does. This file is yours: `oschema` made it once, and never writes it again.
+/// The methods of `quality`, and the rows behind them: which checks there are, what they said, and what people said.
 namespace agent.quality
 
-pub layer QualityApi.Live: QualityApi {
-    fn verdict_give(verdict: VerdictNew) -> Verdict fails { rpcbin.Fault } { rpcbin.not_made("verdict_give")? }
-    fn trial_start(req: TrialReq) -> str fails { rpcbin.Fault } { rpcbin.not_made("trial_start")? }
-    fn trial_get(trial_sid: str) -> TrialResult fails { rpcbin.Fault } { rpcbin.not_made("trial_get")? }
-    fn score_get(req: ScoreReq) -> Score fails { rpcbin.Fault } { rpcbin.not_made("score_get")? }
+pub fn check_named(name: str) -> Option<Check> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    for c in store.having<Check>([store.word_cell("name", name)])? { return .Some(c.clone()) }
+    .None
+}
+
+pub fn verdicts_of(task_sid: str) -> Vec<Verdict> needs { sql.Db, store.Place } fails { rpcbin.Fault } { store.having<Verdict>([store.word_cell("task_sid", task_sid)])? }
+
+/// Keeps a verdict. A check says one thing of a task, the newest; a person too.
+pub fn keep(v: Verdict) -> Verdict needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let x = v.clone()
+    for old in verdicts_of(v.task_sid)? { if old.check == v.check && old.by_person == v.by_person && (!v.by_person || old.by == v.by) { x.sid = old.sid.clone() } }
+    store.put<Verdict>(x)?
+}
+
+/// What the checks say of a task together: the worst. What a person must still look at says nothing yet.
+pub fn verdict_of(task_sid: str) -> str needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let out = ""
+    for v in verdicts_of(task_sid)? {
+        if v.by_person || v.by.is_empty() { continue }
+        match v.outcome { .Fail => return "fail", .Doubt => out = "doubt", .Pass => if out.is_empty() { out = "pass" } }
+    }
+    out
+}
+
+/// So many verdicts of a person on the same question are looked at, and so many must agree.
+pub const COMPARED: u64 = 30
+priv const AGREE_PCT: u64 = 80
+
+/// How often a judge said the same as a person: how many were compared, the newest, and how many agreed.
+pub fn agreement(check: str) -> (u64, u64) needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let all = store.having<Verdict>([store.word_cell("check", check)])?
+    all.sort_by() { a, b => (rpcbin.number_of(b.sid ?? "") ?? 0).cmp(rpcbin.number_of(a.sid ?? "") ?? 0) }
+    let judged = Map.new<str, Outcome>()
+    for v in all { if !v.by_person && !v.by.is_empty() { judged.insert(v.task_sid.clone(), v.outcome) } }
+    let n: u64 = 0
+    let same: u64 = 0
+    for v in all {
+        if n >= COMPARED { break }
+        // A doubt is for a person on purpose. It says nothing about who is right.
+        if !v.by_person || v.outcome == .Doubt { continue }
+        let j = judged.lookup(v.task_sid) ?? Outcome.Doubt
+        if j == .Doubt { continue }
+        n += 1
+        if j == v.outcome { same += 1 }
+    }
+    (n, same)
+}
+
+/// A judge that too often says something else than people may no longer hold work back. A fact always may.
+pub fn may_block(c: Check) -> bool needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if c.kind != .Model { return true }
+    let (n, same) = agreement(c.name)?
+    n < COMPARED || same * 100 >= n * AGREE_PCT
+}
+
+@derive(std.Json)
+priv struct CheckFile { kind: CheckKind, text: str, rule: str = "", blocks: bool = false, sample_pct: u32 = 100 }
+@derive(std.Json)
+priv struct CaseFile { skill: str, text: str, inputs: Vec<agent.work.Item> = [], replies: Map<str, str> = Map.new(), must: Vec<str> = [], must_not: Vec<str> = [] }
+
+/// `checks/NAME.otoml` and `cases/NAME.otoml` come with a persona.
+pub fn is_ours(path: str) -> bool { path.split("/").len() == 2 && path.ends_with(".otoml") && (path.starts_with("checks/") || path.starts_with("cases/")) }
+priv fn name_in(path: str) -> str { path.split("/")[1].replace(".otoml", "") }
+
+priv fn read_file<T: std.Json>(text: str) -> T fails { rpcbin.Fault } {
+    let body = if text.starts_with("O:") { text[2..text.len()].clone() } else { text.clone() }
+    let json = store.toml_as_json(body) catch { store.BadToml { line, what } => fail store.refused("line $line: $what") }
+    let x: T = std.json.decode<T>(json) catch { e => fail store.refused("it does not have the right form: $e") }
+    let extra: Vec<str> = []
+    agent.persona.unknown_in(std.json.Value.parse(json) ?? std.json.Value.Null, std.json.Value.parse(std.json.encode(x)) ?? std.json.Value.Null, "", mut extra)
+    if !extra.is_empty() { fail store.refused("there is no field ${std.text.join(extra, ", ")}") }
+    x
+}
+
+priv fn check_from(path: str, text: str) -> Check fails { rpcbin.Fault } {
+    let f: CheckFile = read_file(text)?
+    Check { name: name_in(path), kind: f.kind, text: f.text.clone(), rule: f.rule.clone(), blocks: f.blocks, sample_pct: f.sample_pct }
+}
+priv fn case_from_file(persona: str, path: str, text: str) -> Case fails { rpcbin.Fault } {
+    let f: CaseFile = read_file(text)?
+    Case { persona: persona.clone(), skill: f.skill.clone(), name: name_in(path), text: f.text.clone(), inputs: f.inputs.clone(), replies: f.replies.clone(), must: f.must.clone(), must_not: f.must_not.clone() }
+}
+
+/// What is wrong with such a file, or nothing.
+pub fn wrong_file(path: str, text: str) -> str {
+    try {
+        if path.starts_with("checks/") { wrong_check(check_from(path, text)?) }
+        else { let c = case_from_file("x", path, text)?; store.Rules.before(mut c)?; "" }
+    } catch { rpcbin.Fault { text: why, .. } => why.clone() }
+}
+
+/// Takes the checks and the examples of a persona. A check is shared by all: one with the same name must be the same.
+pub fn take_files(persona: str, files: agent.persona.PersonaFiles) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    for (path, text) in files.files.entries() {
+        if !is_ours(path) { continue }
+        if path.starts_with("checks/") {
+            let c = check_from(path, text)?
+            match check_named(c.name)? {
+                .None => { let _ = store.put<Check>(c)? },
+                .Some(old) => {
+                    if old.kind != c.kind || old.text != c.text || old.rule != c.rule || old.blocks != c.blocks || old.sample_pct != c.sample_pct { fail store.refused("$path: there is another check ${c.name} already. Give this one another name, or change that one with check_set") }
+                },
+            }
+        } else {
+            let c = case_from_file(persona, path, text)?
+            for old in store.having<Case>([store.word_cell("persona", persona)])? { if old.name == c.name { c.sid = old.sid.clone() } }
+            let _ = store.put<Case>(c)?
+        }
+    }
+}
+
+/// The task, when the caller is the manager of who did it, or asked for it.
+priv fn seen(task_sid: str) -> agent.work.Task needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
+    let t = store.get<agent.work.Task>(task_sid)?
+    if !agent.work.may_see(t, rpcbin.Caller.who())? { fail store.not_found("task", task_sid) }
+    t
+}
+
+/// An answer that a service gave in a task, so that it can be given again. The address of a page belongs to it.
+priv fn reply_key(s: agent.work.Step) -> str {
+    if s.what != LINKS { return s.what.clone() }
+    let links = agent.work.links_in(s.input)
+    if links.is_empty() { s.what.clone() } else { "${s.what} ${links[0]}" }
+}
+
+pub layer QualityApi.Live: QualityApi needs { rpcbin.Caller, sql.Db, store.Place, std.sys.Clock } {
+    fn verdict_give(verdict: VerdictNew) -> Verdict fails { rpcbin.Fault } {
+        let me = agent.person()?
+        let t = seen(verdict.task_sid)?
+        if !agent.work.is_over(t.state) { fail store.refused("the task is ${store.word(t.state)}: wait until it is over") }
+        let v = store.get<agent.persona.PersonaVersion>(t.version_sid)?
+        if !verdict.check.is_empty() && !(match agent.work.skill_of(v, t.skill) { .Some(s) => s.checks.contains(verdict.check), .None => false }) { fail store.refused("check: ${t.skill} does not have it") }
+        if verdict.outcome != .Pass && store.is_blank(verdict.why) { fail store.refused("why: what is wrong? It is the only thing that can make it better") }
+        let kept = keep(Verdict { task_sid: verdict.task_sid.clone(), employee_sid: t.employee_sid.clone(), skill: t.skill.clone(), check: verdict.check.clone(), outcome: verdict.outcome, blocked: false, why: agent.without_keys(verdict.why), by: me, by_person: true })?
+        // Of the work as a whole a person has the last word.
+        if verdict.check.is_empty() { t.verdict = store.word(verdict.outcome); let _ = store.set<agent.work.Task>(t)? }
+        kept
+    }
+
+    fn verdict_wanted() -> std.Vec<Verdict> fails { rpcbin.Fault } {
+        let out: Vec<Verdict> = []
+        for e in agent.staff.seen_by(rpcbin.Caller.who())? {
+            let all = store.having<Verdict>([store.word_cell("employee_sid", e.sid ?? "")])?
+            for v in all {
+                if v.by_person || v.outcome != .Doubt { continue }
+                let is_seen = false
+                for p in all { if p.by_person && p.task_sid == v.task_sid && (p.check == v.check || p.check.is_empty()) { is_seen = true } }
+                if !is_seen { out.push(v.clone()) }
+            }
+        }
+        out
+    }
+
+    fn case_from(req: CaseFrom) -> Case fails { rpcbin.Fault } {
+        let t = seen(req.task_sid)?
+        let _ = agent.staff.managed(t.employee_sid, true)?
+        if !agent.work.is_over(t.state) { fail store.refused("the task is ${store.word(t.state)}: wait until it is over") }
+        if !t.workspace_sid.is_empty() { fail store.refused("this work was done with files, and an example with files is not made yet") }
+        let v = store.get<agent.persona.PersonaVersion>(t.version_sid)?
+        for c in store.having<Case>([store.word_cell("persona", v.profile.name)])? { if c.name == req.name { fail store.refused("name: ${v.profile.name} has an example ${req.name} already") } }
+        let replies = Map.new<str, str>()
+        for k in agent.work.all_steps(req.task_sid)? {
+            let s = k.step
+            if s.kind != .Tool || !s.error.is_empty() || !s.decision.starts_with("allowed") || agent.method_of(s.what) is .None { continue }
+            let key = reply_key(s)
+            if !replies.contains(key) { replies.insert(key, s.output.clone()) }
+        }
+        let checks = match agent.work.skill_of(v, t.skill) { .Some(s) => s.checks.clone(), .None => [] }
+        let must: Vec<str> = []
+        for c in checks { if check_named(c)? is .Some(x) && x.kind != .Person { must.push(c.clone()) } }
+        if must.is_empty() { fail store.refused("${t.skill} has no check, so nobody would know whether the example went well. Give the skill a check first") }
+        store.put<Case>(Case { persona: v.profile.name.clone(), skill: t.skill.clone(), name: req.name.clone(), text: t.text.clone(), inputs: t.inputs.clone(), replies, must })?
+    }
+
+    fn trial_start(req: TrialReq) -> str fails { rpcbin.Fault } {
+        rpcbin.Caller.who().require_admin()?
+        begin_trial(req)?
+    }
+    fn trial_get(trial_sid: str) -> TrialResult fails { rpcbin.Fault } {
+        rpcbin.Caller.who().require_admin()?
+        trial_of(trial_sid)?
+    }
+
+    fn score_get(req: ScoreReq) -> Score fails { rpcbin.Fault } {
+        let is_mine = false
+        for e in agent.staff.seen_by(rpcbin.Caller.who())? { if (e.sid ?? "") == req.employee_sid { is_mine = true } }
+        if !is_mine { fail store.not_found("employee", req.employee_sid) }
+        if req.days == 0 { fail store.refused("days: 1 or more") }
+        let from = agent.now().secs - req.days.to_i64() * 86_400
+        let s = Score { tasks: 0, pass: 0, fail: 0, doubt: 0, corrected: 0, cost_usd: 0.0, usd_each: 0.0 }
+        let corrected = Set.new<str>()
+        for p in store.having<agent.approval.Proposal>([store.word_cell("employee_sid", req.employee_sid)])? { if p.state == .Changed { let _ = corrected.insert(p.task_sid.clone()) } }
+        for t in store.having<agent.work.Task>([store.word_cell("employee_sid", req.employee_sid)])? {
+            let .Some(at) = t.ended_at else { continue }
+            if at.secs < from || (!req.skill.is_empty() && t.skill != req.skill) { continue }
+            s.tasks += 1
+            s.cost_usd += t.spent_usd
+            match t.verdict { "pass" => s.pass += 1, "fail" => s.fail += 1, "doubt" => s.doubt += 1, _ => () }
+            if corrected.contains(t.sid ?? "") { s.corrected += 1 }
+        }
+        if s.pass > 0 { s.usd_each = s.cost_usd / s.pass.to_f64() }
+        s
+    }
 }

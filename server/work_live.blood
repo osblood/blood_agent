@@ -18,7 +18,7 @@ priv fn mine(task_sid: str) -> Task needs { rpcbin.Caller, sql.Db, store.Place }
 
 pub fn result_of(t: Task) -> TaskResult {
     TaskResult {
-        task_sid: (t.sid ?? "").clone(), state: t.state, workspace_sid: t.workspace_sid.clone(), ended: is_over(t.state), ok: t.state == .Done && t.verdict != "fail",
+        task_sid: (t.sid ?? "").clone(), state: t.state, workspace_sid: t.workspace_sid.clone(), ended: is_over(t.state), ok: t.state == .Done,
         answer: t.answer.clone(), json: t.state == .Done && !t.answer_shape.is_empty(), outputs: t.outputs.clone(), verdict: t.verdict.clone(), error: t.error.clone(), cost_usd: t.spent_usd,
     }
 }

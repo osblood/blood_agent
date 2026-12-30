@@ -32,7 +32,13 @@ Small programs, thrown away afterwards. Each one can change this book.
 
 ## Where we are
 
-**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. **Phase 6 is made, except for work with files. Phase 7 is made for mail.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. **Phase 6 is made, except for work with files. Phase 7 is made for mail. Of phase 8 the memory is made.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+
+| In phase 8 | State |
+|---|---|
+| **notes, measured with and without** | made. 20 of 20 examples with notes, 11 of 20 without, each three times. See [Memory](05_the_persona/05_knowledge_memory_voice.md) |
+| **"forget me"** | made. The real test looks for the word in every file of the data folder, before and after |
+| handing over, the other screens | not made |
 
 | In phase 7 | State |
 |---|---|

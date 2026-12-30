@@ -30,7 +30,7 @@ All on one Linux machine, with the role `expert`. The unit tests are 236, and ne
 | | |
 |---|---|
 | Learning from other work than mail | `hagent shadow NAME SKILL beside` follows the mailbox of a person who agreed. Other work is refused |
-| Memory | an employee remembers nothing of an earlier task, only what was said in the same conversation |
+| Memory by meaning | notes are found by their words: `hagent notes NAME`, `hagent about-me`, `hagent forget-me` |
 | Trials of work with files | a trial is made for work without files: `hagent trial PERSONA`. For a coder it is not |
 | Duties that start by an event | only the clock and by hand |
 | A pull request without a yes | the rule is there, and switched off in the code |

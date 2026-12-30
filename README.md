@@ -44,7 +44,7 @@ Early. **Phases 1 to 7 of the eight of [the plan](docs/blood_agent_specs/13_the_
 
 - **No pull request was made on the real Forge yet,** and nothing was sent to a person.
 - It was not compared with `hero_agent_coder` yet. It is to replace that and `hero_agent`; it does not read their data.
-- Nobody comes past the stage `propose`. For that it must first work beside a person for 20 cases, and nobody did that yet. Memory is not made. A method that is not made says so.
+- Nobody comes past the stage `propose`. For that it must first work beside a person for 20 cases, and nobody did that yet. A method that is not made says so.
 - The web needs a role `web` in `hero_router`. The weekly brief was not tried with real pages.
 
 ## The code

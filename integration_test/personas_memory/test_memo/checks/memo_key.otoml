@@ -1,0 +1,3 @@
+kind   = "rule"
+text   = "Is it the right answer for key?"
+rule   = "task.answer.contains('11')"

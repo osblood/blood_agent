@@ -1,0 +1,3 @@
+kind   = "rule"
+text   = "Is it the right answer for page?"
+rule   = "task.answer.matches('^[^L]*Mia')"

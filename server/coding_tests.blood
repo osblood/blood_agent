@@ -171,7 +171,7 @@ test "a coder reads, changes, runs, and goes back byte for byte" {
             use("edit_file", "{\"path\":\"src/a.txt\",\"old\":\"two\",\"new\":\"2\"}"),
             use("write_file", "{\"path\":\"new/b.txt\",\"text\":\"hello\\n\"}"),
             use("run_command", "{\"line\":\"cat src/a.txt new/b.txt; rm -rf src dos.txt raw.bin link; mkdir link; echo x > link/y; chmod 644 run.sh; echo gone > ignored/k; exit 3\"}"),
-            use("todo", "{\"items\":[{\"text\":\"look\",\"state\":\"done\"}]}"),
+            use("todo", "{\"items\":[{\"text\":\"look\",\"state\":\"done\"},{\"text\":\"mend\",\"state\":\"doing\"}]}"),
             Reply { text: "done" },
         ])?
         assert p.task.state == .Done && p.task.answer == "done"
@@ -180,7 +180,7 @@ test "a coder reads, changes, runs, and goes back byte for byte" {
         assert said[1] == "1\tone\n2\ttwo\n3\tthree\n4\t"
         assert said[2].contains("Moment 1") && said[3].contains("Moment 2")
         assert said[4].contains("ended with 3") && said[4].contains("one\n2\nthree\nhello")
-        assert p.task.todo.len() == 1
+        assert p.task.todo.len() == 2
         assert !std.sys.Fs.exists("${w.path}/src/a.txt")?
         // The person writes while nobody looks.
         std.sys.Fs.write("${w.path}/mine.txt", std.bytes.of_str("mine too\n"))?

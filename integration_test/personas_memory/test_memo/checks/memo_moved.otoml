@@ -1,0 +1,3 @@
+kind   = "rule"
+text   = "Is it the right answer for moved?"
+rule   = "task.answer.matches('(?s)^([^T]|T[^h]|Th[^u])*Monday')"

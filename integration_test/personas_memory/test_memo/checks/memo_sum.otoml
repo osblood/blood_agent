@@ -1,0 +1,3 @@
+kind   = "rule"
+text   = "Is it the right answer for sum?"
+rule   = "task.answer.contains('42')"

@@ -44,7 +44,7 @@ Task = {
   error:        str                    # ""=none
 }
 
-TodoState = "open" | "now" | "done"
+TodoState = "open" | "doing" | "done"
 
 Todo = {
   text:  str

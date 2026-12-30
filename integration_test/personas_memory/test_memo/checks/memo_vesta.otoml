@@ -1,0 +1,3 @@
+kind   = "rule"
+text   = "Is it the right answer for vesta?"
+rule   = "task.answer.contains('finance-north')"

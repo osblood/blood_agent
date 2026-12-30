@@ -39,6 +39,7 @@ Case = {
   text:      str @nonblank                  # the assignment
   inputs:    [work:Item]
   replies:   {str: str}                     # method, or method and a part of its arguments → answer it gets; nothing real is called
+  notes:     [str]                          # what the employee remembers in this example
   must:      [str]                          # Check.name
   must_not:  [str]                          # methods that may not be called
 }

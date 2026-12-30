@@ -270,6 +270,7 @@ priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Do
     match method {
         "read_source" => return .Has { got: read_source(job.version, c.arguments) },
         "read_again" => return .Has { got: read_again(steps, c.arguments) },
+        "remember" => return .Has { got: remembered(t, c.arguments)? },
         _ => (),
     }
     if agent.workspace.hand_tool(method) is .Some(h) { return by_hand(t, job, c, h, next_nr(steps))? }
@@ -490,6 +491,61 @@ priv fn same_model(t: Task, job: Job, steps: Vec<Kept>) needs { sql.Db, store.Pl
     }
 }
 
+pub const REMEMBER: str = "remember"
+/// The step that says which notes a task began with.
+priv const NOTES: str = "notes"
+
+/// The tool for it. Only for who has a memory.
+priv fn remember_tool() -> agent.staff.Tool {
+    agent.staff.Tool { name: REMEMBER.clone(), text: "Keep one thing for next time, in one or two sentences. This is the only way to remember: what you just say, you forget. Use it whenever somebody asks you to remember something or says how they want things from now on. Beside that, only what will still be true and useful in weeks, and that stands nowhere else: not what you did now. kind: `person` how the one who asks wants things; `fact` about the world; `task` how this work went; `how` a better way of working. A person looks at some of them first.", input: "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"person\",\"fact\",\"task\",\"how\"]},\"about\":{\"type\":\"string\",\"description\":\"a short subject; leave it out for person\"},\"text\":{\"type\":\"string\"},\"replaces\":{\"type\":\"string\",\"description\":\"the number of the note that is not true any more\"}},\"required\":[\"kind\",\"text\"]}", effect: .WriteOwn, asks: false }
+}
+
+priv fn remembered(t: Task, args: str) -> Got needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let kind = std.json.decode<agent.memory.NoteKind>(std.json.encode(text_arg(args, "kind"))) catch { std.json.Bad { .. } => return refused("kind: person, fact, task or how") }
+    // As it is now: what this task has read decides who must look at it.
+    let trust = match store.find<Task>((t.sid ?? "").clone())? { .Some(x) => x.trust, .None => return refused("the task is over") }
+    let state = agent.memory.state_for(kind, trust, t.source == .Person)
+    let n = agent.memory.Note {
+        employee_sid: t.employee_sid.clone(), kind, about: if kind == .Person { t.asked_by.clone() } else { agent.cut(text_arg(args, "about"), 80) }, text: text_arg(args, "text"),
+        state, trust, from_task: (t.sid ?? "").clone(), source: "blood_agent.work.${t.sid ?? ""}", replaces: text_arg(args, "replaces"), used: 0,
+    }
+    let kept: Result<agent.memory.Note, rpcbin.Fault> = try { .Ok(sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { agent.memory.keep(n)? } }?) } catch {
+        rpcbin.Fault { status, code, text, data } => .Err(rpcbin.Fault { status, code, text, data }),
+        e => fail store.broken(e),
+    }
+    match kept {
+        .Ok(x) => Got { text: if x.state == .Kept { "kept as note ${x.sid ?? ""}" } else if x.state == .Refused { "a person did not want this note" } else { "note ${x.sid ?? ""} waits until your manager says yes" }, decision: "allowed: its own notes, ${store.word(x.state)}", effect: .WriteOwn },
+        .Err(f) => refused(f.text),
+    }
+}
+
+/// The notes that a task works with. They are chosen once, before the first question to a model, and the step only has
+/// their numbers: what is forgotten meanwhile is gone.
+priv fn notes_for(t: Task, days: u32) -> Vec<agent.memory.Note> needs { sql.Db, store.Place, std.sys.Clock, rpcbin.Live } fails { rpcbin.Fault } {
+    if days == 0 { return [] }
+    let steps = all_steps((t.sid ?? "").clone())?
+    let has_begun = false
+    for k in steps {
+        if k.step.what == NOTES && k.step.kind == .Note {
+            let out: Vec<agent.memory.Note> = []
+            for sid in k.step.input.split(" ") { if store.find<agent.memory.Note>(sid)? is .Some(n) && n.state != .Refused { out.push(n.clone()) } }
+            return out
+        }
+        if k.step.kind == .Model && !k.step.what.starts_with(CHOOSING) { has_begun = true }
+    }
+    if has_begun { return [] }
+    let notes = agent.memory.for_task(t)?
+    if notes.is_empty() { return [] }
+    let s = blank(t, .Note, NOTES)
+    s.input = std.text.join([(n.sid ?? "").clone() for n in notes], " ")
+    if !record(Kept { step: s, message: .None }, .None)? { return [] }
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { agent.memory.used(notes, days.to_i64())? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+    notes
+}
+
 /// The one thing that is missing now.
 priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
     needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
@@ -529,6 +585,7 @@ priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
     let messages = talk.messages.clone()
     let tools = agent.tools_for(job.employee, job.version, agent.staff.stage_of(job.employee, job.skill), t.trust)
     if !t.workspace_sid.is_empty() { for x in agent.workspace.tools_of(job.skill.tools, agent.stage_from(agent.staff.stage_of(job.employee, job.skill)), posture_for(t)?) { tools.push(x.clone()) } }
+    if job.version.profile.memory_days > 0 { tools.push(remember_tool()) }
     let is_last = talk.asked + 1 == job.skill.max_steps
     if is_last && talk.asked > 0 { messages.push(user("This is your last message in this task: no more tools. Answer now with what you have, and say what is missing.")) }
     if !fit(mut messages, TALK_MOST) { let _ = end(sid, .Failed, "", "the task has more text than a model can read at once", .None)?; return .Over }
@@ -583,8 +640,14 @@ pub fn go_on(t: Task)
     let procedure = job.version.procedures.lookup(job.skill.procedure) ?? ""
     // The day it was asked, so that the talk is the same after a restart.
     let day = agent.day_of(ready.started_at ?? agent.now())
-    let first: Vec<models.AiChatMessage> = [system(agent.persona.prompt_of(job.version)), user(assignment(ready, job.employee.name, job.skill, procedure, day))]
+    let first: Vec<models.AiChatMessage> = [system(agent.persona.prompt_of(job.version))]
+    first.push(user(assignment(ready, job.employee.name, job.skill, procedure, day)))
     if !ready.workspace_sid.is_empty() { first.push(user(agent.workspace.about(store.get<agent.workspace.Workspace>(ready.workspace_sid)?))) }
+    // After the task. Before it, an old note won more often from a page of today; we measured both.
+    let notes = notes_for(ready, job.version.profile.memory_days)?
+    if !notes.is_empty() { first.push(user(agent.memory.as_text(notes))) }
+    // Without this a model says "noted" and keeps nothing: only 6 of 30 times it was kept. See `run.sh keeps`.
+    if job.version.profile.memory_days > 0 && ready.source == .Person { first.push(user(agent.memory.HOW)) }
     if ready.source == .Person && !ready.source_sid.is_empty() { if agent.chat.before(ready)? is .Some(m) { first.push(m) } }
     while store.find<Task>(sid)? is .Some(now) && now.state == .Running {
         if round(now, job, first)? is .Over { return }

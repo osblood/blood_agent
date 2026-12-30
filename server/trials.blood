@@ -9,7 +9,12 @@ priv const TABLES: str = "
 CREATE TABLE IF NOT EXISTS agent_trial (sid INTEGER PRIMARY KEY AUTOINCREMENT, version_sid TEXT NOT NULL, repeats INTEGER NOT NULL, max_usd REAL NOT NULL, ended INTEGER NOT NULL, error TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS agent_try (trial INTEGER NOT NULL, case_sid TEXT NOT NULL, name TEXT NOT NULL, nr INTEGER NOT NULL, state INTEGER NOT NULL, passed INTEGER NOT NULL, why TEXT NOT NULL, usd REAL NOT NULL, PRIMARY KEY (trial, case_sid, nr));
 "
-pub fn make_trial_tables() needs { sql.Db } fails { rpcbin.Fault } { sql.exec_script(TABLES) catch { e => fail store.broken(e) } }
+pub fn make_trial_tables() needs { sql.Db } fails { rpcbin.Fault } {
+    sql.exec_script(TABLES) catch { e => fail store.broken(e) }
+    // Came later: a table that was made before does not have it.
+    let there = (sql"SELECT COUNT(*) FROM sqlite_master WHERE name = 'agent_trial' AND instr(sql, 'no_notes') > 0".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
+    if there == 0 { sql.exec_script("ALTER TABLE agent_trial ADD COLUMN no_notes INTEGER NOT NULL DEFAULT 0") catch { e => fail store.broken(e) } }
+}
 
 /// The states of a try.
 priv const OPEN: i64 = 0
@@ -29,8 +34,8 @@ pub fn begin_trial(req: TrialReq) -> str needs { sql.Db, store.Place, std.sys.Cl
         let .Some(s) = agent.work.skill_of(v, c.skill) else { fail store.refused("the example ${c.name} is for ${c.skill}, and this version does not have it") }
         if s.place != .None { fail store.refused("the example ${c.name} is for ${c.skill}, which works with files. Such a trial is not made yet") }
     }
-    let (version, repeats, most, at) = (req.version_sid.clone(), req.repeats.to_i64(), req.max_usd, agent.now().secs)
-    let sid = (sql"INSERT INTO agent_trial (version_sid, repeats, max_usd, ended, error, at) VALUES ($version, $repeats, $most, 0, '', $at) RETURNING sid".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
+    let (version, repeats, most, at, bare) = (req.version_sid.clone(), req.repeats.to_i64(), req.max_usd, agent.now().secs, if req.no_notes { 1i64 } else { 0i64 })
+    let sid = (sql"INSERT INTO agent_trial (version_sid, repeats, max_usd, ended, error, at, no_notes) VALUES ($version, $repeats, $most, 0, '', $at, $bare) RETURNING sid".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
     // The first round of all, then the second: a trial that is cut off by its budget saw every example.
     for nr in 1..repeats + 1 { for c in cases {
         let (case_sid, name) = ((c.sid ?? "").clone(), c.name.clone())
@@ -40,12 +45,12 @@ pub fn begin_trial(req: TrialReq) -> str needs { sql.Db, store.Place, std.sys.Cl
 }
 
 @derive(sql.Row)
-priv struct TrialRow { sid: i64, version_sid: str, repeats: i64, max_usd: f64, ended: i64, error: str }
+priv struct TrialRow { sid: i64, version_sid: str, repeats: i64, max_usd: f64, ended: i64, error: str, no_notes: i64 }
 @derive(sql.Row)
 priv struct TryRow { trial: i64, case_sid: str, name: str, nr: i64, state: i64, passed: i64, why: str, usd: f64 }
 
 priv fn trial_row(sid: i64) -> TrialRow needs { sql.Db } fails { rpcbin.Fault } {
-    let rows: Vec<TrialRow> = sql"SELECT sid, version_sid, repeats, max_usd, ended, error FROM agent_trial WHERE sid = $sid".query_as<TrialRow>() catch { e => fail store.broken(e) }
+    let rows: Vec<TrialRow> = sql"SELECT sid, version_sid, repeats, max_usd, ended, error, no_notes FROM agent_trial WHERE sid = $sid".query_as<TrialRow>() catch { e => fail store.broken(e) }
     if rows.is_empty() { fail agent.missing("there is no trial $sid") }
     rows[0].clone()
 }
@@ -117,7 +122,7 @@ pub fn one_try() -> bool needs { agent.Model, sql.Db, store.Place, std.sys.Clock
     }
     let .Some((t, row, left)) = next else { return false }
     let r = match store.find<Case>(t.case_sid)? {
-        .Some(c) => tried(c, store.get<agent.persona.PersonaVersion>(row.version_sid)?, store.all<Check>()?, left),
+        .Some(x) => { let c = x.clone(); if row.no_notes == 1 { c.notes = [] }; tried(c, store.get<agent.persona.PersonaVersion>(row.version_sid)?, store.all<Check>()?, left) },
         .None => Tried { why: "the example is gone", usd: 0.0 },
     }
     // We are told to stop: after the start it is tried again.
@@ -215,10 +220,11 @@ priv fn hired(c: Case, v: agent.persona.PersonaVersion, checks: Vec<Check>) need
         if !own.contains(k.name) { y.blocks = false }
         let _ = store.put<Check>(y)?
     }
-    let _ = store.put<agent.staff.Employee>(agent.staff.Employee {
+    let me = store.put<agent.staff.Employee>(agent.staff.Employee {
         name: ME, persona_sid: (p.sid ?? "").clone(), version_sid: (kept.sid ?? "").clone(), state: .Working, reports_to: agent.BOX, stages, rights: v.profile.rights.clone(), limits: v.profile.limits.clone(),
         hours: v.profile.hours.clone(), vault: 0, hired_at: agent.now(),
     })?
+    for n in c.notes { let _ = agent.memory.keep(agent.memory.Note { employee_sid: (me.sid ?? "").clone(), kind: .Fact, about: "", text: n.clone(), state: .Kept, trust: .Person, from_task: "", source: "", replaces: "", used: 0 })? }
 }
 
 /// Everybody says yes in a trial: what it would have sent is a step, and the example says whether that was right.

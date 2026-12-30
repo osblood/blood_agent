@@ -16,6 +16,7 @@ TrialReq = {
   skill:       str        # ""=all
   repeats:     u32 = 3    # each case so many times
   max_usd:     f64
+  no_notes:    bool       # true=without the notes of the examples, to see what they are good for
 }
 
 CaseResult = {

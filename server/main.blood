@@ -27,7 +27,10 @@ priv const OWN: str = "
   verdict TASK pass|fail|doubt WHY [--check NAME]   what you think of it
   score NAME [SKILL] [--days N]    how much was good, how much a person corrected, and what one good result costs
   cases PERSONA            its examples;  case TASK NAME  makes an example of a task
-  trial PERSONA [SKILL] [--repeats N] [--usd MOST]    try the version that is loaded on its examples; nothing real is called
+  notes NAME [WORDS]       what it remembers;  notes NAME --waiting  what waits for your yes;  note NR yes|no  keeps it, or takes it away
+  remember NAME TEXT [--kind fact|person|task|how]    tell it something for later;  person: about you
+  about-me                 what they remember about you;  forget-me  deletes that, also out of the file
+  trial PERSONA [SKILL] [--repeats N] [--usd MOST] [--no-notes]    try the version that is loaded on its examples; nothing real is called
   trial NUMBER             wait for a trial that was begun before, and show it
   duties                   the work that comes back;  duty NAME  its runs;  duty NAME on|off|now|drop
   duty NAME for EMPLOYEE SKILL '0 7 * * 1'|hand [KEY=VALUE ..]  give one, with what its flow needs
@@ -256,7 +259,9 @@ priv fn run(server: rpcbin.Server) -> u8
     let watch = rpcbin.stop_signals()?
     let code: u8 = scope {
         let disk = fork { store.keep_on_disk() }
+        let clean = fork { agent.memory.keep_clean() }
         let code = listen(server, watch)
+        std.tasks.Task.cancel(move clean)
         std.tasks.Task.cancel(move disk)
         code
     }
@@ -275,6 +280,7 @@ pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio
     agent.change.make_proof_table()?
     agent.quality.make_trial_tables()?
     agent.shadow.make_mail_table()?
+    agent.memory.make_wipe_table()?
     agent.approval.open_rows()?
     agent.audit.open_rows()?
     agent.change.open_rows()?

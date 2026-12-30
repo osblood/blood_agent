@@ -20,6 +20,7 @@ pub fn quality_command(args: Vec<str>) -> Option<u8>
     let days = number(option(mut rest, "--days") ?? "30", "--days")?.to_u32()
     let repeats = number(option(mut rest, "--repeats") ?? "3", "--repeats")?.to_u32()
     let most = std.num.parse_f64(option(mut rest, "--usd") ?? "1") catch { _ => fail store.refused("--usd: a number") }
+    let no_notes = flag(mut rest, "--no-notes")
     let n = rest.len()
     match rest[0] {
         "checks" => {
@@ -56,7 +57,7 @@ pub fn quality_command(args: Vec<str>) -> Option<u8>
             if n != 2 && n != 3 { return .None }
             let sid = if is_number(rest[1]) { rest[1].clone() } else {
                 let v = agent.persona.PersonaApi.persona_current(rest[1])?
-                let made = agent.quality.QualityApi.trial_start(agent.quality.TrialReq { version_sid: v.sid ?? "", skill: if n == 3 { rest[2].clone() } else { "" }, repeats, max_usd: most })?
+                let made = agent.quality.QualityApi.trial_start(agent.quality.TrialReq { version_sid: v.sid ?? "", skill: if n == 3 { rest[2].clone() } else { "" }, repeats, max_usd: most, no_notes })?
                 std.sys.Stdio.eprintln("trial $made of ${v.profile.name} ${v.version}. It goes on without this command: hagent trial $made")
                 made
             }

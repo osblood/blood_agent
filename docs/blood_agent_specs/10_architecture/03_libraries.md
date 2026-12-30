@@ -30,7 +30,7 @@
 | **A room** | an argument list for bubblewrap from a small record, and the tests that try to get out | phase 3 | blood_code, blood_buildmaster, blood_foundry |
 | **A patch** | find a place by its text, exactly one | phase 3 | blood_code, blood_office |
 | **ACP** | JSON lines over standard input and output | phase 3 | blood_code |
-| **Search in notes** | an FTS5 table beside `store`, vectors as bytes, nearest by comparing all | phase 8 | blood_communicator, blood_office |
+| **Search in notes** | made in `server/memory_rules.blood`, 40 lines, without an index: nobody has more than 500 notes | when a second one needs it | blood_communicator, blood_office |
 
 CEL deserves a word. hero_reflex has its own in Rust. We do not copy it: a small one is enough, and an expression that it does not know **is refused at load**, not guessed.
 

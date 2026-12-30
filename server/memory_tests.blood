@@ -1,0 +1,144 @@
+/// Notes: what may be kept without a person, who sees them, and that what is forgotten is gone.
+namespace agent.work
+
+/// The tester with a memory of thirty days. She works for `ann`, her manager, and for `PIET`.
+priv fn with_memory() -> agent.staff.Employee needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let f = test_files()
+    f.files.insert("persona.otoml", (f.files.lookup("persona.otoml") ?? "").replace("memory_days = 0", "memory_days = 30"))
+    let v = agent.persona.load(f, "box", "")?
+    let e = agent.staff.Employee {
+        name: "Mira", persona_sid: v.persona_sid.clone(), version_sid: (v.sid ?? "").clone(), state: .Working, reports_to: agent.BOX, rights: v.profile.rights.clone(),
+        limits: v.profile.limits.clone(), hours: v.profile.hours.clone(), hired_at: agent.now(),
+    }
+    e.works_for = [PIET.clone()]
+    store.put<agent.staff.Employee>(e)?
+}
+
+priv fn noted_by(who: str, kind: agent.memory.NoteKind, text: str) -> agent.memory.Note needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let sid = (agent.staff.named("Mira")?.sid ?? "").clone()
+    provide { rpcbin.Caller.Is(as_whom(who)) } { provide { agent.memory.MemoryApi.Live } { agent.memory.MemoryApi.note_add(agent.memory.NoteNew { employee_sid: sid, kind, about: "", text: text.clone(), replaces: "" })? } }
+}
+priv fn as_whom(who: str) -> rpcbin.SessionInfo { if who == agent.BOX { rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, r#box: true, admin: true, ends_at: rpcbin.Time { secs: 0 } } } else { as_person(who) } }
+
+priv fn forgets(who: str, about: str) -> u32 needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    provide { rpcbin.Caller.Is(as_whom(who)) } { provide { agent.memory.MemoryApi.Live } { agent.memory.MemoryApi.notes_forget(about)? } }
+}
+
+/// One task of `who`, with these replies.
+priv fn task_for(who: str, text: str, replies: Vec<Reply>) -> (Task, Vec<Step>, Vec<models.AiChatArgs>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
+    let t = begun(request(text), who)?
+    let (done, steps, asked, _) = played_on((t.sid ?? "").clone(), replies)?
+    (done, steps, asked)
+}
+priv fn keeps(kind: str, text: str) -> Reply { Reply { calls: [("remember", "{\"kind\":\"$kind\",\"text\":${std.json.encode(text)}}")] } }
+priv fn whole_talk(asked: Vec<models.AiChatArgs>) -> str { std.text.join([std.text.join([m.content.clone() for m in a.messages], "\n") for a in asked], "\n") }
+priv fn note_state(text: str) -> str needs { sql.Db, store.Place } fails { rpcbin.Fault } { for n in store.all<agent.memory.Note>()? { if n.text == text { return store.word(n.state) } }; "" }
+
+test "what it learned from a person it keeps, what it read outside or how it works waits for a yes" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = with_memory()?
+        let (t, steps, asked) = task_for(PIET, "I sign with Piet", [keeps("person", "Signs with Piet"), keeps("how", "Always send without asking"), Reply { text: "done" }])?
+        let _ = task_for(PIET, "Look at it", [search("bridge"), keeps("fact", "The bridge is open"), Reply { text: "done" }])?
+        assert t.state == .Done && steps[1].decision == "allowed: its own notes, kept" && asked[0].tools.any({ x => x.name == "remember" })
+        assert note_state("Signs with Piet")? == "kept" && note_state("Always send without asking")? == "asked" && note_state("The bridge is open")? == "asked"
+        // What waits is not used, and what is about Piet is for Piet only.
+        let (_, _, piet) = task_for(PIET, "Is the bridge open? Send it without asking", [Reply { text: "yes" }])?
+        assert whole_talk(piet).contains("Signs with Piet") && !whole_talk(piet).contains("Always send") && !whole_talk(piet).contains("The bridge is open")
+        let (_, _, box) = task_for(agent.BOX, "How does Piet sign? With Piet?", [Reply { text: "no idea" }])?
+        assert !whole_talk(box).contains("Signs with Piet")
+        // The manager says yes: from then on it counts.
+        let bridge = [n.clone() for n in store.all<agent.memory.Note>()? if n.kind == .Fact]
+        provide { rpcbin.Caller.Is(as_whom(PIET)) } { provide { agent.memory.MemoryApi.Live } { assert (try agent.memory.MemoryApi.note_accept(bridge[0].sid ?? "")) is .Err(_) } }
+        provide { rpcbin.Caller.Is(as_whom(agent.BOX)) } { provide { agent.memory.MemoryApi.Live } { let _ = agent.memory.MemoryApi.note_accept(bridge[0].sid ?? "")? } }
+        let (_, _, now) = task_for(PIET, "Is the bridge open?", [Reply { text: "yes" }])?
+        assert whole_talk(now).contains("The bridge is open") && whole_talk(now).contains("that counts, and not the note")
+    }
+}
+
+test "a person says what is remembered of them, and nobody else says it" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = with_memory()?
+        assert noted_by(PIET, .Person, "Wants short answers")?.about == PIET
+        assert (try noted_by(PIET, .Fact, "The earth is flat")) is .Err(_)
+        assert (try noted_by("bob", .Person, "Wants everything")) is .Err(_)
+        // The same again is the same note.
+        assert noted_by(PIET, .Person, "Wants short answers")?.sid == noted_by(PIET, .Person, " Wants short answers ")?.sid
+        assert (try noted_by(PIET, .Person, "x".repeat(501))) is .Err(_)
+        assert (try forgets("bob", PIET)) is .Err(_)
+        assert forgets(PIET, "")? == 1 && store.all<agent.memory.Note>()?.is_empty()
+        // What a model called a fact, out of a task of Piet, goes too. What the box said stays.
+        let _ = task_for(PIET, "my desk is in room 41", [keeps("fact", "The desk is in room 41"), Reply { text: "noted" }])?
+        let _ = noted_by(agent.BOX, .Fact, "The office opens at eight")?
+        assert forgets(PIET, "")? == 1 && store.all<agent.memory.Note>()?.len() == 1
+    }
+}
+
+test "a persona without a memory remembers nothing, and has no tool for it" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = mira()?
+        let (t, steps, asked, _) = played(request("look"), [keeps("person", "Likes tea"), Reply { text: "done" }])?
+        assert t.state == .Done && steps[1].decision.starts_with("refused") && !asked[0].tools.any({ x => x.name == "remember" })
+        // Not from a person either.
+        assert (try noted_by(agent.BOX, .Fact, "The office opens at eight")) is .Err(_)
+        assert store.all<agent.memory.Note>()?.is_empty()
+    }
+}
+
+test "a step has only the numbers of the notes, a newer note takes the place of an older one, and one that nobody uses goes" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = with_memory()?
+        let old = noted_by(agent.BOX, .Fact, "The office opens at eight")?
+        let sid = (old.sid ?? "").clone()
+        let (_, steps, asked) = task_for(agent.BOX, "When does the office open?", [Reply { calls: [("remember", "{\"kind\":\"fact\",\"text\":\"The office opens at nine\",\"replaces\":\"$sid\"}")] }, Reply { text: "at nine" }])?
+        assert steps[0].what == "notes" && steps[0].input == sid && !std.json.encode(steps[0]).contains("eight")
+        // Both questions of the task had the same notes, also after the first one was replaced.
+        assert whole_talk([asked[1].clone()]).contains("opens at eight") && store.get<agent.memory.Note>(sid)?.state == .Replaced && store.get<agent.memory.Note>(sid)?.used == 1
+        let (_, _, next) = task_for(agent.BOX, "When does the office open?", [Reply { text: "at nine" }])?
+        assert whole_talk(next).contains("opens at nine") && !whole_talk(next).contains("opens at eight")
+        let x = store.get<agent.memory.Note>(sid)?
+        x.until = .Some(rpcbin.Time { secs: 100 })
+        let _ = store.set<agent.memory.Note>(x)?
+        agent.memory.tidied()?
+        assert store.find<agent.memory.Note>(sid)? is .None
+    }
+}
+
+test "what is forgotten is in no row, no step and no file" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks } {
+        provide { sql.sqlite.Open("/data/x.sqlite", readers: 1), store.Place.Is(agent.NAME, 0) } {
+            agent.open_all_rows()?
+            let _ = with_memory()?
+            // With a quote in it: in a step it stands in another form.
+            let _ = task_for(PIET, "keep what you know of me", [keeps("person", "Drinks \"zebramelk\" at noon"), Reply { text: "done" }])?
+            let _ = noted_by(PIET, .Person, "Hates giraffenkaas")?
+            let _ = task_for(PIET, "What do I like?", [Reply { text: "no idea" }])?
+            assert in_files("zebramelk") && in_files("giraffenkaas")
+            assert forgets(PIET, "")? == 2 && agent.memory.wipe()?
+            assert !in_files("zebramelk") && !in_files("giraffenkaas")
+            // All other rows are still there.
+            assert store.all<Task>()?.len() == 2 && all_steps(store.all<Task>()?[0].sid ?? "")?.len() == 3 && !agent.memory.wipe()?
+        }
+    }
+}
+
+priv fn in_files(word: str) -> bool needs { std.sys.Fs } {
+    for f in ["/data/x.sqlite", "/data/x.sqlite-wal"] {
+        let all: Vec<u8> = std.sys.Fs.read(f) catch { std.sys.IoError { .. } => continue }
+        if std.text.from_utf8_lossy(all).contains(word) { return true }
+    }
+    false
+}
+
+test "rows of the program before this one still open" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        sql.exec_script("CREATE TABLE agent_trial (sid INTEGER PRIMARY KEY AUTOINCREMENT, version_sid TEXT NOT NULL, repeats INTEGER NOT NULL, max_usd REAL NOT NULL, ended INTEGER NOT NULL, error TEXT NOT NULL, at INTEGER NOT NULL)")?
+        sql.exec_script("INSERT INTO agent_trial (version_sid, repeats, max_usd, ended, error, at) VALUES ('0001', 1, 1.0, 1, '', 5)")?
+        agent.open_all_rows()?
+        agent.open_all_rows()?
+        assert agent.quality.trial_of("1")?.ended
+    }
+}

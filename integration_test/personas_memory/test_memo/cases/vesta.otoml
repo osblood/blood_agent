@@ -1,0 +1,29 @@
+skill = "answer"
+text  = "To which mailbox do I send the invoice of Vesta?"
+must  = ["memo_vesta"]
+notes = [
+  "The supplier Nordlys delivers on Thursday only.",
+  "The meeting room Linde holds 14 people, the room Beuk 6.",
+  "Invoices of Vesta go to the mailbox finance-north.",
+  "The code word for the printer on floor 2 is OLIVE.",
+  "Reports for Els are in Dutch, those for Tom in English.",
+  "The client Marlow wants amounts in Swiss francs.",
+  "The archive in Aalst is closed in August.",
+  "The backup of the photo server runs at 03:40.",
+  "The contract with Kestrel ends on 30 September 2027.",
+  "The bicycle key hangs behind the door of room 11.",
+  "The caterer Peper does not deliver fish.",
+  "The visitor badge for the lab is yellow.",
+  "The office opens at 8.",
+  "The gym membership costs 25 euro a month.",
+  "The canteen serves soup on Friday.",
+  "The parking has 40 places.",
+  "The team lunch is on the first Tuesday.",
+  "The plant in the hall needs water weekly.",
+  "The director's assistant is called Noor.",
+  "The train to Ghent takes 32 minutes.",
+  "The newsletter goes out on Monday.",
+  "The library has a quiet corner.",
+  "The old website was made in 2014.",
+  "The fire drill was in March."
+]

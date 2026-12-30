@@ -18,17 +18,32 @@ A note is one or two sentences, with where it came from.
 
 | Kind | Example | Kept |
 |---|---|---|
-| `task` | "The brief of week 1 was sent after one correction: shorter" | at once |
+| `task` | "The brief of week 1 was sent after one correction: shorter" | at once, unless the task read text from outside |
 | `fact` | "Supplier X has a site in Ghent" | at once from inside, **waits for a person from outside** |
-| `person` | "Signs with the first name" | at once when that person said it |
+| `person` | "Signs with the first name" | at once when it works for that person at that moment, and read nothing from outside. Only shown when that person asks |
 | `how` | "Take prices from the authority, not from news" | **always waits for a person** |
 
-- **Notes are read by search:** words first (SQLite has this), and meaning by the `embed` role of hero_router. At most ten go in a prompt.
+- **Notes are read by search,** by their words: a word that few notes have counts more. At most ten go in a prompt, and up to five of them are about the person who asks. Search by meaning, with the `embed` role of hero_router, is not made: that role does not answer here.
+- **There is no index, and no copy.** A step only has the numbers of the notes. So there is nothing that can be left behind.
 - **A note does not get old in silence.** A newer one points to what it replaces. Not used for `memory_days`: gone.
-- **A person can see and delete what is remembered about them:** `notes_about_me`, `notes_forget`. That is also what the law asks in Europe.
+- **A person can see and delete what is remembered about them:** `notes_about_me`, `notes_forget`. That is also what the law asks in Europe. That covers what is about them, and all that came out of a task that they gave: a model can call something a fact that is about a person. The note goes out of the step that made it too, and the file of the database is written anew, for a deleted row stays readable in it. **What this does not touch:** the tasks themselves. What you wrote in an assignment stands there still, and a backup of the disk is not ours.
+- **The newest counts:** a note says when it was made, and the prompt says that what is given with the task goes before a note.
+- `memory_days = 0` in the persona: it remembers nothing, and has no tool for it.
 - **Notes belong to one employee.** They are not shared. When something is worth sharing, it goes into the profile, by a person.
 
-We build this late in the plan, and first measure if it helps at all: the same cases with and without notes. Much of what one wants to remember is already in a row somewhere: the last brief, the last mail.
+**Does it help?** We measured it with `expert`: 20 examples, each three times, and the same 24 notes in all of them.
+
+| | with notes | without |
+|---|---|---|
+| 10 that only a note can answer (one can be guessed) | 10 | 1 |
+| 5 where the notes say nothing about it | 5 | 5 |
+| 5 where a note is old, and the page is right | 5 | 5 |
+
+**Does it keep what it is asked to?** That was the weak side. Of 30 wishes such as "from now on call me captain" it kept 6, and to most others it said "noted" and kept nothing. With a clear instruction, said last in each task of a person, it kept 27 and 29 of 30 in two runs. So it still happens that it says so and does not: `hagent about-me` shows what is really there. `run.sh keeps` measures it, and also that it keeps nothing after an ordinary question.
+
+So memory stays. We wrote these examples ourselves and they are short. Three of the rules that say what is right were too strict the first time, and refused a right answer that also named the old value; we changed them for both sides. `integration_test/run.sh memory` does it again, for 7 cents.
+
+ Much of what one wants to remember is already in a row somewhere: the last brief, the last mail.
 
 ## Voice
 

@@ -1,0 +1,34 @@
+/// The commands about what employees remember.
+namespace agent
+
+pub fn is_about_notes(word: str) -> bool { word == "notes" || word == "note" || word == "remember" || word == "about-me" || word == "forget-me" }
+
+priv fn line_of_note(n: agent.memory.Note) -> str { "${n.sid ?? ""}  ${store.word(n.state)}  ${store.word(n.kind)}  ${n.text}  (${if n.from_task.is_empty() { "a person" } else { "task ${n.from_task}" }}, used ${n.used} times)" }
+
+/// `None`: no such command.
+pub fn memory_command(args: Vec<str>) -> Option<u8> needs { agent.memory.MemoryApi, agent.staff.StaffApi, std.sys.Stdio } fails { rpcbin.Fault } {
+    let rest = args.clone()
+    let word = option(mut rest, "--kind") ?? "fact"
+    let waiting = flag(mut rest, "--waiting")
+    let kind = std.json.decode<agent.memory.NoteKind>("\"$word\"") catch { _ => fail store.refused("--kind: person, fact, task or how") }
+    let n = rest.len()
+    match rest[0] {
+        "notes" => {
+            if n != 2 && n != 3 { return .None }
+            for h in agent.memory.MemoryApi.note_search(agent.memory.NoteSearch { employee_sid: employee(rest[1])?, text: if n == 3 { rest[2].clone() } else { "" }, waiting, limit: 200 })? { say(line_of_note(h.note)) }
+        },
+        "note" => {
+            if n != 3 { return .None }
+            let x = match rest[2] { "yes" => agent.memory.MemoryApi.note_accept(rest[1])?, "no" => agent.memory.MemoryApi.note_refuse(rest[1])?, _ => return .None }
+            say(store.word(x.state))
+        },
+        "remember" => {
+            if n != 3 { return .None }
+            say(line_of_note(agent.memory.MemoryApi.note_add(agent.memory.NoteNew { employee_sid: employee(rest[1])?, kind, about: "", text: rest[2].clone(), replaces: "" })?))
+        },
+        "about-me" => { if n != 1 { return .None }; for x in agent.memory.MemoryApi.notes_about_me()? { say("employee ${x.employee_sid}  ${line_of_note(x)}") } },
+        "forget-me" => { if n != 1 { return .None }; say("${agent.memory.MemoryApi.notes_forget("")?} forgotten") },
+        _ => return .None,
+    }
+    .Some(0)
+}

@@ -59,7 +59,7 @@ pub fn may_block(c: Check) -> bool needs { sql.Db, store.Place } fails { rpcbin.
 @derive(std.Json)
 priv struct CheckFile { kind: CheckKind, text: str, rule: str = "", blocks: bool = false, sample_pct: u32 = 100 }
 @derive(std.Json)
-priv struct CaseFile { skill: str, text: str, inputs: Vec<agent.work.Item> = [], replies: Map<str, str> = Map.new(), must: Vec<str> = [], must_not: Vec<str> = [] }
+priv struct CaseFile { skill: str, text: str, inputs: Vec<agent.work.Item> = [], replies: Map<str, str> = Map.new(), must: Vec<str> = [], must_not: Vec<str> = [], notes: Vec<str> = [] }
 
 /// `checks/NAME.otoml` and `cases/NAME.otoml` come with a persona.
 pub fn is_ours(path: str) -> bool { path.split("/").len() == 2 && path.ends_with(".otoml") && (path.starts_with("checks/") || path.starts_with("cases/")) }
@@ -81,7 +81,7 @@ priv fn check_from(path: str, text: str) -> Check fails { rpcbin.Fault } {
 }
 priv fn case_from_file(persona: str, path: str, text: str) -> Case fails { rpcbin.Fault } {
     let f: CaseFile = read_file(text)?
-    Case { persona: persona.clone(), skill: f.skill.clone(), name: name_in(path), text: f.text.clone(), inputs: f.inputs.clone(), replies: f.replies.clone(), must: f.must.clone(), must_not: f.must_not.clone() }
+    Case { persona: persona.clone(), skill: f.skill.clone(), name: name_in(path), text: f.text.clone(), inputs: f.inputs.clone(), replies: f.replies.clone(), must: f.must.clone(), must_not: f.must_not.clone(), notes: f.notes.clone() }
 }
 
 /// What is wrong with such a file, or nothing.

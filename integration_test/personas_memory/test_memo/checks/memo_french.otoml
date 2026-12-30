@@ -1,0 +1,3 @@
+kind   = "rule"
+text   = "Is it the right answer for french?"
+rule   = "task.answer.contains('onjour')"

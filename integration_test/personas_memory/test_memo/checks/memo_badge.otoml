@@ -1,0 +1,3 @@
+kind   = "rule"
+text   = "Is it the right answer for badge?"
+rule   = "task.answer.matches('^[^Yy]*[Gg]reen')"

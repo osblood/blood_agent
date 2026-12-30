@@ -187,7 +187,7 @@ priv struct Made { ours: str = "", model: str = "", says: Match = .Open, why: st
 
 priv fn made_beside(w: Work) -> Made needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
     let v = store.get<agent.persona.PersonaVersion>(w.shadow.version_sid)?
-    let c = agent.quality.Case { persona: v.profile.name.clone(), skill: w.shadow.skill.clone(), name: "shadow", text: "Write the answer to this mail. Only the text.", inputs: [agent.work.Item { name: "the thread", kind: "mail", location: "", text: w.one.situation.clone() }], replies: Map.new(), must: [], must_not: [] }
+    let c = agent.quality.Case { persona: v.profile.name.clone(), skill: w.shadow.skill.clone(), name: "shadow", text: "Write the answer to this mail. Only the text.", inputs: [agent.work.Item { name: "the thread", kind: "mail", location: "", text: w.one.situation.clone() }], replies: Map.new(), must: [], must_not: [], notes: [] }
     let t = agent.quality.tried(c, v, store.all<agent.quality.Check>()?, w.left)
     let m = Made { usd: t.usd, why: t.why.clone(), model: t.model.clone() }
     // An answer that its own check held back would not have gone out: it is none.

@@ -1,0 +1,3 @@
+kind   = "rule"
+text   = "Is it the right answer for backup?"
+rule   = "task.answer.contains('03:40') || task.answer.contains('3:40')"

@@ -1,0 +1,3 @@
+kind   = "rule"
+text   = "Is it the right answer for gym?"
+rule   = "task.answer.contains('31') && !task.answer.startsWith('25')"

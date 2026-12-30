@@ -32,7 +32,7 @@ Other services and flows use the same methods as `hagent`. A session of a person
 | `audit` | log and money | `audit_search`, `audit_check`, `spend_by_day` |
 | `quality` | checks on the work, trials of a version, scores | made |
 | `shadow` | learning beside a person, for mail | made |
-| `memory` | notes | **not made yet.** Each method says so |
+| `memory` | notes that an employee keeps | made |
 
 An example: **ask the gate, without making the call.** May Mira save a document?
 

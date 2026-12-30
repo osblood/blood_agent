@@ -144,7 +144,7 @@ pub fn keep_trials(n: u64) needs { agent.Model, sql.Db, store.Place, std.sys.Clo
 }
 
 /// How a try went. `why` is empty when it was good.
-pub struct Tried { pub why: str, pub usd: f64 }
+pub struct Tried { pub why: str, pub usd: f64, pub answer: str = "", pub model: str = "" }
 
 /// The services of an example: they give the answers that stand in it, and do nothing.
 layer agent.Others.Replies(replies: Map<str, str>): agent.Others {
@@ -244,7 +244,9 @@ priv fn played(c: Case, v: agent.persona.PersonaVersion, checks: Vec<Check>, mos
         }
     }
     let done = store.get<agent.work.Task>(sid)?
-    Tried { why: why_not(c, done)?, usd: done.spent_usd }
+    let model = ""
+    for k in agent.work.all_steps(sid)? { if k.message is .Some(m) && m.role == "assistant" { model = k.step.input.clone() } }
+    Tried { why: why_not(c, done)?, usd: done.spent_usd, answer: done.answer.clone(), model }
 }
 
 /// What did not go as the example says, or nothing.

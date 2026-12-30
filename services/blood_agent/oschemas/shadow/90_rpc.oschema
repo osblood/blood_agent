@@ -28,6 +28,10 @@ ShadowReport = {
   ready:      bool
   cases:      u32
   match:      f64    # 0..1
+  open:       u32    # cases that nobody looked at
+  left_out:   u32    # not counted: the answer was in the thread already, or it was the work of an employee
+  compared:   u32    # cases that both a person and the judge looked at
+  agrees:     f64    # 0..1: how often the judge said the same
   low:        f64    # lower end of the 95% interval
   harmful:    u32
   missing:    str    # what is needed to be ready; ""=nothing
@@ -41,7 +45,10 @@ service ShadowApi {
   shadow_consent(shadow_sid: str)       -> Shadow                  # only who is followed
   shadow_stop(shadow_sid: str)          -> Shadow                  # who is followed, or the manager; at once
   shadow_seen(seen: Seen)               -> ShadowCase              # box only
-  case_judge(verdict: CaseVerdict)      -> ShadowCase              # who is followed, or the manager
-  shadow_report(shadow_sid: str)        -> ShadowReport @readonly
-  draft_write(shadow_sid: str)          -> ShadowDraft             # SLOW
+  case_list(shadow_sid: str)            -> [ShadowCase] @readonly  # only who is followed
+  case_judge(verdict: CaseVerdict)      -> ShadowCase              # only who is followed
+  case_drop(case_sid: str)              -> bool                    # only who is followed
+  shadow_mine()                         -> [Shadow] @readonly      # those that follow the caller, and those of its employees
+  shadow_report(shadow_sid: str)        -> ShadowReport @readonly  # who is followed, or the manager: numbers only
+  draft_write(shadow_sid: str)          -> ShadowDraft             # SLOW; only who is followed
 }

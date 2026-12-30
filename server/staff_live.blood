@@ -41,6 +41,52 @@ pub fn set_stage(e: Employee, skill: str, stage: agent.persona.Stage, by: str, w
     store.put<Employee>(x)?
 }
 
+/// Another first number, or another role for the model: what was shown before does not count for it.
+pub fn is_other(old: agent.persona.PersonaVersion, new: agent.persona.PersonaVersion) -> bool { first_number(old.version) != first_number(new.version) || old.profile.model.work != new.profile.model.work }
+
+/// Uses a shadowing as evidence, once. In the transaction of the caller.
+priv fn with_evidence(e: Employee, s: agent.persona.Skill, shadow_sid: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    if shadow_sid.is_empty() { fail store.refused("shadow_sid: past propose only with a shadowing as evidence. Begin one: hagent shadow ${e.name} ${s.name} beside") }
+    let x = store.get<agent.shadow.Shadow>(shadow_sid)?
+    let why = agent.shadow.no_evidence(x, e, s.name)?
+    if !why.is_empty() { fail store.refused("shadow_sid: this is not enough. $why") }
+    x.state = .Accepted
+    let _ = store.set<agent.shadow.Shadow>(x)?
+}
+
+/// So many tasks in a row must have gone well before it acts without a word.
+priv const GOOD_TASKS: u64 = 50
+
+priv fn may_act(e: Employee, s: agent.persona.Skill) needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if stage_of(e, s) != .ActReport { fail store.refused("stage: first act_report") }
+    let from: i64 = 0
+    for c in store.having<StageChange>([store.word_cell("employee_sid", e.sid ?? "")])? { if c.skill == s.name && c.new == .ActReport { from = std.num.max(from, agent.made_at(c.created_at)) } }
+    let (good, bad): (u64, u64) = (0, 0)
+    for t in store.having<agent.work.Task>([store.word_cell("employee_sid", e.sid ?? "")])? {
+        if t.skill != s.name || agent.made_at(t.created_at) < from || !agent.work.is_over(t.state) { continue }
+        if t.verdict == "fail" || t.state == .Failed { bad += 1 } else if t.state == .Done { good += 1 }
+    }
+    if bad > 0 || good < GOOD_TASKS { fail store.refused("stage: $GOOD_TASKS tasks at act_report without one that went wrong. There are $good good ones, and $bad went wrong") }
+}
+
+/// Back to `propose` by itself, after something went wrong. In the transaction of the caller.
+pub fn fall(employee_sid: str, skill: str, why: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let .Some(e) = store.find<Employee>(employee_sid)? else { return }
+    if height(e.stages.lookup(skill) ?? agent.persona.Stage.Observe) < 2 { return }
+    let _ = set_stage(e, skill, .Propose, "rule", agent.cut(why, 500), "")?
+}
+
+/// The models that the evidence for this stage is about; none when there is no such evidence.
+pub fn models_shown(e: Employee, skill: str) -> Vec<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let newest: Option<StageChange> = .None
+    for c in store.having<StageChange>([store.word_cell("employee_sid", e.sid ?? "")])? {
+        if c.skill != skill || c.shadow_sid.is_empty() { continue }
+        if newest is .Some(n) && (rpcbin.number_of(n.sid ?? "") ?? 0) > (rpcbin.number_of(c.sid ?? "") ?? 0) { continue }
+        newest = .Some(c.clone())
+    }
+    match newest { .Some(c) => match store.find<agent.shadow.Shadow>(c.shadow_sid)? { .Some(s) => s.models.clone(), .None => [] }, .None => [] }
+}
+
 /// The part of a right that comes before its last star.
 priv fn covers(p: agent.persona.Right, r: agent.persona.Right) -> bool {
     let named = p.method == r.method || (p.method.ends_with("*") && (r.method.starts_with(p.method[0..p.method.len() - 1]) && r.method.split(".").len() == 3))
@@ -101,7 +147,9 @@ pub layer StaffApi.Live: StaffApi needs { rpcbin.Caller, sql.Db, store.Place, st
         for s in v.profile.skills {
             if s.name != req.skill { continue }
             if height(req.stage) > height(s.stage_max) { fail store.refused("stage: the profile says at most ${store.word(s.stage_max)} for ${s.name}") }
-            if height(req.stage) > 1 && height(req.stage) > height(stage_of(e, s)) { fail store.refused("stage: past propose only with a shadowing as evidence, and that is not made yet") }
+            if height(req.stage) > 1 && height(req.stage) > height(stage_of(e, s)) {
+                if req.stage == .Act { may_act(e, s)? } else { with_evidence(e, s, req.shadow_sid)? }
+            }
             return set_stage(e, req.skill, req.stage, agent.person()?, req.why, req.shadow_sid)?
         }
         fail store.refused("skill: ${e.name} does not have it")
@@ -124,7 +172,7 @@ pub layer StaffApi.Live: StaffApi needs { rpcbin.Caller, sql.Db, store.Place, st
         let most = v.profile.limits
         x.limits = agent.persona.Limits { task_usd: std.num.min(e.limits.task_usd, most.task_usd), day_usd: std.num.min(e.limits.day_usd, most.day_usd), month_usd: std.num.min(e.limits.month_usd, most.month_usd), parallel: std.num.min(e.limits.parallel, most.parallel) }
         let done = store.put<Employee>(x)?
-        let is_major = first_number(old.version) != first_number(v.version) || old.profile.model.work != v.profile.model.work
+        let is_major = is_other(old, v)
         for s in v.profile.skills {
             let now = e.stages.lookup(s.name) ?? agent.persona.Stage.Observe
             let next = if height(now) > height(s.stage_max) { s.stage_max } else { now }

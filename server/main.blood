@@ -36,7 +36,10 @@ priv const OWN: str = "
   tasks [NAME]             the newest tasks
   mine                     what waits for your yes, with what exactly would be sent
   yes QUESTION [NOTE]      it may;  no QUESTION [NOTE]  it may not
-  stage NAME SKILL STAGE WHY    how far it may go: observe or propose
+  stage NAME SKILL STAGE WHY [--shadow NR]    how far it may go: observe, propose, and with evidence act_report, act
+  shadow NAME SKILL watch|beside [--who KEY] [--days N] [--if CONDITION]    it learns from a person, who must say yes
+  shadows                  who follows whom;  shadow NR yes|stop|report|cases|draft    cases are only for who is followed
+  compare CASE same|better|worse|harmful [WHY]    what you think of its answer;  uncase CASE  deletes one
   rule NAME SKILL METHOD CONDITION [--uses N] [--days N]    a yes in advance, over `args`
   rules                    those that hold;  rule-end RULE  takes one back
   upgrade NAME [--accept]  to the version that is loaded now
@@ -85,14 +88,16 @@ pub fn may_call(m: rpcbin.Method, who: rpcbin.SessionInfo) fails { rpcbin.Fault 
         for o in OPEN { if o == call { who.require_admin()?; return } }
         fail not_allowed("${m.full}: only the service writes this")
     }
+    // What was recorded of a person is shown to nobody else, also not to this Hero.
+    if call.starts_with("shadow/shadow_case_") || call.starts_with("shadow/shadow_draft_") || call == "shadow/export" || call == "shadow/plan" { fail not_allowed("${m.full}: use case_list. It shows who is followed what was recorded") }
     if !who.box && !call.starts_with("persona/persona_") { fail not_allowed("${m.full}: use the other methods of this domain, they show what is yours") }
 }
 
 priv fn is_long(call: str) -> bool { for l in LONG { if l == call { return true } }; false }
-priv const LONG: [str; 4] = ["change/change_make", "change/change_ask", "change/change_publish", "change/change_drop"]
+priv const LONG: [str; 6] = ["shadow/draft_write", "shadow/shadow_seen", "change/change_make", "change/change_ask", "change/change_publish", "change/change_drop"]
 
 /// What runs for each call. A call that writes is one transaction: all of it, or nothing.
-priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Model, agent.shadow.Mails, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
     fn run(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> fails { rpcbin.Fault, rpcbin.Malformed } {
         may_call(methods[index], who)?
         // Git and the Forge take long, and nobody else could write meanwhile. These look after their rows themselves.
@@ -110,7 +115,7 @@ priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Hands,
 }
 
 /// Every domain with the layer that does its work: `Rows.Stored` is made by `oschema`, `Api.Live` is ours.
-priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> needs { Home, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
+priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> needs { Home, Model, agent.shadow.Mails, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
     provide { rpcbin.Caller.Is(who) } {
         provide {
             agent.approval.ApprovalRows.Stored, agent.approval.ApprovalApi.Live,
@@ -129,7 +134,7 @@ priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> 
     }
 }
 
-priv fn follow_for(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow needs { Home, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
+priv fn follow_for(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow needs { Home, Model, agent.shadow.Mails, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
     provide { rpcbin.Caller.Is(who) } {
         provide {
             agent.approval.ApprovalRows.Stored, agent.approval.ApprovalApi.Live,
@@ -176,7 +181,7 @@ priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.Sign
 {
     scope {
         let crew = fork { work_all() }
-        let code = provide { Hands.Real, Forge.Live, agent.duty.Flows.Live } { provide { App(server.methods) } { rpcbin.serve_until_told(server, bus, watch) } }
+        let code = provide { Model.Live, agent.shadow.Mails.Live, Hands.Real, Forge.Live, agent.duty.Flows.Live } { provide { App(server.methods) } { rpcbin.serve_until_told(server, bus, watch) } }
         // A call that is under way is dropped; after the start it is asked again.
         std.tasks.Task.cancel(move crew)
         code
@@ -184,7 +189,7 @@ priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.Sign
 }
 
 priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
-    provide { Model.Live, Others.Live, Hands.Real, Forge.Live, agent.duty.Flows.Live } {
+    provide { Model.Live, agent.shadow.Mails.Live, Others.Live, Hands.Real, Forge.Live, agent.duty.Flows.Live } {
         scope {
             let clock = fork { agent.approval.keep_time() }
             let duties = fork { agent.duty.keep_duties() }
@@ -192,7 +197,9 @@ priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, 
             let changes = fork { keep_changes() }
             let runs = fork { runners_of(RUNNERS) }
             let trials = fork { agent.quality.keep_trials(TRIERS) }
+            let shadows = fork { agent.shadow.keep_shadows() }
             crew_of(WORKERS)
+            std.tasks.Task.cancel(move shadows)
             std.tasks.Task.cancel(move trials)
             std.tasks.Task.cancel(move runs)
             std.tasks.Task.cancel(move changes)
@@ -245,6 +252,7 @@ priv fn run(server: rpcbin.Server) -> u8
     agent.workspace.recover_commands()?
     agent.work.recover()?
     agent.quality.recover_trials()?
+    agent.shadow.recover_shadows()?
     let watch = rpcbin.stop_signals()?
     let code: u8 = scope {
         let disk = fork { store.keep_on_disk() }
@@ -266,6 +274,7 @@ pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio
     agent.duty.make_clock_tables()?
     agent.change.make_proof_table()?
     agent.quality.make_trial_tables()?
+    agent.shadow.make_mail_table()?
     agent.approval.open_rows()?
     agent.audit.open_rows()?
     agent.change.open_rows()?

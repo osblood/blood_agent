@@ -32,7 +32,16 @@ Small programs, thrown away afterwards. Each one can change this book.
 
 ## Where we are
 
-**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. **Phase 6 is made, except for work with files.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+**Phases 1 to 4 are made,** apart from three weeks of real briefs. **Phase 5 works, up to the question to you;** two of its tests are open, see below. **Phase 6 is made, except for work with files. Phase 7 is made for mail.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+
+| In phase 7 | State |
+|---|---|
+| nothing before the consent, nothing that was given away, one harmful case, a wrong mail | made. For each there is a test, and we broke each rule once to see that test fail |
+| **with the real mailbox** | done with mails from this Hero to itself, written by us: one before the yes was not recorded, one that repeated the question was left out, three were compared. 2 minutes and 3 cents |
+| **20 cases of a real person** | **nobody did it yet.** So no employee is past `propose` |
+| up to `act`: 50 good tasks | made, tested with rows that we wrote |
+| following another employee, other work than mail | not made, and refused |
+| the screen with both answers side by side | phase 8. Today: `hagent shadow NR cases` |
 
 | In phase 6 | State |
 |---|---|

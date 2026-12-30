@@ -1,9 +1,83 @@
-/// The rules of `shadow` that its schema cannot say. This file is yours: `oschema` made it once.
-///
-/// `fn before(mut x: Self) fails { rpcbin.Fault }` looks at a row before it is written: it refuses
-/// the row, or puts it right. `store.Rules` has the others. Without them a type has only the rules of the schema.
+/// The rules of `shadow` that its schema cannot say, and the arithmetic of it.
 namespace agent.shadow
 
-impl store.Rules for Shadow {}
+/// The one method that can be followed now.
+pub const SEND: str = "blood_communicator.mail.mail_send"
+
+impl store.Rules for Shadow {
+    fn before(mut x: Shadow) fails { rpcbin.Fault } {
+        for m in x.sees { if m != SEND { fail store.refused("sees: only $SEND can be followed now, not $m") } }
+        if !x.only_if.is_empty() { let why = gate.wrong_condition(x.only_if); if !why.is_empty() { fail store.refused("only_if: $why") } }
+    }
+}
 impl store.Rules for ShadowCase {}
 impl store.Rules for ShadowDraft {}
+
+/// What somebody wrote themselves: without the lines that quote what they answer.
+pub fn own_words(text: str) -> str {
+    let out: Vec<str> = []
+    for line in text.split("\n") {
+        let l = std.text.trim(line)
+        if l.starts_with(">") { continue }
+        // `On 3 Jan, Ann wrote:` begins what is quoted.
+        if l.starts_with("On ") && l.ends_with(" wrote:") { break }
+        out.push(line.clone())
+    }
+    std.text.trim(std.text.join(out, "\n")).clone()
+}
+
+priv fn flat(text: str) -> str {
+    let out: Vec<str> = []
+    for line in std.text.lower(text).split("\n") { for w in line.split(" ") { let x = std.text.trim(w); if !x.is_empty() { out.push(x.clone()) } } }
+    std.text.join(out, " ")
+}
+
+/// How a sentence ends says nothing: a question comes back as an answer.
+priv fn without_end(x: str) -> str {
+    let out = x.clone()
+    while out.ends_with(".") || out.ends_with("?") || out.ends_with("!") || out.ends_with(",") || out.ends_with(";") || out.ends_with(":") { out = out[0..out.len() - 1].clone() }
+    out
+}
+
+/// Parts shorter than this say nothing: everybody writes "kind regards".
+priv const LONG_ENOUGH: u64 = 20
+
+/// Whether the answer can be read in what was there before it: at least half of its sentences that say something.
+pub fn is_given_away(theirs: str, situation: str) -> bool {
+    let there = flat(situation)
+    let (all, found): (u64, u64) = (0, 0)
+    for line in theirs.split("\n") { for part in line.split(". ") {
+        let x = without_end(flat(part))
+        if x.len() < LONG_ENOUGH { continue }
+        all += x.len()
+        if there.contains(x) { found += x.len() }
+    } }
+    all > 0 && found * 2 >= all
+}
+
+/// The lower end of what a share can really be, with 95% certainty (Wilson).
+pub fn low_end(good: u64, n: u64) -> f64 {
+    if n == 0 { return 0.0 }
+    let z = 1.96
+    let m = n.to_f64()
+    let p = good.to_f64() / m
+    let low = (p + z * z / (2.0 * m) - z * (p * (1.0 - p) / m + z * z / (4.0 * m * m)).sqrt()) / (1.0 + z * z / m)
+    if low < 0.0 { 0.0 } else { low }
+}
+
+test "a share of 18 in 20 can really be 70 percent" {
+    let x = low_end(18, 20)
+    assert x > 0.69 && x < 0.71 && low_end(0, 0) == 0.0 && low_end(20, 20) < 0.85
+}
+
+test "an answer that stood in the thread already is seen" {
+    let before = "Can we meet on Tuesday at ten in the office in Ghent? Bring the papers."
+    assert is_given_away("Can we meet on Tuesday at ten in the office in Ghent? Bring the papers.", before)
+    assert is_given_away("we meet on  Tuesday at TEN in the office in Ghent", before)
+    assert !is_given_away("Yes, that suits me. I bring the contract and the drawings.", before)
+    assert !is_given_away("Yes.", before)
+    assert is_given_away("I bring the papers and the keys.", "Do you bring the papers and the keys?") == false && is_given_away("The door is open on Friday!", "Is it so that the door is open on Friday?")
+    // What is quoted is not an own word.
+    assert own_words("Fine with me.\n\nOn 3 Jan 2027, Ann wrote:\n> Can we meet?") == "Fine with me."
+    assert own_words("> Can we meet?\nYes, at ten.") == "Yes, at ten."
+}

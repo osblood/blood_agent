@@ -55,7 +55,7 @@ That sounds strict for a researcher or a coder, whose whole day is outside text.
 - **A new employee starts at `observe`** for each skill. The one exception is `work_along`, where you sit beside it: it starts at `propose`. The manager puts it at `propose` when its trial on examples is good.
 - **To `act_report`:** a shadowing with at least 20 cases, 90% the same or better, none harmful.
 - **To `act`:** after that, 50 real tasks without a failed check. Many skills should never get there; `stage_max` says so.
-- **Down to `propose`, by itself:** a check fails after something was sent, or a person says that the work was wrong. Also after a new major version, and when the role points to another model.
+- **Down to `propose`, by itself:** a check fails after something was sent, or a person says that the work was wrong. Also after a new major version, and when another model answers for the role than those of the evidence. That is looked at before the calls that this model asks for are made. hero_router takes another model when one does not answer, and that counts too.
 - Every change is a row with who, why and which evidence.
 
 **What these numbers say, and what not.** With 18 good cases of 20, the real share can be as low as 70%. With none harmful in 20, one in seven can still be harmful. So the numbers open the door for the manager; they prove nothing. That is why `spend` and `destroy` ask at every stage.

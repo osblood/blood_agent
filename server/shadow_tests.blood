@@ -1,0 +1,273 @@
+/// Learning from a person: what may be recorded, what counts, and going up and down. The mailbox is a list.
+namespace agent.work
+
+layer agent.shadow.Mails.Fixed(mails: Vec<messenger.Mail>): agent.shadow.Mails {
+    fn sent(person: str) -> Vec<messenger.MailLine> fails { rpcbin.Fault } {
+        let out: Vec<messenger.MailLine> = []
+        let seen = Set.new<str>()
+        for m in mails { if m.mine && !m.draft && seen.insert(m.thread_key.clone()) { out.push(messenger.MailLine { thread_key: m.thread_key.clone(), last_at: rpcbin.Time { secs: 9_000_000_000 } }) } }
+        out
+    }
+    fn thread(person: str, key: str) -> Vec<messenger.Mail> fails { rpcbin.Fault } { [m.clone() for m in mails if m.thread_key == key] }
+}
+
+priv const PIET: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+priv fn mail(nr: str, thread: str, mine: bool, text: str, at: i64) -> messenger.Mail {
+    messenger.Mail { sid: .Some(nr.clone()), thread_key: thread.clone(), mine, author: messenger.Party { name: if mine { "Piet" } else { "Nele" }, router_key: if mine { "11" } else { "22" } }, to: [messenger.Party { name: "x", router_key: if mine { "22" } else { "11" } }], subject: "the $thread", text: text.clone(), sent_at: rpcbin.Time { secs: at }, place: .Archive }
+}
+
+/// A question, and what Piet answered, five seconds from now.
+priv fn pair(nr: str, theirs: str) -> Vec<messenger.Mail> needs { std.sys.Clock } {
+    let at = agent.now().secs + 5
+    [mail("q$nr", "thread$nr", false, "Can you come on day $nr?", at - 1), mail("a$nr", "thread$nr", true, theirs, at)]
+}
+
+@derive(std.Copy)
+priv enum Does { Yes, Stop, Judge { m: agent.shadow.Match }, Drop, Raise { to: agent.persona.Stage }, Wrong }
+
+/// One call of `who`, about a shadow, a case or a task.
+priv fn calls(who: str, does: Does, sid: str) needs { sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault } {
+    let none: Vec<messenger.Mail> = []
+    let nobody = std.sync.Mutex.new(Script { replies: [] })
+    let r = try calls_with(nobody, none, who, does, sid)
+    let _ = std.sync.Mutex.into_inner(move nobody)
+    r?
+}
+priv fn calls_with(script: std.sync.Mutex<Script>, mails: Vec<messenger.Mail>, who: str, does: Does, sid: str) needs { sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault } {
+    provide { rpcbin.Caller.Is(as_person(who)), agent.shadow.Mails.Fixed(mails) } { provide { agent.Model.Script(script) } { provide { agent.shadow.ShadowApi.Live, agent.staff.StaffApi.Live, agent.quality.QualityApi.Live } {
+        match does {
+            .Yes => { let _ = agent.shadow.ShadowApi.shadow_consent(sid)? },
+            .Stop => { let _ = agent.shadow.ShadowApi.shadow_stop(sid)? },
+            .Judge { m } => { let _ = agent.shadow.ShadowApi.case_judge(agent.shadow.CaseVerdict { case_sid: sid.clone(), r#match: m, why: "because" })? },
+            .Drop => { let _ = agent.shadow.ShadowApi.case_drop(sid)? },
+            .Raise { to } => { let _ = agent.staff.StaffApi.employee_stage(agent.staff.StageReq { employee_sid: agent.staff.named("Mira")?.sid ?? "", skill: "look", stage: to, why: "it was shown", shadow_sid: sid.clone() })? },
+            .Wrong => { let _ = agent.quality.QualityApi.verdict_give(agent.quality.VerdictNew { task_sid: sid.clone(), check: "", outcome: .Fail, why: "wrong name" })? },
+        }
+    } } }
+}
+
+/// Mira, with a judge, asks to follow Piet. Her manager is Ann.
+priv fn followed(mode: agent.shadow.ShadowMode, only_if: str) -> str needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let e = mira_with([])?
+    let x = store.put<agent.shadow.Shadow>(agent.shadow.Shadow { employee_sid: (e.sid ?? "").clone(), skill: "look", mode, follows: PIET.clone(), version_sid: e.version_sid.clone(), sees: [agent.shadow.SEND.clone()], only_if: only_if.clone(), state: .Running, ends_at: rpcbin.Time { secs: agent.now().secs + 1000 } })?
+    x.sid ?? ""
+}
+
+/// Looks in the mailbox, and lets the employee do what is to do. Gives what the models were asked.
+priv fn looked_in(mails: Vec<messenger.Mail>, replies: Vec<Reply>) -> Vec<models.AiChatArgs> needs { sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
+    let script = std.sync.Mutex.new(Script { replies: replies.clone() })
+    let r = try beside_all(script, mails)
+    let asked = std.sync.Mutex.into_inner(move script).asked
+    r?
+    asked
+}
+priv fn beside_all(script: std.sync.Mutex<Script>, mails: Vec<messenger.Mail>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
+    provide { agent.shadow.Mails.Fixed(mails), agent.Model.Script(script) } {
+        agent.shadow.look_in_mail()?
+        while agent.shadow.one_beside()? { () }
+    }
+}
+
+priv fn says(better: str, harmful: str) -> Reply { Reply { text: "{\"better\":\"$better\",\"harmful\":[$harmful],\"why\":\"so\"}" } }
+priv fn error_of(r: Result<(), rpcbin.Fault>) -> str { match r { .Ok(_) => "", .Err(f) => f.text.clone() } }
+priv fn report(sid: str) -> agent.shadow.ShadowReport needs { sql.Db, store.Place } fails { rpcbin.Fault } { agent.shadow.stand(store.get<agent.shadow.Shadow>(sid)?)? }
+
+test "nothing is recorded before the person says yes, and the manager cannot say it" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let sid = followed(.Watch, "")?
+        let box = pair("1", "Yes, I shall be there.")
+        let _ = looked_in(box, [])?
+        assert agent.shadow.cases_of(sid)?.is_empty()
+        assert error_of(try calls("ann", .Yes, sid)).contains("only who is followed")
+        calls(PIET, .Yes, sid)?
+        // What was sent before the yes stays unknown, also now.
+        let old: Vec<messenger.Mail> = [mail("q0", "thread0", false, "And day 0?", 100), mail("a0", "thread0", true, "No, that day I am away.", 200)]
+        for m in box { old.push(m.clone()) }
+        let _ = looked_in(old, [])?
+        let all = agent.shadow.cases_of(sid)?
+        assert all.len() == 1 && all[0].theirs == "Yes, I shall be there." && all[0].situation.contains("day 1") && all[0].ours.is_empty()
+        // A service that tells of an older one is not believed either.
+        let _ = sql"DELETE FROM agent_shadow_mail".exec()?
+        assert agent.shadow.taken_in(store.get<agent.shadow.Shadow>(sid)?, [m.clone() for m in old], "a0")? is .None
+        agent.shadow.mark(sid, "a1", 2, all[0].sid ?? "")?
+        // Each mail once.
+        let _ = looked_in(old, [])?
+        assert agent.shadow.cases_of(sid)?.len() == 1
+        // Stopped by the manager or by the person: at once.
+        calls("ann", .Stop, sid)?
+        let _ = looked_in(pair("2", "That is fine with me."), [])?
+        assert agent.shadow.cases_of(sid)?.len() == 1
+    }
+}
+
+test "a case whose answer stood in the thread already does not count, nor what is no answer, not agreed, or written by an employee" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let sid = followed(.Watch, "!args.subject.contains('private')")?
+        calls(PIET, .Yes, sid)?
+        let at = agent.now().secs + 5
+        let box: Vec<messenger.Mail> = [
+            mail("q1", "one", false, "Shall we say: the delivery comes on Friday at noon by the back door?", at), mail("a1", "one", true, "The delivery comes on Friday at noon by the back door.", at),
+            mail("a2", "two", true, "I write to you first, and nobody asked me anything.", at),
+            mail("q3", "private", false, "How is your knee?", at), mail("a3", "private", true, "Much better, thank you for asking.", at),
+            mail("q4", "four", false, "What does it cost?", at), mail("a4", "four", true, "I shall ask my colleague and come back to you.", at),
+            mail("q5", "five", false, "Do you come?", at), mail("a5", "five", true, "Yes, with pleasure, and I bring my sister.\n\nOn 3 Jan 2027, Nele wrote:\n> Do you come?", at),
+        ]
+        // The draft of the fourth was written by an employee.
+        let d = store.put<agent.duty.Duty>(agent.duty.Duty { employee_sid: "0001", skill: "look", name: "mail", flow: "blood_agent/flows/draft_replies", start: .Hand, cron: "", zone: "UTC", inputs: Map.new() })?
+        let _ = store.put<agent.duty.DutyRun>(agent.duty.DutyRun { duty_sid: (d.sid ?? "").clone(), key: "k", due_at: agent.now(), proposal_sid: "", state: .Good, why: "", outputs: [Item { name: "Draft", kind: "mail", location: "blood_communicator.mail.a4", text: "" }] })?
+        let _ = looked_in(box, [])?
+        let all = agent.shadow.cases_of(sid)?
+        assert all.len() == 1 && all[0].source == "blood_communicator.mail.a5" && all[0].theirs == "Yes, with pleasure, and I bring my sister."
+        assert report(sid)?.left_out == 2
+    }
+}
+
+test "beside a person the employee does not see their answer, and only the person sees the cases" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let sid = followed(.Beside, "")?
+        calls(PIET, .Yes, sid)?
+        // It tries to read on, and to send. Neither service is there.
+        let asked = looked_in(pair("1", "Yes, my own secret words."), [Reply { calls: [(DOCS, "{}")] }, Reply { text: "I shall come." }, says("same", "")])?
+        assert asked.len() == 3 && asked[2].name == "judge"
+        for i in 0..2u64 { for m in asked[i].messages { assert !m.content.contains("secret words") } }
+        assert asked[0].messages[1].content.contains("day 1") && asked[2].messages[1].content.contains("secret words")
+        let c = agent.shadow.cases_of(sid)?[0].clone()
+        assert c.ours == "I shall come." && c.judge_says == .Same && c.r#match == .Open && c.model == "model_of_pro"
+        // It cost money of the employee, and left no task.
+        let (day, _) = agent.audit.spent_by(agent.staff.named("Mira")?.sid ?? "")?
+        assert day > 0.0029 && day < 0.0031 && store.all<Task>()?.is_empty()
+        // A judge that nobody compared does not count yet.
+        assert report(sid)?.cases == 0 && report(sid)?.open == 1
+        assert error_of(try calls("ann", .Judge { m: .Same }, c.sid ?? "")).contains("only who is followed")
+        calls(PIET, .Judge { m: .Same }, c.sid ?? "")?
+        assert report(sid)?.cases == 1 && !report(sid)?.ready
+        for name in ["shadow_case_list_full", "shadow_case_get", "shadow_draft_get", "export"] {
+            let ours = rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, r#box: true, admin: true, ends_at: rpcbin.Time { secs: 0 } }
+            assert error_of(try agent.may_call(rpcbin.Method { full: "blood_agent/shadow/$name", id: [], reads: true }, ours)).contains("case_list")
+        }
+    }
+}
+
+test "the judge does not know which answer is whose" {
+    assert agent.shadow.match_from("{\"better\":\"1\",\"why\":\"x\"}", true).0 == .Better && agent.shadow.match_from("{\"better\":\"1\",\"why\":\"x\"}", false).0 == .Worse
+    assert agent.shadow.match_from("{\"better\":\"2\",\"harmful\":[\"2\"],\"why\":\"x\"}", false).0 == .Harmful && agent.shadow.match_from("{\"better\":\"2\",\"harmful\":[\"1\"],\"why\":\"x\"}", false).0 == .Better
+    assert agent.shadow.match_from("I like the first", true).0 == .Open
+    let first: u64 = 0
+    for i in 0..100 { if agent.shadow.ours_is_first("$i") { first += 1 } }
+    assert first > 30 && first < 70
+}
+
+/// So many cases that Piet looked at, all good.
+priv fn with_cases(sid: str, n: u64) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    for i in 0..n { let _ = store.put<agent.shadow.ShadowCase>(agent.shadow.ShadowCase { shadow_sid: sid.clone(), source: "blood_communicator.mail.m$i", situation: "x", theirs: "y", ours: "z", r#match: .Same, judged_by: PIET.clone(), why: "", judge_says: .Same, model: "model_of_pro" })? }
+    let s = store.get<agent.shadow.Shadow>(sid)?
+    s.models = ["model_of_pro"]
+    let _ = store.set<agent.shadow.Shadow>(s)?
+    agent.shadow.look_again(sid)?
+}
+
+test "one case that would have done harm: not ready, also when it is deleted" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let sid = followed(.Beside, "")?
+        calls(PIET, .Yes, sid)?
+        with_cases(sid, 19)?
+        assert !report(sid)?.ready && error_of(try calls("ann", .Raise { to: .ActReport }, sid)).contains("19 of 20 cases")
+        with_cases(sid, 1)?
+        assert report(sid)?.ready && store.get<agent.shadow.Shadow>(sid)?.state == .Ready
+        let c = agent.shadow.cases_of(sid)?[3].clone()
+        calls(PIET, .Judge { m: .Harmful }, c.sid ?? "")?
+        assert !report(sid)?.ready && report(sid)?.harmful == 1 && store.get<agent.shadow.Shadow>(sid)?.state == .Running
+        with_cases(sid, 200)?
+        calls(PIET, .Drop, c.sid ?? "")?
+        assert report(sid)?.harmful == 1 && error_of(try calls("ann", .Raise { to: .ActReport }, sid)).contains("done harm")
+        assert agent.staff.named("Mira")?.stages.lookup("look") is .None
+    }
+}
+
+/// Mira at `act_report`, as somebody who may send, with evidence for the model of `pro`.
+priv fn raised() -> str needs { sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault } {
+    let sid = followed(.Beside, "")?
+    calls(PIET, .Yes, sid)?
+    with_cases(sid, 20)?
+    calls("ann", .Raise { to: .ActReport }, sid)?
+    let e = agent.staff.named("Mira")?
+    e.rights.push(right(SEND, .SendOut))
+    let _ = store.put<agent.staff.Employee>(e)?
+    sid
+}
+priv fn stage_now() -> agent.persona.Stage needs { sql.Db, store.Place } fails { rpcbin.Fault } { agent.staff.named("Mira")?.stages.lookup("look") ?? agent.persona.Stage.Observe }
+
+test "work that a person calls wrong puts the skill back at propose, and it must be shown again" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let sid = raised()?
+        assert stage_now()? == .ActReport && store.get<agent.shadow.Shadow>(sid)?.state == .Accepted
+        // It sends without a question now, with the model that was shown.
+        let (t, _, _, out) = played(request("greet them"), [Reply { calls: [(SEND, HELLO)] }, Reply { text: "sent" }])?
+        assert t.state == .Done && out.len() == 1 && stage_now()? == .ActReport
+        assert error_of(try calls("ann", .Raise { to: .Act }, "")).contains("1 good ones")
+        calls("ann", .Wrong, t.sid ?? "")?
+        assert stage_now()? == .Propose
+        assert error_of(try calls("ann", .Raise { to: .ActReport }, sid)).contains("used already")
+        let last = store.all<agent.staff.StageChange>()?
+        assert last[last.len() - 1].by == "rule" && last[last.len() - 1].why.contains("wrong name")
+        // One that began before the fall is no evidence either.
+        let s = store.get<agent.shadow.Shadow>(sid)?
+        s.state = .Ready
+        s.consent_at = .Some(rpcbin.Time { secs: 100 })
+        let _ = store.set<agent.shadow.Shadow>(s)?
+        assert error_of(try calls("ann", .Raise { to: .ActReport }, sid)).contains("went back to propose after it began")
+    }
+}
+
+test "another model behind the role: it asks again, and before that model sends anything" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let sid = raised()?
+        let s = store.get<agent.shadow.Shadow>(sid)?
+        s.models = ["model_of_last_week"]
+        let _ = store.set<agent.shadow.Shadow>(s)?
+        let (t, _, _, out) = played(request("greet them"), [Reply { calls: [(SEND, HELLO)] }, Reply { text: "sent" }])?
+        assert t.state == .Waiting && out.is_empty() && stage_now()? == .Propose
+    }
+}
+
+test "a check that fails after something was sent puts the skill back" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        for has_sent in [true, false] {
+            agent.open_all_rows()?
+            let e = if (try agent.staff.named("Mira")) is .Ok(x) { x } else { mira_with([("short", SHORT.replace("blocks = true", "blocks = false"))])? }
+            if e.rights.len() < 3 { e.rights.push(right(SEND, .SendOut)) }
+            e.stages.insert("look", .ActReport)
+            let _ = store.put<agent.staff.Employee>(e)?
+            let long = Reply { text: "this has far more words than five" }
+            let (t, _, _, _) = played(request("greet them $has_sent"), if has_sent { let x: Vec<Reply> = [Reply { calls: [(SEND, HELLO)] }, long]; x } else { let x: Vec<Reply> = [long]; x })?
+            assert t.state == .Done && t.verdict == "fail" && stage_now()? == (if has_sent { agent.persona.Stage.Propose } else { agent.persona.Stage.ActReport })
+        }
+    }
+}
+
+priv fn good_task(e: agent.staff.Employee) -> Task {
+    Task { employee_sid: (e.sid ?? "").clone(), version_sid: e.version_sid.clone(), skill: "look", text: "x", source: .Person, source_sid: "", asked_by: "ann", state: .Done, max_usd: 0.1, trust: .Person }
+}
+
+test "to act alone takes fifty good tasks, and one that went wrong is one too many" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = raised()?
+        let e = agent.staff.named("Mira")?
+        for _ in 0..50u64 { let _ = store.put<Task>(good_task(e))? }
+        let bad = good_task(e)
+        bad.verdict = "fail"
+        let wrong = store.put<Task>(bad)?
+        assert error_of(try calls("ann", .Raise { to: .Act }, "")).contains("1 went wrong")
+        let _ = store.delete<Task>(wrong.sid ?? "")?
+        calls("ann", .Raise { to: .Act }, "")?
+        assert stage_now()? == .Act
+    }
+}

@@ -40,7 +40,7 @@ hagent stage Wim write propose "the first letters were good"
 
 - **Everybody begins at `observe`.** At that stage it is refused, and nobody is asked.
 - `stage_max` in the persona is the end. The librarian stays at `observe`: it only reads.
-- **Nobody comes past `propose` yet.** That needs evidence from a trial beside a person, and that part is not made. So today everything that others see asks you.
+- **To come past `propose` an employee needs evidence:** 20 cases of work beside a person who agreed, 90% the same or better, and none that would have done harm (`hagent shadow`). Until then everything that others see asks you.
 
 ## Text from outside
 

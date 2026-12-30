@@ -137,6 +137,7 @@ pub layer QualityApi.Live: QualityApi needs { rpcbin.Caller, sql.Db, store.Place
         let kept = keep(Verdict { task_sid: verdict.task_sid.clone(), employee_sid: t.employee_sid.clone(), skill: t.skill.clone(), check: verdict.check.clone(), outcome: verdict.outcome, blocked: false, why: agent.without_keys(verdict.why), by: me, by_person: true })?
         // Of the work as a whole a person has the last word.
         if verdict.check.is_empty() { t.verdict = store.word(verdict.outcome); let _ = store.set<agent.work.Task>(t)? }
+        if verdict.outcome == .Fail { agent.staff.fall(t.employee_sid, t.skill, "a person says that task ${verdict.task_sid} was wrong: ${verdict.why}")? }
         kept
     }
 

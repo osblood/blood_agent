@@ -1,0 +1,66 @@
+/// The commands about learning from a person.
+namespace agent
+
+pub fn is_about_shadows(word: str) -> bool { word == "shadow" || word == "shadows" || word == "compare" || word == "uncase" }
+
+priv fn line_of_shadow(s: agent.shadow.Shadow) -> str {
+    "${s.sid ?? ""}  ${store.word(s.state)}  employee ${s.employee_sid}  ${s.skill}  ${store.word(s.mode)}  follows ${s.follows}  ${if s.consent_at is .None { "WAITS FOR THEIR YES" } else { "agreed" }}  until ${day_of(s.ends_at)}"
+}
+
+/// `None`: no such command.
+pub fn shadow_command(args: Vec<str>) -> Option<u8> needs { agent.shadow.ShadowApi, agent.staff.StaffApi, std.sys.Stdio } fails { rpcbin.Fault } {
+    let rest = args.clone()
+    let who = option(mut rest, "--who") ?? BOX
+    let days = number(option(mut rest, "--days") ?? "30", "--days")?.to_u32()
+    let only_if = option(mut rest, "--if") ?? ""
+    let n = rest.len()
+    match rest[0] {
+        "shadows" => {
+            if n != 1 { return .None }
+            for s in agent.shadow.ShadowApi.shadow_mine()? { say(line_of_shadow(s)) }
+        },
+        "compare" => {
+            if n != 3 && n != 4 { return .None }
+            let m = std.json.decode<agent.shadow.Match>("\"${rest[2]}\"") catch { _ => fail store.refused("it is same, better, worse or harmful") }
+            let c = agent.shadow.ShadowApi.case_judge(agent.shadow.CaseVerdict { case_sid: rest[1].clone(), r#match: m, why: if n == 4 { rest[3].clone() } else { "" } })?
+            say(store.word(c.r#match))
+        },
+        "uncase" => {
+            if n != 2 { return .None }
+            let _ = agent.shadow.ShadowApi.case_drop(rest[1])?
+            say("deleted")
+        },
+        _ => {
+            if n == 4 {
+                let mode = std.json.decode<agent.shadow.ShadowMode>("\"${rest[3]}\"") catch { _ => fail store.refused("it is watch or beside") }
+                say(line_of_shadow(agent.shadow.ShadowApi.shadow_start(agent.shadow.ShadowReq { employee_sid: employee(rest[1])?, skill: rest[2].clone(), mode, follows: who, sees: [agent.shadow.SEND.clone()], only_if, days })?))
+                return .Some(0)
+            }
+            if n != 3 { return .None }
+            match rest[2] {
+                "yes" => say(line_of_shadow(agent.shadow.ShadowApi.shadow_consent(rest[1])?)),
+                "stop" => say(line_of_shadow(agent.shadow.ShadowApi.shadow_stop(rest[1])?)),
+                "report" => {
+                    let r = agent.shadow.ShadowApi.shadow_report(rest[1])?
+                    say("${r.cases} cases: ${pct(r.r#match)} the same or better, but certainly not less than ${pct(r.low)}. ${r.harmful} harmful, ${r.open} to look at, ${r.left_out} left out.")
+                    if r.compared > 0 { say("The judge said the same as the person in ${pct(r.agrees)} of ${r.compared}.") }
+                    say(if r.ready { "ready" } else { "not ready: ${r.missing}" })
+                },
+                "cases" => {
+                    for c in agent.shadow.ShadowApi.case_list(rest[1])? {
+                        say("=== ${c.sid ?? ""}  ${if c.judged_by.is_empty() { "nobody looked; the judge: ${store.word(c.judge_says)}" } else { store.word(c.r#match) }}  ${c.why}")
+                        say("--- what lay there\n${cut(c.situation, 1500)}\n--- the person\n${c.theirs}")
+                        if !c.ours.is_empty() { say("--- the employee\n${c.ours}") }
+                    }
+                },
+                "draft" => {
+                    let d = agent.shadow.ShadowApi.draft_write(rest[1])?
+                    say(d.procedure)
+                    for q in d.questions { say("? $q") }
+                },
+                _ => return .None,
+            }
+        },
+    }
+    .Some(0)
+}

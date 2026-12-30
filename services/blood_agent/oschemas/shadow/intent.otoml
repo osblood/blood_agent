@@ -63,6 +63,30 @@ purposes = [
 ]
 
 [[method]]
+name    = "case_list"
+summary = "What was recorded of the caller, beside what the employee would have done."
+purposes = [
+  "show me what the assistant recorded of my work",
+  "compare my answers with those of the assistant",
+]
+
+[[method]]
+name    = "case_drop"
+summary = "Delete one recorded case for good."
+purposes = [
+  "this mail must not be used to learn from",
+  "forget this recorded answer",
+]
+
+[[method]]
+name    = "shadow_mine"
+summary = "Who follows me, and whom my employees follow."
+purposes = [
+  "is anybody recording what I do",
+  "which of my employees are learning now",
+]
+
+[[method]]
 name    = "shadow_report"
 summary = "How often the employee did the same or better, and what is missing."
 purposes = [

@@ -9,6 +9,9 @@ pub fn day_of(t: rpcbin.Time) -> str { std.time.format_date(std.time.civil_from_
 /// This Hero itself, when nobody in particular calls: whoever has its account.
 pub const BOX: str = "box"
 
+/// When a row was made: its `created_at`.
+pub fn made_at(x: Option<str>) -> i64 { (std.num.parse_u64(x ?? "0") catch { std.Malformed { .. } => 0, std.Overflow { .. } => 0 }).to_i64() }
+
 /// The person behind a call. A person of another Hero comes with the key of that Hero.
 pub fn person_of(who: rpcbin.SessionInfo) -> str fails { rpcbin.Fault } {
     if who.anonymous { fail not_allowed("sign in first") }

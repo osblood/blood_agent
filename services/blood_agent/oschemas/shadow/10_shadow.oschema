@@ -11,16 +11,15 @@ Shadow = {
   employee_sid:  str @index
   skill:         str @index
   mode:          ShadowMode
-  follows:       str @nonblank @index  # user_key, or Employee sid
+  follows:       str @nonblank @index  # user_key; box=who has the account of this Hero
+  version_sid:   str                   # the version that is compared: the evidence is about this one
   consent_at?:   otime                 # ?=not given: nothing is recorded
   sees:          [str] @min_items(1)   # <service>.<domain>.<method>, methods of which it sees the calls
   only_if:       str                   # CEL over `args`; ""=all
   state:         ShadowState @index
   needs_cases:   u32 = 20              # before it can be ready
   needs_match:   f64 = 0.9             # share of cases that are the same or better
-  cases:         u32
-  matched:       u32
-  harmful:       u32                   # one is enough to not be ready
+  models:        [str]                 # those that wrote for the employee: with another one the evidence does not count
   ends_at:       otime
 }
 
@@ -30,13 +29,15 @@ Match = "open" | "same" | "better" | "worse" | "harmful"
 # The same work done twice.
 ShadowCase = {
   shadow_sid:  str @index
-  task_sid:    str                 # what the employee did; ""=mode watch
+  source:      str                 # <service>.<domain>.<sid> of what the person did
   situation:   str                 # what both saw first
   theirs:      str                 # what the person did
-  ours:        str                 # what the employee would have done, written before it saw `theirs`
+  ours:        str                 # what the employee would have done, written before it saw `theirs`; ""=not yet, or mode watch
   match:       Match @index
-  judged_by:   str                 # user_key | check
+  judged_by:   str                 # user_key; ""=no person looked
   why:         str
+  judge_says:  Match               # what the judge model said; open=nothing
+  model:       str                 # that wrote `ours`
 }
 
 # ShadowDraft [rootobject]

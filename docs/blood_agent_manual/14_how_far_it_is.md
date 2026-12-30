@@ -29,7 +29,7 @@ All on one Linux machine, with the role `expert`. The unit tests are 236, and ne
 
 | | |
 |---|---|
-| Stages past `propose` | they need the trial beside a person, and that is not made |
+| Learning from other work than mail | `hagent shadow NAME SKILL beside` follows the mailbox of a person who agreed. Other work is refused |
 | Memory | an employee remembers nothing of an earlier task, only what was said in the same conversation |
 | Trials of work with files | a trial is made for work without files: `hagent trial PERSONA`. For a coder it is not |
 | Duties that start by an event | only the clock and by hand |

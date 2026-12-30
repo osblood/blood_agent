@@ -81,6 +81,7 @@ priv fn end_in(sid: str, state: TaskState, answer: str, error: str, last: Option
     t.error = error.clone()
     t.ended_at = .Some(agent.now())
     t.verdict = agent.quality.verdict_of(sid)?
+    if t.verdict == "fail" && has_sent(sid)? { agent.staff.fall(t.employee_sid, t.skill, "a check failed in task $sid, after it had sent something")? }
     agent.approval.drop_of(sid)?
     agent.workspace.stop_all_of(sid)?
     let done = store.put<Task>(t)?
@@ -469,6 +470,26 @@ priv fn one_call(t: Task, job: Job, c: models.AiToolCall) -> bool
     record(Kept { step: s, message: .Some(result(c, shown)) }, bill, got.line)?
 }
 
+/// Whether something left that others see.
+priv fn has_sent(sid: str) -> bool needs { sql.Db } fails { rpcbin.Fault } {
+    for k in all_steps(sid)? { if k.step.kind == .Tool && k.step.decision.starts_with("allowed") && k.step.effect != .Read && k.step.effect != .WriteOwn { return true } }
+    false
+}
+
+/// What an employee may do alone was shown with one model. When its role has another one now, it asks again, and
+/// before the calls that this one wants to make.
+priv fn same_model(t: Task, job: Job, steps: Vec<Kept>) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    if agent.staff.height(agent.staff.stage_of(job.employee, job.skill)) < 2 { return }
+    let now = ""
+    for k in steps { if k.message is .Some(m) && m.role == "assistant" { now = k.step.input.clone() } }
+    let shown = agent.staff.models_shown(job.employee, job.skill.name)?
+    if now.is_empty() || shown.is_empty() || shown.contains(now) { return }
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { agent.staff.fall(t.employee_sid, job.skill.name, "the role ${job.version.profile.model.work} has another model now: $now. It was shown with ${std.text.join(shown, ", ")}")? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+}
+
 /// The one thing that is missing now.
 priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
     needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
@@ -477,6 +498,7 @@ priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
     let steps = all_steps(sid)?
     let talk = talk_of(first, steps)
     if !talk.open.is_empty() {
+        same_model(t, job, steps)?
         // One, and then the task is read again: what this one read counts for the next.
         return if one_call(t, job, talk.open[0])? { .Again } else { .Over }
     }

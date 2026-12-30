@@ -90,7 +90,7 @@ pub layer StaffApi.Live: StaffApi needs { rpcbin.Caller, sql.Db, store.Place, st
             stages,
             rights, limits, hours: (req.hours ?? v.profile.hours).clone(), vault: req.vault, hired_at: agent.now(),
         })?
-        agent.audit.note(agent.audit.Noted { what: "hire: ${hired.name}", employee_sid: hired.sid ?? "", version_sid: hired.version_sid.clone(), person: me.clone() })?
+        agent.audit.note(agent.audit.Noted { what: "hire: ${hired.name}", employee_sid: (hired.sid ?? "").clone(), version_sid: hired.version_sid.clone(), person: me.clone() })?
         hired
     }
 
@@ -131,7 +131,7 @@ pub layer StaffApi.Live: StaffApi needs { rpcbin.Caller, sql.Db, store.Place, st
             if is_major && height(next) > 1 { next = .Propose }
             done = set_stage(done, s.name, next, "rule", "version ${old.version} to ${v.version}", "")?
         }
-        agent.audit.note(agent.audit.Noted { what: "upgrade: ${old.version} to ${v.version}", employee_sid: e.sid ?? "", version_sid: req.version_sid.clone(), person: agent.person()? })?
+        agent.audit.note(agent.audit.Noted { what: "upgrade: ${old.version} to ${v.version}", employee_sid: (e.sid ?? "").clone(), version_sid: req.version_sid.clone(), person: agent.person()? })?
         done
     }
 

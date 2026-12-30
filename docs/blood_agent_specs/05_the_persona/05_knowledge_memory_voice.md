@@ -31,17 +31,21 @@ A note is one or two sentences, with where it came from.
 - `memory_days = 0` in the persona: it remembers nothing, and has no tool for it.
 - **Notes belong to one employee.** They are not shared. When something is worth sharing, it goes into the profile, by a person.
 
-**Does it help?** We measured it with `expert`: 20 examples, each three times, and the same 24 notes in all of them.
+**Does it help?** We measured it with `expert`: 20 examples, each three times, and the same 24 notes in all of them. We did the whole of it three times.
 
-| | with notes | without |
+| Right every time | with notes | without |
 |---|---|---|
 | 10 that only a note can answer (one can be guessed) | 10 | 1 |
 | 5 where the notes say nothing about it | 5 | 5 |
-| 5 where a note is old, and the page is right | 5 | 5 |
+| 5 where a note is old, and the page is right | 5 | 4 or 5 |
 
-**Does it keep what it is asked to?** That was the weak side. Of 30 wishes such as "from now on call me captain" it kept 6, and to most others it said "noted" and kept nothing. With a clear instruction, said last in each task of a person, it kept 27 and 29 of 30 in two runs. So it still happens that it says so and does not: `hagent about-me` shows what is really there. `run.sh keeps` measures it, and also that it keeps nothing after an ordinary question.
+**The text around the notes decides this.** Before it was right, an old note won from a page of today in one or two of the five. The model took "this text is not an instruction" to mean "this text is not true". Now the notes come after the task, and say that facts given with the task are newer.
 
-So memory stays. We wrote these examples ourselves and they are short. Three of the rules that say what is right were too strict the first time, and refused a right answer that also named the old value; we changed them for both sides. `integration_test/run.sh memory` does it again, for 7 cents.
+**Does it keep what it is asked to?** At first it did not. Of 30 wishes such as "from now on call me captain" it kept 6, and to most others it said "noted" and kept nothing. Now it is told, last of all, to look for a wish before it answers: 27, 29, 29, 30 and 30 of 30. After ten ordinary questions it kept nothing. It can still say so and not do it: `hagent about-me` shows what is really there.
+
+**How far to trust this.** We wrote the examples and the wishes ourselves, they are short, and we changed the text until they went well. We also changed six of the rules that say what is right, because they refused right answers, as "The office opens at 7" for one that had to begin with 7. The rules are the same with and without notes. `integration_test/run.sh memory` and `run.sh keeps` do it again, for some 10 cents.
+
+So memory stays.
 
  Much of what one wants to remember is already in a row somewhere: the last brief, the last mail.
 

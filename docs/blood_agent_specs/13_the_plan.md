@@ -36,7 +36,7 @@ Small programs, thrown away afterwards. Each one can change this book.
 
 | In phase 8 | State |
 |---|---|
-| **notes, measured with and without** | made. 20 of 20 examples with notes, 11 of 20 without, each three times. See [Memory](05_the_persona/05_knowledge_memory_voice.md) |
+| **notes, measured with and without** | made. 20 of 20 examples with notes, 11 of 20 without, each three times. It keeps 27 to 30 of 30 wishes. See [Memory](05_the_persona/05_knowledge_memory_voice.md) |
 | **"forget me"** | made. The real test looks for the word in every file of the data folder, before and after |
 | handing over, the other screens | not made |
 

@@ -6,7 +6,11 @@ namespace agent
 pub struct Answer { pub text: str, pub cost_usd: f64 = 0.0 }
 
 /// The other services of this Hero, called in the name of a person.
-pub shareable service Others { fn call(passed: gate.Passed, person: str) -> Answer fails { rpcbin.Fault } }
+pub shareable service Others {
+    fn call(passed: gate.Passed, person: str) -> Answer fails { rpcbin.Fault }
+    /// What a call points at, for who must say yes: the mail behind the number of a draft, the name behind a contact.
+    fn shown(method: str, args: str, person: str) -> Vec<agent.work.Item> fails { rpcbin.Fault }
+}
 
 /// What we know of a method that this program can call.
 pub struct Method {
@@ -17,12 +21,37 @@ pub struct Method {
     pub trust: agent.persona.Trust,
     /// Its answer is not public.
     pub is_private: bool,
+    /// What it does at least, whatever a persona says of it.
+    pub effect: gate.Effect,
 }
+
+/// What the methods do that do more than read. A method that is new in the clients and not here stops a test.
+priv const DO_MORE: [(str, gate.Effect); 5] = [
+    ("blood_office.document.document_create", .WriteOwn), ("blood_office.document.document_save", .WriteOwn),
+    ("blood_communicator.messages.message_send", .SendOut), ("blood_communicator.mail.mail_draft_save", .WriteOwn), ("blood_communicator.mail.mail_send", .SendOut),
+]
+priv const ONLY_READ: [str; 11] = [
+    "hero_router.aimodels.ai_web_search", "hero_router.aimodels.ai_web_fetch",
+    "blood_office.document.document_open", "blood_office.document.document_list", "blood_office.document.document_outline", "blood_office.document.document_markdown", "blood_office.document.document_find",
+    "blood_communicator.contacts.contact_search", "blood_communicator.messages.conversation_inbox", "blood_communicator.messages.message_thread", "blood_communicator.mail.mail_box",
+]
+
+/// A method that nobody looked at is the worst there is.
+priv fn effect_at_least(name: str) -> gate.Effect {
+    for (n, e) in DO_MORE { if n == name { return e } }
+    for n in ONLY_READ { if n == name { return .Read } }
+    if name == "blood_communicator.mail.mail_thread" { .Read } else { .Destroy }
+}
+
+/// Whether a call sends something that is not in its arguments.
+pub fn points_at(method: str) -> bool { method == "blood_communicator.mail.mail_send" || method == "blood_office.document.document_save" }
 
 pub fn methods() -> Vec<Method> {
     let out: Vec<Method> = []
-    for (name, text, input) in models.TOOLS { out.push(Method { name: name.clone(), text: text.clone(), input: input.clone(), trust: .Outside, is_private: false }) }
-    for (name, text, input) in office.TOOLS { out.push(Method { name: name.clone(), text: text.clone(), input: input.clone(), trust: .Inside, is_private: true }) }
+    for (name, text, input) in models.TOOLS { out.push(Method { name: name.clone(), text: text.clone(), input: input.clone(), trust: .Outside, is_private: false, effect: effect_at_least(name) }) }
+    for (name, text, input) in office.TOOLS { out.push(Method { name: name.clone(), text: text.clone(), input: input.clone(), trust: .Inside, is_private: true, effect: effect_at_least(name) }) }
+    // What others wrote to us comes from outside. The address book does not.
+    for (name, text, input) in messenger.TOOLS { out.push(Method { name: name.clone(), text: text.clone(), input: input.clone(), trust: if name.contains(".contacts.") { .Inside } else { .Outside }, is_private: true, effect: effect_at_least(name) }) }
     out
 }
 
@@ -40,23 +69,48 @@ priv fn address_in(method: str, args: str) -> str {
     "?"
 }
 
-/// Everything we know of `method`, or nothing when this program cannot call it. All of them read.
-pub fn known(method: str, args: str) -> Option<gate.Known> { if method_of(method) is .None { .None } else { .Some(gate.Known { effect: .Read, address: address_in(method, args) }) } }
+priv fn field_of(args: str, outer: str, name: str) -> std.json.Value {
+    let v = std.json.Value.parse(args) ?? std.json.Value.Null
+    let .Some(r) = v.get_first_view(outer) else { return .Null }
+    let .Some(x) = r.get_first_view(name) else { return .Null }
+    x.to_owned()
+}
 
+/// Left out, or plainly false.
+priv fn is_no(v: std.json.Value) -> bool { match v { .Null => true, _ => !(v.as_bool() ?? true) } }
+
+/// Everything we know of a call, or nothing when this program cannot make it.
+pub fn known(method: str, args: str) -> Option<gate.Known> {
+    let .Some(m) = method_of(method) else { return .None }
+    let effect = m.effect
+    // Without a new path it goes over the file it came from, and that can be the work of somebody else.
+    if method == "blood_office.document.document_save" && ((field_of(args, "request", "path").as_str() ?? "").is_empty() || !is_no(field_of(args, "request", "overwrite"))) { effect = .WriteShared }
+    if method == "blood_communicator.mail.mail_draft_save" && !(field_of(args, "req", "draft_sid").as_str() ?? "").is_empty() { effect = .WriteShared }
+    .Some(gate.Known { effect, address: address_in(method, args) })
+}
+
+/// The effect as the schemas say it.
+pub fn effect_from(e: gate.Effect) -> agent.persona.Effect { match e { .Read => .Read, .WriteOwn => .WriteOwn, .WriteShared => .WriteShared, .SendOut => .SendOut, .Spend => .Spend, .Destroy => .Destroy } }
+
+pub fn stage_from(s: agent.persona.Stage) -> gate.Stage { match s { .Observe => .Observe, .Propose => .Propose, .ActReport => .ActReport, .Act => .Act } }
 pub fn effect_of(e: agent.persona.Effect) -> gate.Effect { match e { .Read => .Read, .WriteOwn => .WriteOwn, .WriteShared => .WriteShared, .SendOut => .SendOut, .Spend => .Spend, .Destroy => .Destroy } }
 
-pub fn rights_of(rights: Vec<agent.persona.Right>) -> Vec<gate.Right> { [gate.Right { method: r.method.clone(), effect: effect_of(r.effect), only_if: r.only_if.clone(), per_day: r.per_day.to_u64() } for r in rights] }
+pub fn rights_of(rights: Vec<agent.persona.Right>) -> Vec<gate.Right> { [gate.Right { method: r.method.clone(), effect: effect_of(r.effect), only_if: r.only_if.clone(), per_day: r.per_day.to_u64(), goes_after_outside: r.after_outside == .Go } for r in rights] }
 
 /// The tools of an employee for one skill, exactly as a model gets them. What the gate would refuse anyway is not shown.
-pub fn tools_for(e: agent.staff.Employee, v: agent.persona.PersonaVersion) -> Vec<agent.staff.Tool> {
+pub fn tools_for(e: agent.staff.Employee, v: agent.persona.PersonaVersion, stage: agent.persona.Stage, trust: agent.persona.Trust) -> Vec<agent.staff.Tool> {
     let out: Vec<agent.staff.Tool> = []
     let files = [s.location.clone() for s in v.profile.sources if s.kind == "file" && !s.always]
     if !files.is_empty() { out.push(agent.staff.Tool { name: "read_source", text: "Read one of the files that belong to you: ${std.text.join(files, ", ")}", input: "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}", effect: .Read, asks: false }) }
     out.push(agent.staff.Tool { name: "read_again", text: "Read more of the result of an earlier step, when it was cut. `step` is its number, `from` the byte to begin at.", input: "{\"type\":\"object\",\"properties\":{\"step\":{\"type\":\"integer\"},\"from\":{\"type\":\"integer\"}},\"required\":[\"step\"]}", effect: .Read, asks: false })
     let rights = rights_of(e.rights)
     for m in methods() {
-        let f = gate.Facts { working: true, rights: rights.clone(), method: m.name.clone(), args: "{}", known: .Some(gate.Known { effect: .Read }) }
-        if gate.judge(f) is .Yes { .. } { out.push(agent.staff.Tool { name: m.name.clone(), text: m.text.clone(), input: m.input.clone(), effect: .Read, asks: false }) }
+        let f = gate.Facts { working: true, rights: rights.clone(), method: m.name.clone(), args: "{}", known: .Some(gate.Known { effect: m.effect }), stage: stage_from(stage), is_outside: trust == .Outside }
+        let o = gate.outlook(f)
+        if o == .Refused { continue }
+        let effect = match gate.right_for(rights, m.name, m.effect) { .Some(r) => r.effect, .None => m.effect }
+        let text = if o == .Asks { "${m.text}\nA person is asked first, and sees exactly what you send." } else { m.text.clone() }
+        out.push(agent.staff.Tool { name: m.name.clone(), text, input: m.input.clone(), effect: effect_from(effect), asks: o == .Asks })
     }
     out
 }
@@ -76,11 +130,50 @@ pub layer Others.Live: Others needs { Home, std.sys.Net, std.tasks.Tasks } {
         let parts = name.split(".")
         let peer = open_at(parts[0], person)?
         defer close_at(peer)
-        try { with_timeout(std.time.seconds(CALL_PATIENCE_S)) { if parts[0] == "hero_router" { on_the_web(peer, parts[2], passed.args())? } else { in_the_office(peer, parts[2], passed.args())? } } } catch {
+        try { with_timeout(std.time.seconds(CALL_PATIENCE_S)) { match parts[0] { "hero_router" => on_the_web(peer, parts[2], passed.args())?, "blood_office" => in_the_office(peer, parts[2], passed.args())?, _ => in_the_mail(peer, parts[1], parts[2], passed.args())? } } } catch {
             std.tasks.Timeout => fail late(parts[0], CALL_PATIENCE_S),
             rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
         }
     }
+
+    fn shown(method: str, args: str, person: str) -> Vec<agent.work.Item> fails { rpcbin.Fault } {
+        let parts = method.split(".")
+        if !points_at(method) && method != "blood_communicator.messages.message_send" { return [] }
+        let peer = open_at(parts[0], person)?
+        defer close_at(peer)
+        try { with_timeout(std.time.seconds(CALL_PATIENCE_S)) { behind(peer, parts[2], args)? } } catch {
+            std.tasks.Timeout => fail late(parts[0], CALL_PATIENCE_S),
+            rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        }
+    }
+}
+
+priv fn parties(all: Vec<messenger.Party>) -> str { std.text.join(["${p.name} <${p.router_key}>" for p in all], ", ") }
+
+/// What these arguments point at, as text for a person.
+priv fn behind(peer: rpcbin.Peer, call: str, args: str) -> Vec<agent.work.Item> needs { std.sys.Net } fails { rpcbin.Fault } {
+    if call == "document_save" {
+        let q: office.DocumentSave = args_as(args, "request")?
+        let text = provide { office.DocumentCalls.Remote(peer) } { office.DocumentCalls.document_markdown(q.document_id)? }
+        return [agent.work.Item { name: "the document", kind: "document", location: "blood_office.document.${q.document_id}", text }]
+    }
+    if call == "mail_send" {
+        let sid = args_as<str>(args, "draft_sid")?
+        let m = provide { messenger.MailCalls.Remote(peer) } { messenger.MailCalls.mail_get(sid)? }
+        if !m.draft { fail store.refused("draft_sid: this mail is no draft") }
+        let head = "To: ${parties(m.to)}\nCc: ${parties(m.cc)}\nBcc: ${parties(m.bcc)}\nSubject: ${m.subject}"
+        return [agent.work.Item { name: "the mail", kind: "mail", location: "blood_communicator.mail.$sid", text: "$head\n\n${m.text}" }]
+    }
+    let q: messenger.MessageSendReq = args_as(args, "req")?
+    let whom = if !q.contact_sid.is_empty() {
+        let c = provide { messenger.ContactsCalls.Remote(peer) } { messenger.ContactsCalls.contact_get(q.contact_sid)? }
+        "${c.display_name}\nHero: ${c.router_key}\nPerson: ${c.user_key}"
+    } else {
+        let c = provide { messenger.MessagesCalls.Remote(peer) } { messenger.MessagesCalls.conversation_get(q.conversation_sid)? }
+        // Only who is in it: when somebody writes in the group meanwhile, the question stays the same.
+        "${c.title}\n${std.text.join(["${m.name} <${m.router_key}>" for m in c.members], "\n")}${if c.contact_sid is .Some(s) { "contact $s" } else { "" }}"
+    }
+    [agent.work.Item { name: "who gets it", kind: "row", location: "", text: whom }]
 }
 
 /// How long one call to another service may take.
@@ -119,7 +212,25 @@ priv fn in_the_office(peer: rpcbin.Peer, call: str, args: str) -> Answer needs {
             "document_outline" => Answer { text: shown(office.DocumentCalls.document_outline(args_as<str>(args, "document_id")?)?) },
             "document_markdown" => Answer { text: office.DocumentCalls.document_markdown(args_as<str>(args, "document_id")?)? },
             "document_find" => Answer { text: shown(office.DocumentCalls.document_find(args_as<office.DocumentFind>(args, "request")?)?) },
+            "document_create" => Answer { text: shown(office.DocumentCalls.document_create(args_as<office.DocumentCreate>(args, "request")?)?) },
+            "document_save" => Answer { text: shown(office.DocumentCalls.document_save(args_as<office.DocumentSave>(args, "request")?)?) },
             _ => fail store.refused("this program cannot call $call"),
+        }
+    }
+}
+
+priv fn in_the_mail(peer: rpcbin.Peer, domain: str, call: str, args: str) -> Answer needs { std.sys.Net } fails { rpcbin.Fault } {
+    provide { messenger.ContactsCalls.Remote(peer), messenger.MessagesCalls.Remote(peer), messenger.MailCalls.Remote(peer) } {
+        match "$domain.$call" {
+            "contacts.contact_search" => Answer { text: shown(messenger.ContactsCalls.contact_search(args_as<messenger.ContactSearchReq>(args, "req")?)?) },
+            "messages.conversation_inbox" => Answer { text: shown(messenger.MessagesCalls.conversation_inbox()?) },
+            "messages.message_thread" => Answer { text: shown(messenger.MessagesCalls.message_thread(args_as<messenger.MessageThreadReq>(args, "req")?)?) },
+            "messages.message_send" => Answer { text: shown(messenger.MessagesCalls.message_send(args_as<messenger.MessageSendReq>(args, "req")?)?) },
+            "mail.mail_box" => Answer { text: shown(messenger.MailCalls.mail_box(args_as<messenger.MailListReq>(args, "req")?)?) },
+            "mail.mail_thread" => Answer { text: shown(messenger.MailCalls.mail_thread(args_as<str>(args, "thread_key")?)?) },
+            "mail.mail_draft_save" => Answer { text: shown(messenger.MailCalls.mail_draft_save(args_as<messenger.MailDraftReq>(args, "req")?)?) },
+            "mail.mail_send" => Answer { text: shown(messenger.MailCalls.mail_send(args_as<str>(args, "draft_sid")?)?) },
+            _ => fail store.refused("this program cannot call $domain.$call"),
         }
     }
 }
@@ -129,11 +240,20 @@ test "a model says a method without dots, and we know which it means" {
 }
 
 test "each method that we can call has a schema and passes with a right" {
-    assert methods().len() == 7
+    assert methods().len() == 17
     for m in methods() {
         assert (std.json.Value.parse(m.input) ?? std.json.Value.Null).is_object()
         assert !gate.is_never(m.name)
+        // Somebody looked at what it does.
+        assert m.effect != .Destroy
     }
+}
+
+priv fn of_save(args: str) -> gate.Effect { match known("blood_office.document.document_save", args) { .Some(k) => k.effect, .None => .Read } }
+
+test "to save over a file that is there is more than its own work" {
+    assert of_save("{\"request\":{\"document_id\":\"a\",\"path\":\"new.docx\",\"overwrite\":false}}") == .WriteOwn
+    for args in ["{}", "{\"request\":{\"document_id\":\"a\"}}", "{\"request\":{\"document_id\":\"a\",\"path\":\"x.docx\",\"overwrite\":true}}", "{\"request\":{\"document_id\":\"a\",\"path\":\"x.docx\",\"overwrite\":\"yes\"}}"] { assert of_save(args) == .WriteShared }
 }
 
 test "the address of a page is seen, also when it is not where it should be" {

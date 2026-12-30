@@ -1,6 +1,15 @@
 /// The calls to blood_office that we make. Written by `scripts/clients.py`. Do not edit: it is written again.
 namespace office
 
+/// nothing is written before document_save
+@derive(rpcbin.Wire, std.Json)
+pub struct DocumentCreate {
+    /// absolute or ~/, .docx, must not exist; ?=given at save
+    pub path: std.Option<str> = .None,
+    /// first content
+    pub markdown: std.Option<str> = .None,
+}
+
 /// what to look for
 @derive(rpcbin.Wire, std.Json)
 pub struct DocumentFind {
@@ -47,6 +56,15 @@ pub struct DocumentMatch {
     pub context: str = "",
 }
 
+@derive(rpcbin.Wire, std.Json)
+pub struct DocumentSave {
+    pub document_id: str,
+    /// save as; ?=where it came from
+    pub path: std.Option<str> = .None,
+    /// also when the file exists or changed on disk
+    pub overwrite: std.Option<bool> = .None,
+}
+
 @derive(rpcbin.Api)
 @rpcbin.Api(domain: "document")
 pub shareable service DocumentCalls {
@@ -60,15 +78,21 @@ pub shareable service DocumentCalls {
     fn document_markdown(document_id: str) -> str fails { rpcbin.Fault }
     @rpcbin.Op(auth: "office.document", errors: "error -32000 #0{\"error\"?:#1{\"kind\":enum[\"io\", \"format\", \"not_open\", \"not_saved\", \"conflict\", \"not_found\", \"ambiguous\", \"blocked\", \"wrong\", \"no_window\"],\"step\"?:u18446744073709551615,},}\n", reads: true)
     fn document_find(request: DocumentFind) -> std.Vec<DocumentMatch> fails { rpcbin.Fault }
+    @rpcbin.Op(auth: "office.document", errors: "error -32000 #0{\"error\"?:#1{\"kind\":enum[\"io\", \"format\", \"not_open\", \"not_saved\", \"conflict\", \"not_found\", \"ambiguous\", \"blocked\", \"wrong\", \"no_window\"],\"step\"?:u18446744073709551615,},}\n")
+    fn document_create(request: DocumentCreate) -> DocumentInfo fails { rpcbin.Fault }
+    @rpcbin.Op(auth: "office.document", errors: "error -32000 #0{\"error\"?:#1{\"kind\":enum[\"io\", \"format\", \"not_open\", \"not_saved\", \"conflict\", \"not_found\", \"ambiguous\", \"blocked\", \"wrong\", \"no_window\"],\"step\"?:u18446744073709551615,},}\n")
+    fn document_save(request: DocumentSave) -> DocumentInfo fails { rpcbin.Fault }
 }
 
 /// What each call is known by at a service named `blood_office`: a test holds ours against it.
-pub const IDS: [(str, str, str); 5] = [("document", "document_open", "c0fb46ed51a414ee"), ("document", "document_list", "30783523f5ce4bdd"), ("document", "document_outline", "7d22042292dc0e2c"), ("document", "document_markdown", "9d90f02ca9522475"), ("document", "document_find", "1212eb5464c99814")]
+pub const IDS: [(str, str, str); 7] = [("document", "document_open", "c0fb46ed51a414ee"), ("document", "document_list", "30783523f5ce4bdd"), ("document", "document_outline", "7d22042292dc0e2c"), ("document", "document_markdown", "9d90f02ca9522475"), ("document", "document_find", "1212eb5464c99814"), ("document", "document_create", "e4bd478e85fba7e9"), ("document", "document_save", "3ae7552cb31fe630")]
 
 /// What a model is told of the calls that it may ask for: the method, what it does, and the JSON schema of its arguments.
-pub const TOOLS: [(str, str, str); 5] = [
+pub const TOOLS: [(str, str, str); 7] = [
+    ("blood_office.document.document_create", "make a document, empty or from Markdown; with a path it can be saved there later", "{\"type\":\"object\",\"properties\":{\"request\":{\"description\":\"nothing is written before document_save\",\"type\":\"object\",\"properties\":{\"markdown\":{\"description\":\"first content\",\"type\":\"string\"},\"path\":{\"description\":\"absolute or ~/, .docx, must not exist; ?=given at save\",\"type\":\"string\"}}}},\"required\":[\"request\"]}"),
     ("blood_office.document.document_open", "open a .docx by its absolute or ~/ path; when it is open already you join it", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}"),
     ("blood_office.document.document_list", "all open documents, also those of the person at the window", "{\"type\":\"object\",\"properties\":{},\"required\":[]}"),
+    ("blood_office.document.document_save", "write it to its file, or to a new path; refused when another program changed the file", "{\"type\":\"object\",\"properties\":{\"request\":{\"required\":[\"document_id\"],\"type\":\"object\",\"properties\":{\"document_id\":{\"type\":\"string\"},\"overwrite\":{\"description\":\"also when the file exists or changed on disk\",\"type\":\"boolean\"},\"path\":{\"description\":\"save as; ?=where it came from\",\"type\":\"string\"}}}},\"required\":[\"request\"]}"),
     ("blood_office.document.document_outline", "the headings with their pages; read this first in a long document", "{\"type\":\"object\",\"properties\":{\"document_id\":{\"type\":\"string\"}},\"required\":[\"document_id\"]}"),
     ("blood_office.document.document_markdown", "the whole text as Markdown; layout is lost", "{\"type\":\"object\",\"properties\":{\"document_id\":{\"type\":\"string\"}},\"required\":[\"document_id\"]}"),
     ("blood_office.document.document_find", "where a text is, with some text around it", "{\"type\":\"object\",\"properties\":{\"request\":{\"description\":\"what to look for\",\"required\":[\"document_id\"],\"type\":\"object\",\"properties\":{\"document_id\":{\"type\":\"string\"},\"limit\":{\"description\":\"?=50\",\"minimum\":0,\"type\":\"integer\"},\"match_case\":{\"description\":\"?=false\",\"type\":\"boolean\"},\"text\":{\"default\":\"\",\"type\":\"string\"}}}},\"required\":[\"request\"]}"),

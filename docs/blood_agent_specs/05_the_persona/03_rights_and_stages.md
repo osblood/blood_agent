@@ -12,7 +12,7 @@ only_if = "args.request.path.startsWith('employees/market_researcher/')"
 per_day = 10
 ```
 
-- **What no right names is refused.** There is no default list.
+- **What no right names is refused.** There is no default list. A right for less than the call does is none: `document_*` with `read` does not open `document_save`.
 - `effect` says what the call does to the world. A method that its schema does not mark `@readonly` and that a profile calls `read` is shown to who loads it, and must be accepted by name.
 - `only_if` looks at the arguments, in CEL, the expression language that hflow uses too.
 - `after_outside` says what happens when the task has read something from outside: `ask`, the default, or `go`. We use `go` for one method only: [a pull request](../14_open_questions.md).

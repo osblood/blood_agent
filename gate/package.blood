@@ -1,2 +1,5 @@
-/// May this call be made? Facts in, an answer out. It depends on nothing, and nothing in it can make a call.
-Package { name: "gate" }
+/// May this call be made? Pure code: this package can reach nothing, and is the only one that can say yes.
+Package {
+    name: "gate"
+    deps: [Dep { name: "cel", source: .Path { path: "../lib/cel" } }]
+}

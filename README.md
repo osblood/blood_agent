@@ -6,7 +6,7 @@ It takes the proven parts of both, makes the persona the centre, and works with 
 
 ## What works
 
-**Phase 1 of [the plan](docs/blood_agent_specs/13_the_plan.md): it answers, reads, and shows each step. It cannot change anything.** No right makes it write, send, or run a command: that code is not in the program. A method that is not made yet says so.
+**Phases 1 and 2 of [the plan](docs/blood_agent_specs/13_the_plan.md): an employee answers and reads, and what it wants to write or send waits for your yes.** You see exactly what would be sent; when that changes after your yes, it is not sent. It runs no commands and touches no files yet. A method that is not made yet says so.
 
 ```bash
 make run                                  # build, install, start under hero_proc
@@ -14,8 +14,13 @@ blood_agent load examples/personas        # five profiles; the librarian is read
 blood_agent hire librarian Mira           # you are its manager
 blood_agent ask Mira "What do my open documents say about the budget?"
 blood_agent steps 0001                    # what it did, and what the gate said of each call
+blood_agent stage Mira look_up propose "why"   # how far it may go: observe reads, propose asks. Not past what its persona says
+blood_agent mine                          # what waits for your yes. Then: blood_agent yes 0001, or no 0001 "why"
+blood_agent log                           # everything with an effect;  log-check: whether nobody changed it
 blood_agent stop --all "why"              # everybody stops
 ```
+
+The same in a window: `hnav --app blood_agent/agent`.
 
 It reads its own files, documents that are open in blood_office, and the web when hero_router has a role `web`. Which model it uses stands in the persona, as a role of hero_router.
 
@@ -25,7 +30,7 @@ It reads its own files, documents that are open in blood_office, and the web whe
 |---|---|
 | `gate` | may this call be made? A package that can do nothing else, and the only one that can say yes |
 | `server` | the program. `turn.blood` is one task, `tools.blood` what a model may ask for |
-| `models`, `office` | clients of hero_router and blood_office, made by `make clients` |
+| `models`, `office`, `messenger` | clients of hero_router, blood_office and blood_communicator, made by `make clients` |
 | `services/blood_agent` | the contract of 12 domains and six flows, inside the program |
 | `examples/personas` | five personas |
 | `docs/blood_agent_specs` | the book: research, design, plan. First read its [open questions](docs/blood_agent_specs/14_open_questions.md) |

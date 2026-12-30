@@ -1,10 +1,186 @@
-/// What the domain `approval` does. This file is yours: `oschema` made it once, and never writes it again.
+/// The methods of `approval`: questions to people, and what follows on a yes or a no.
+///
+/// A task that asks does not wait in memory. It is a row with the state `waiting`; an answer puts it back in the queue,
+/// and there the gate looks at everything again before the call is made.
 namespace agent.approval
 
-pub layer ApprovalApi.Live: ApprovalApi {
+/// How long somebody has to decide.
+priv const HOURS: i64 = 48
+
+pub fn topic_for(person: str) -> str { "proposals/$person" }
+
+@derive(std.Json)
+priv struct ProposalEvent { proposal_sid: str, state: ProposalState, title: str }
+
+pub fn tell(p: Proposal) needs { rpcbin.Live } {
+    let json = std.json.encode(ProposalEvent { proposal_sid: (p.sid ?? "").clone(), state: p.state, title: p.title.clone() })
+    rpcbin.Live.publish(topic_for(p.ask), if p.state == .Open { "proposal.new" } else { "proposal.decided" }, json)
+}
+
+/// What exactly the yes is for: the method, its arguments, and what they point at.
+pub fn hash_of(method: str, args: str, shows: Vec<agent.work.Item>) -> str { agent.sha256_of("$method\n$args\n${std.json.encode(shows)}") }
+
+/// The question of a task about one of its calls, the newest.
+pub fn of_call(task_sid: str, call: str) -> Option<Proposal> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let found: Option<Proposal> = .None
+    for p in store.having<Proposal>([store.word_cell("task_sid", task_sid)])? { if p.call == call { found = .Some(p.clone()) } }
+    found
+}
+
+/// A new question, in the transaction of the caller.
+pub fn open_one(p: Proposal) -> Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let x = p.clone()
+    x.state = .Open
+    x.due_at = rpcbin.Time { secs: agent.now().secs + HOURS * 3600 }
+    store.put<Proposal>(x)?
+}
+
+/// Ends a question, and lets its task go on: that finds the answer when it comes to the same call again.
+priv fn close(p: Proposal, state: ProposalState, by: str, said: str) -> Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let x = p.clone()
+    x.state = state
+    x.decided_by = by.clone()
+    x.decided_at = .Some(agent.now())
+    x.note = said.clone()
+    let done = store.put<Proposal>(x)?
+    agent.audit.note(agent.audit.Noted { what: "decide: ${store.word(state)} ${p.method}", employee_sid: p.employee_sid.clone(), person: if by.is_empty() { p.ask.clone() } else { by.clone() }, by: "proposal ${p.sid ?? ""}" })?
+    if !p.task_sid.is_empty() { agent.work.answered(p.task_sid, p.sid ?? "", agent.work.Heard { what: "${store.word(state)}: ${p.title}", by: if by.is_empty() { "nobody" } else { by.clone() }, note: said.clone() })? }
+    done
+}
+
+/// When a task ends, so do its questions. In the transaction of the caller.
+pub fn drop_of(task_sid: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    for p in store.having<Proposal>([store.word_cell("task_sid", task_sid)])? {
+        if p.state != .Open { continue }
+        let x = p.clone()
+        x.state = .Withdrawn
+        x.decided_at = .Some(agent.now())
+        x.note = "the task ended"
+        let _ = store.set<Proposal>(x)?
+    }
+}
+
+/// No answer is a no.
+priv fn expire_due() -> Vec<Proposal> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let out: Vec<Proposal> = []
+    for p in store.having<Proposal>([store.word_cell("state", "open")])? { if p.due_at.secs <= agent.now().secs { out.push(close(p, .Expired, "", "nobody answered in time")?) } }
+    out
+}
+
+pub fn expire() needs { sql.Db, store.Place, std.sys.Clock, rpcbin.Live } fails { rpcbin.Fault } {
+    let is_due = false
+    for p in store.having<Proposal>([store.word_cell("state", "open")])? { if p.due_at.secs <= agent.now().secs { is_due = true } }
+    if !is_due { return }
+    let gone: Vec<Proposal> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { expire_due()? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+    for p in gone { tell(p) }
+}
+
+/// Looks for questions that nobody answered, until it is told to stop.
+pub fn keep_time() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live } {
+    while (try std.tasks.sleep(std.time.seconds(5))) is .Ok(_) { try { expire()? } catch { rpcbin.Fault { text, .. } => std.sys.Stdio.eprintln("questions: $text") } }
+}
+
+/// The deputy may answer when half of the time went by.
+priv fn may_decide(p: Proposal, me: str) -> bool needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    if me == p.ask { return true }
+    if p.due_at.secs - agent.now().secs > HOURS * 1800 { return false }
+    match store.find<agent.staff.Employee>(p.employee_sid)? { .Some(e) => !e.deputy.is_empty() && e.deputy == me, .None => false }
+}
+
+/// The yes in advance that may be used now for this method.
+pub fn rules_for(employee_sid: str, skill: str, method: str) -> Vec<gate.Advance> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let out: Vec<gate.Advance> = []
+    for r in store.having<Rule>([store.word_cell("employee_sid", employee_sid)])? { if r.skill == skill && r.method == method && holds_now(r) { out.push(gate.Advance { id: (r.sid ?? "").clone(), only_if: r.only_if.clone() }) } }
+    out
+}
+
+priv fn holds_now(r: Rule) -> bool needs { std.sys.Clock } { r.uses_left > 0 && r.until.secs > agent.now().secs }
+
+/// Takes one use of a rule. It must still have one: two tasks can come at once.
+pub fn use_rule(rule_sid: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let r = store.get<Rule>(rule_sid)?
+    if !holds_now(r) { fail store.refused("the yes in advance is used up") }
+    r.uses_left -= 1
+    let _ = store.set<Rule>(r)?
+}
+
+pub layer ApprovalApi.Live: ApprovalApi needs { rpcbin.Caller, rpcbin.Live, sql.Db, store.Place, std.sys.Clock } {
     fn proposal_open(req: ProposalReq) -> Proposal fails { rpcbin.Fault } { rpcbin.not_made("proposal_open")? }
-    fn proposal_decide(decision: Decision) -> Proposal fails { rpcbin.Fault } { rpcbin.not_made("proposal_decide")? }
-    fn proposal_mine() -> std.Vec<Proposal> fails { rpcbin.Fault } { rpcbin.not_made("proposal_mine")? }
-    fn proposal_withdraw(proposal_sid: str) -> Proposal fails { rpcbin.Fault } { rpcbin.not_made("proposal_withdraw")? }
-    fn proposal_follow() -> rpcbin.Follow fails { rpcbin.Fault } { rpcbin.not_made("proposal_follow")? }
+
+    fn proposal_decide(decision: Decision) -> Proposal fails { rpcbin.Fault } {
+        let me = agent.person()?
+        let p = store.get<Proposal>(decision.proposal_sid)?
+        if !may_decide(p, me)? { fail agent.not_allowed("this question is for somebody else") }
+        if p.state != .Open { fail store.refused("it was answered already: ${store.word(p.state)}") }
+        if p.due_at.secs <= agent.now().secs { fail store.refused("it is too late: the time to answer is over") }
+        let state: ProposalState = if decision.yes { .Yes } else { .No }
+        if decision.yes && !decision.args.is_empty() && decision.args != p.args {
+            if agent.points_at(p.method) { fail store.refused("args: this call sends something that lies elsewhere. Say no, and change that first") }
+            if !(std.json.Value.parse(decision.args) ?? std.json.Value.Null).is_object() { fail store.refused("args: a JSON object") }
+            p.args = decision.args.clone()
+            p.args_hash = hash_of(p.method, p.args, p.shows)
+            state = .Changed
+        }
+        let done = close(p, state, me, agent.without_keys(decision.note))?
+        tell(done)
+        done
+    }
+
+    fn proposal_mine() -> std.Vec<Proposal> fails { rpcbin.Fault } {
+        let me = agent.person()?
+        let out: Vec<Proposal> = []
+        for p in store.having<Proposal>([store.word_cell("state", "open")])? { if may_decide(p, me)? { out.push(p.clone()) } }
+        out.sort_by() { a, b => a.due_at.secs.cmp(b.due_at.secs) }
+        out
+    }
+
+    fn proposal_withdraw(proposal_sid: str) -> Proposal fails { rpcbin.Fault } {
+        let me = agent.person()?
+        let p = store.get<Proposal>(proposal_sid)?
+        let e = store.get<agent.staff.Employee>(p.employee_sid)?
+        if me != p.ask && me != e.reports_to && me != agent.BOX { fail agent.not_allowed("this question is for somebody else") }
+        if p.state != .Open { fail store.refused("it was answered already: ${store.word(p.state)}") }
+        let done = close(p, .Withdrawn, me, "taken back")?
+        tell(done)
+        done
+    }
+
+    fn rule_give(rule: Rule) -> Rule fails { rpcbin.Fault } {
+        let e = agent.staff.managed(rule.employee_sid, false)?
+        let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+        let r = rule.clone()
+        r.sid = .None
+        r.given_by = agent.person()?
+        if !agent.staff.has_skill(v, r.skill) { fail store.refused("skill: ${e.name} does not have it") }
+        if r.method.contains("*") { fail store.refused("method: one method, no star") }
+        let .Some(right) = gate.right_for(agent.rights_of(e.rights), r.method, match agent.method_of(r.method) { .Some(m) => m.effect, .None => gate.Effect.Read }) else { fail store.refused("method: no right of ${e.name} names it") }
+        if right.effect == .Destroy { fail store.refused("method: what cannot be undone is asked each time") }
+        let wrong = gate.wrong_condition(r.only_if)
+        if !wrong.is_empty() { fail store.refused("only_if: $wrong") }
+        let days = (r.until.secs - agent.now().secs) / 86_400
+        if r.until.secs <= agent.now().secs || days > 90 { fail store.refused("until: at most 90 days from now") }
+        if r.uses_left == 0 || r.uses_left > 1000 { fail store.refused("uses_left: 1 to 1000") }
+        let done = store.put<Rule>(r)?
+        agent.audit.note(agent.audit.Noted { what: "rule: ${r.method} when ${r.only_if}, ${r.uses_left} times", employee_sid: r.employee_sid.clone(), version_sid: e.version_sid.clone(), person: r.given_by.clone(), by: "rule ${done.sid ?? ""}" })?
+        done
+    }
+
+    fn rule_end(rule_sid: str) -> Rule fails { rpcbin.Fault } {
+        let r = store.get<Rule>(rule_sid)?
+        let e = agent.staff.managed(r.employee_sid, false)?
+        r.uses_left = 0
+        agent.audit.note(agent.audit.Noted { what: "rule ended: ${r.method}", employee_sid: r.employee_sid.clone(), version_sid: e.version_sid.clone(), person: agent.person()?, by: "rule $rule_sid" })?
+        store.put<Rule>(r)?
+    }
+
+    fn rule_mine() -> std.Vec<Rule> fails { rpcbin.Fault } {
+        let out: Vec<Rule> = []
+        for e in agent.staff.seen_by(rpcbin.Caller.who())? { for r in store.having<Rule>([store.word_cell("employee_sid", e.sid ?? "")])? { if holds_now(r) { out.push(r.clone()) } } }
+        out
+    }
+
+    fn proposal_follow() -> rpcbin.Follow fails { rpcbin.Fault } { rpcbin.Follow { topic: topic_for(agent.person()?) } }
 }

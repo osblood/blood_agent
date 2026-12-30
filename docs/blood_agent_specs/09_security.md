@@ -89,9 +89,9 @@ What we would like: a session that says both, *person* and *actor*, as the stand
 
 | Open for | Types |
 |---|---|
-| the manager | `Duty` (switched off while it changes), `Rule` |
+| the manager | `Duty` (switched off while it changes) |
 | an administrator | `Check`, `Case` |
-| nobody | all others, `Workspace` and `Change` too |
+| nobody | all others, `Workspace` and `Change` too. A `Rule` is given and ended with `rule_give` and `rule_end`, that look who asks |
 
 ## Stop
 

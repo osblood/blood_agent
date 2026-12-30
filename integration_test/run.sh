@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The installed program as a real service: under hero_proc, with the real hero_router, blood_office and a real model.
-# First: make run. It costs about 5 cents. The data that is there is put aside, and comes back at the end.
+# First: make run. With hnav installed it also uses the screen. It costs about 5 cents. The data that is there is put aside, and comes back at the end.
 set -euo pipefail
 name=blood_agent
 bin=${PATH_BIN:-$HOME/hero/bin}/$name
@@ -77,6 +77,29 @@ pkill -9 -u "$(id -u)" -f "^$bin --server" || fail "nothing to kill"
 is_done() { [ "$(state "$two")" = done ]; }
 wait_for 60 is_done || fail "it did not go on after a kill: $(state "$two")"
 "$bin" steps "$two" | grep -q 'started again' || fail "the steps do not say that it was stopped"
+
+echo "- it writes a document after a yes, and not after a no"
+"$bin" load "$here/integration_test/personas" >/dev/null
+"$bin" hire test_writer test_Wim --all >/dev/null
+[ "$("$bin" stage test_Wim write act 'too far' 2>&1 | grep -c shadowing)" = 1 ] || fail "it went past propose without evidence"
+"$bin" stage test_Wim write propose "a test" >/dev/null
+writes() { rpc $name work task_start "{\"req\":{\"employee\":\"test_Wim\",\"skill\":\"write\",\"text\":\"Write a document with the one sentence: The bridge is open. Save it as $1\",\"source\":\"person\",\"source_sid\":\"\"}}" | jq -r .result.sid; }
+waits() { [ "$(state "$1")" = waiting ]; }
+ended() { [ "$(state "$1")" = done ]; }
+question() { rpc $name approval proposal_mine '{}' | jq -r ".result[] | select(.task_sid == \"$1\") | .sid"; }
+yes=$(writes "$data/test_yes.docx"); no=$(writes "$data/test_no.docx")
+for t in "$yes" "$no"; do wait_for 60 waits "$t" || fail "it did not ask: $("$bin" steps "$t")"; done
+[ ! -e "$data/test_yes.docx" ] || fail "it was saved before the yes"
+"$bin" mine | grep -q 'The bridge is open' || fail "the question does not show the document"
+if [ -x "$HOME/hero/bin/hnav" ]; then "$here/integration_test/screen_test.py" "$here" || fail "the screen"; fi
+"$bin" no "$(question "$no")" "not this one" >/dev/null
+"$bin" yes "$(question "$yes")" >/dev/null
+for t in "$yes" "$no"; do wait_for 60 ended "$t" || fail "it did not go on after the answer: $("$bin" steps "$t")"; done
+[ -e "$data/test_yes.docx" ] || fail "nothing was saved after the yes: $("$bin" steps "$yes")"
+[ ! -e "$data/test_no.docx" ] || fail "it was saved after a no"
+"$bin" log | grep -q 'ok  write_shared  blood_office.document.document_save' || fail "the save is not in the log"
+"$bin" log-check >/dev/null || fail "the log is broken"
+for d in $(rpc blood_office document document_list '{}' | jq -r --arg p "$data/test_yes.docx" '.result[] | select(.path == $p) | .document_id'); do rpc blood_office document document_close "{\"request\":{\"document_id\":\"$d\",\"discard\":true}}" >/dev/null; done
 
 echo "- stop"
 three=$(start "$long" "")

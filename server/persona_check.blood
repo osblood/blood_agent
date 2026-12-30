@@ -103,6 +103,8 @@ priv fn look(p: Profile, files: PersonaFiles, mut out: Vec<PersonaProblem>) {
     for r in p.rights {
         let here = "rights.${r.method}"
         if gate.is_never(r.method) { out.push(bad(here, "no persona can have this: a right is <service>.<domain>.<method>, and not the staff, keys or programs of this Hero")) }
+        if !r.only_if.is_empty() { let why = gate.wrong_condition(r.only_if); if !why.is_empty() { out.push(bad(here, "`only_if`: $why")) } }
+        if r.after_outside == .Go && r.effect != .Read && r.method != gate.PUBLISH { out.push(bad(here, "`after_outside = go` is only for ${gate.PUBLISH}")) }
         if r.after_outside == .Go && r.effect == .Read { out.push(warning("persona.otoml", here, "`after_outside` says nothing for a right that only reads")) }
     }
     if p.voice.languages.is_empty() { out.push(bad("voice.languages", "at least one")) }

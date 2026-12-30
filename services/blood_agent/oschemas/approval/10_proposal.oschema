@@ -11,6 +11,7 @@ Proposal = {
   employee_sid: str @index
   skill:        str @index
   task_sid:     str @index         # ""=from a flow
+  call:         str                # call: which one of the task waits; ""=none
   duty_run:     str @index         # ""=none
   conversation_sid: str @index     # live: asked there, and only there; ""=in the list of the person
   change_sid:   str @index         # change: what is published on yes; ""=none

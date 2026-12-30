@@ -16,7 +16,7 @@ priv fn taken(only_people: bool) -> Option<Task> needs { sql.Db, store.Place, st
         if busy >= e.limits.parallel { continue }
         let x = t.clone()
         x.state = .Running
-        x.started_at = .Some(agent.now())
+        if x.started_at is .None { x.started_at = .Some(agent.now()) }
         return .Some(store.put<Task>(x)?)
     }
     .None
@@ -33,7 +33,8 @@ pub fn take(only_people: bool) -> Option<Task> needs { sql.Db, store.Place, std.
 
 /// Waits until somebody stops the task, or its time is over. Then it says why.
 priv fn watch(t: Task, minutes: i64) -> str needs { sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } {
-    let until = (t.started_at ?? agent.now()).secs + minutes * 60
+    // From now: a night in which it waited for a yes does not count.
+    let until = agent.now().secs + minutes * 60
     while (try std.tasks.sleep(std.time.millis(300))) is .Ok(_) {
         let now = store.find<Task>((t.sid ?? "").clone()) catch { rpcbin.Fault { .. } => continue }
         if now is .Some(x) && x.state == .Running { if agent.now().secs > until { return "limit: $minutes minutes" } } else { return "" }
@@ -100,5 +101,20 @@ pub fn stop_all_of(employee_sid: str, waiting_too: bool, why: str) needs { sql.D
         x.error = why.clone()
         x.ended_at = .Some(agent.now())
         let _ = store.set<Task>(x)?
+        agent.approval.drop_of(x.sid ?? "")?
     }
+}
+
+/// What was answered, by whom, and what was said with it.
+pub struct Heard { pub what: str, pub by: str, pub note: str }
+
+/// A question of this task was answered: it goes back in the queue. In the transaction of the caller.
+pub fn answered(task_sid: str, proposal_sid: str, h: Heard) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let .Some(t) = store.find<Task>(task_sid)? else { return }
+    if t.state != .Waiting || t.waits_for != proposal_sid { return }
+    let s = put_step(Kept { step: Step { task_sid: task_sid.clone(), nr: 0, at: agent.now(), kind: .Yes, what: h.what.clone(), input: h.note.clone(), decision: "decided by ${h.by}", effect: .Read, trust: .Person }, message: .None })?
+    t.steps = s.nr
+    t.state = .Queued
+    t.waits_for = ""
+    let _ = store.set<Task>(t)?
 }

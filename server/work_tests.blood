@@ -20,6 +20,7 @@ layer agent.Others.Book(book: std.sync.Mutex<Vec<str>>): agent.Others {
         book.with { mut b => b.push("$person ${passed.method()} ${passed.args()}") }
         agent.Answer { text: "found: ${passed.method()}" }
     }
+    fn shown(method: str, args: str, person: str) -> Vec<Item> fails { rpcbin.Fault } { [] }
 }
 
 layer rpcbin.Live.Nobody: rpcbin.Live {
@@ -53,7 +54,7 @@ name = \"look\"
 text = \"Looks\"
 procedure = \"\"
 flow = \"\"
-stage_max = \"observe\"
+stage_max = \"act\"
 checks = []
 max_steps = 4
 max_minutes = 1

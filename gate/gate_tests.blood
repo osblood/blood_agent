@@ -5,7 +5,7 @@ priv const FETCH: str = "hero_router.aimodels.ai_web_fetch"
 priv fn facts(method: str, rights: Vec<Right>) -> Facts { Facts { working: true, rights: rights.clone(), method: method.clone(), args: "{}", known: .Some(Known { effect: .Read }) } }
 priv fn right(method: str) -> Right { Right { method: method.clone(), effect: .Read } }
 priv fn passes(f: Facts) -> bool { judge(f) is .Yes { .. } }
-priv fn why(f: Facts) -> str { match judge(f) { .Yes { .. } => "", .No { why } => why.clone() } }
+priv fn why(f: Facts) -> str { match judge(f) { .Yes { .. } => "", .Ask { why, .. } => "asks: $why", .No { why } => why.clone() } }
 
 test "what no right names is refused" {
     assert passes(facts(FETCH, [right(FETCH)]))
@@ -30,17 +30,104 @@ test "nobody can be given the keys, the staff or the programs" {
     assert !is_never(FETCH) && !is_never("blood_office.document.*")
 }
 
-test "the effect that we know counts, whatever the persona says" {
-    let f = facts("blood_office.document.document_save", [right("blood_office.document.*")])
-    f.known = .Some(Known { effect: .WriteOwn })
-    assert why(f).contains("only reads")
-    let g = facts(FETCH, [Right { method: FETCH, effect: .SendOut }])
-    assert why(g).contains("only reads")
+priv const SEND: str = "blood_communicator.messages.message_send"
+
+priv fn doing(effect: Effect, stage: Stage, is_outside: bool) -> Facts {
+    Facts { working: true, rights: [Right { method: SEND, effect }], method: SEND, args: "{\"req\":{\"text\":\"hello\"}}", known: .Some(Known { effect: .Read }), stage, is_outside }
 }
 
-test "a condition that is not understood is a no" {
-    let f = facts(FETCH, [Right { method: FETCH, effect: .Read, only_if: "true" }])
-    assert why(f).contains("condition")
+test "each stage and each effect, as the book says" {
+    let effects: [Effect; 6] = [.Read, .WriteOwn, .WriteShared, .SendOut, .Spend, .Destroy]
+    let stages: [Stage; 4] = [.Observe, .Propose, .ActReport, .Act]
+    // One letter for each stage: goes, asks, no.
+    let inside: [str; 6] = ["gggg", "nggg", "nagg", "nagg", "naaa", "naaa"]
+    let outside: [str; 6] = ["gggg", "nggg", "naaa", "naaa", "naaa", "naaa"]
+    for i in 0..6 {
+        for (is_outside, want) in [(false, inside[i].clone()), (true, outside[i].clone())] {
+            let got = ""
+            for s in stages {
+                let f = doing(effects[i], s, is_outside)
+                got.push(match judge(f) { .Yes { .. } => "g", .Ask { .. } => "a", .No { .. } => "n" })
+                assert (match outlook(f) { .Goes => "g", .Asks => "a", .Refused => "n" }) == got[got.len() - 1..got.len()]
+            }
+            assert got == want
+        }
+    }
+}
+
+test "a right to read opens no call that sends, whatever its star names" {
+    let f = doing(.Read, .Act, false)
+    f.known = .Some(Known { effect: .SendOut })
+    assert why(f).contains("for less")
+    // The one that is meant for it is found, also when it comes later.
+    f.rights = [Right { method: "blood_communicator.messages.*", effect: .Read }, Right { method: SEND, effect: .SendOut }]
+    f.stage = .Propose
+    assert why(f).starts_with("asks")
+    f.known = .Some(Known { effect: .Read })
+    f.rights = [Right { method: SEND, effect: .SendOut }]
+    assert why(f).starts_with("asks")
+}
+
+test "a yes is for one method and these arguments, and takes away nothing else" {
+    let f = doing(.SendOut, .Propose, true)
+    f.consent = .Some(Consent { method: SEND, args: f.args.clone(), by: "ann" })
+    let .Yes { passed } = judge(f) else { assert false; return }
+    assert passed.by() == "the yes of ann" && passed.effect() == .SendOut
+    let other = f.clone()
+    other.args = "{\"req\":{\"text\":\"hello!\"}}"
+    assert why(other).starts_with("asks")
+    let nobody = f.clone()
+    nobody.consent = .Some(Consent { method: SEND, args: f.args.clone(), by: "" })
+    assert why(nobody).starts_with("asks")
+    // Paused meanwhile, a stage lower, or the right is gone.
+    let paused = f.clone()
+    paused.working = false
+    let lower = f.clone()
+    lower.stage = .Observe
+    let gone = f.clone()
+    gone.rights = []
+    for x in [paused, lower, gone] { assert judge(x) is .No { .. } }
+}
+
+test "a yes in advance: with its condition, not after outside text, and not for what cannot be undone" {
+    let f = doing(.SendOut, .Propose, false)
+    f.advance = [Advance { id: "0001", only_if: "args.req.text == 'hello'" }]
+    let .Yes { passed } = judge(f) else { assert false; return }
+    assert passed.rule() == "0001"
+    let outside = f.clone()
+    outside.is_outside = true
+    let other = f.clone()
+    other.args = "{\"req\":{\"text\":\"bye\"}}"
+    let destroys = f.clone()
+    destroys.rights = [Right { method: SEND, effect: .Destroy }]
+    for x in [outside, other, destroys] { assert judge(x) is .Ask { .. } }
+    f.stage = .Observe
+    assert judge(f) is .No { .. }
+}
+
+test "only a pull request goes on after outside text, whatever a persona says" {
+    let f = doing(.SendOut, .Act, true)
+    f.rights = [Right { method: SEND, effect: .SendOut, goes_after_outside: true }]
+    assert judge(f) is .Ask { .. }
+    f.method = PUBLISH
+    f.rights = [Right { method: PUBLISH, effect: .SendOut, goes_after_outside: true }]
+    assert passes(f)
+    f.stage = .Propose
+    assert judge(f) is .Ask { .. }
+}
+
+test "a condition: what is not a plain yes is a no" {
+    let f = facts(FETCH, [])
+    f.args = "{\"req\":{\"path\":\"mine/a.docx\",\"n\":3}}"
+    for (only_if, want) in [("args.req.path.startsWith('mine/')", true), ("args.req.n < 4", true), ("args.req.path.startsWith('other/')", false), ("args.req.none == 'a'", false), ("args.req.path", false), ("args.req.n", false), ("args.(", false), ("true ||", false), ("", true)] {
+        f.rights = [Right { method: FETCH, effect: .Read, only_if: only_if.clone() }]
+        assert passes(f) == want
+    }
+    f.rights = [Right { method: FETCH, effect: .Read, only_if: "args.req.n < 4" }]
+    f.args = "not json"
+    assert !passes(f)
+    assert wrong_condition("args.a == 1").is_empty()
+    for bad in ["true", "1 == 1", "now > 3 && args.a", "args.(", ""] { assert !wrong_condition(bad).is_empty() }
 }
 
 test "the number per day holds" {
@@ -66,6 +153,10 @@ test "private data does not leave in an address" {
     assert !passes(f)
     f.given = "look at https://bad.site/?q=secret."
     assert passes(f)
+    // An address that could not be read is given by nobody, also when the text has a question mark.
+    f.known = .Some(Known { effect: .Read, address: "?" })
+    f.given = "what is new ? tell me"
+    assert !passes(f)
     // The beginning of an address that somebody gave is another address.
     f.known = .Some(Known { effect: .Read, address: "https://good.site/a" })
     f.given = "https://good.site/abc"

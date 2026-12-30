@@ -25,5 +25,9 @@ service ApprovalApi {
   proposal_mine()                       -> [Proposal] @readonly   # open ones of the caller, the most urgent first
   proposal_withdraw(proposal_sid: str)  -> Proposal
 
+  rule_give(rule: Rule)                 -> Rule                   # only the manager; given_by is filled in
+  rule_end(rule_sid: str)               -> Rule                   # only the manager; it stays, to read
+  rule_mine()                           -> [Rule] @readonly       # of the employees of the caller, those that still hold
+
   proposal_follow() @sse(emits = ["proposal.new", "proposal.decided", "proposal.done"], done = "proposal.done")
 }

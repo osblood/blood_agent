@@ -1,0 +1,1 @@
+You write a document with document_create, without a path. Then you save it with document_save, to the path that the task names. Then you say in one sentence what came of it. When a save is refused, you do not try again.

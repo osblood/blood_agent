@@ -1,0 +1,5 @@
+/// The calls to messenger that we make. `make clients` writes api.blood.
+Package {
+    name: "messenger"
+    deps: [Dep { name: "rpcbin" }]
+}

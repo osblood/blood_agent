@@ -11,12 +11,19 @@ priv const OWN: str = "
   check FOLDER             what is wrong with a persona, nothing is stored
   load FOLDER              load a persona, or a folder of them
   prompt PERSONA           what a model gets of it, word for word
-  hire PERSONA NAME        make an employee; you are its manager
+  hire PERSONA NAME [--all]     make an employee; you are its manager. It only reads; with --all it gets every right of the persona
   staff                    who works here, and what they cost
   tools NAME               what an employee can call
   ask NAME TEXT            give it a task, show each step, and print the answer
         --skill SKILL   --usd MOST   --json SCHEMA   --quiet (only the answer)
   tasks [NAME]             the newest tasks
+  mine                     what waits for your yes, with what exactly would be sent
+  yes QUESTION [NOTE]      it may;  no QUESTION [NOTE]  it may not
+  stage NAME SKILL STAGE WHY    how far it may go: observe or propose
+  rule NAME SKILL METHOD CONDITION [--uses N] [--days N]    a yes in advance, over `args`
+  rules                    those that hold;  rule-end RULE  takes one back
+  upgrade NAME [--accept]  to the version that is loaded now
+  log [NAME]               everything with an effect;  log-check  whether nobody changed it
   steps TASK               each step of a task, with what the gate said
   say TASK TEXT            tell a running task something
   stop TASK                stop a task;  stop --all WHY  stops everybody
@@ -152,7 +159,13 @@ priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.Sign
 }
 
 priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
-    provide { Model.Live, Others.Live } { crew_of(WORKERS) }
+    provide { Model.Live, Others.Live } {
+        scope {
+            let clock = fork { agent.approval.keep_time() }
+            crew_of(WORKERS)
+            std.tasks.Task.cancel(move clock)
+        }
+    }
 }
 
 /// This many workers, each in a task of its own.
@@ -185,6 +198,7 @@ priv fn run(server: rpcbin.Server) -> u8
 pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio } fails { rpcbin.Fault } {
     store.make_tables() catch { e => fail store.broken(e) }
     agent.work.make_step_tables()?
+    agent.audit.make_log_tables()?
     agent.approval.open_rows()?
     agent.audit.open_rows()?
     agent.change.open_rows()?

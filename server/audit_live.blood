@@ -1,9 +1,14 @@
-/// The methods of `audit`. What was spent is here; the log of effects comes with phase 2, for there are no effects yet.
+/// The methods of `audit`: the log of effects, and what was spent.
 namespace agent.audit
 
 pub layer AuditApi.Live: AuditApi needs { rpcbin.Caller, sql.Db, store.Place, std.sys.Clock } {
-    fn audit_search(req: AuditSearch) -> std.Vec<Entry> fails { rpcbin.Fault } { rpcbin.not_made("audit_search")? }
-    fn audit_check() -> AuditCheck fails { rpcbin.Fault } { rpcbin.not_made("audit_check")? }
+    fn audit_search(req: AuditSearch) -> std.Vec<Entry> fails { rpcbin.Fault } {
+        let who = rpcbin.Caller.who()
+        let mine = Set.new<str>()
+        for e in agent.staff.seen_by(who)? { let _ = mine.insert((e.sid ?? "").clone()) }
+        newest(req, agent.person_of(who)?, agent.is_admin(who), mine)?
+    }
+    fn audit_check() -> AuditCheck fails { rpcbin.Fault } { rpcbin.Caller.who().require_admin()?; check_all()? }
 
     fn spend_by_day(req: SpendReq) -> std.Vec<Spend> fails { rpcbin.Fault } {
         let from = agent.day_of(rpcbin.Time { secs: agent.now().secs - req.days.to_i64() * 86_400 })

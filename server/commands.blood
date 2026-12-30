@@ -44,9 +44,12 @@ priv fn ask(args: Vec<str>) -> u8 needs { agent.work.WorkApi, std.sys.Stdio } fa
     let sid = t.sid ?? ""
     if !quiet { std.sys.Stdio.eprintln("task $sid") }
     let seen: u32 = 0
+    let told = false
     while true {
         let r = agent.work.WorkApi.task_wait(agent.work.TaskWaitReq { task_sid: sid.clone(), wait_ms: 700 })?
         if !quiet { for s in agent.work.WorkApi.task_steps(agent.work.StepsReq { task_sid: sid.clone(), after: seen, limit: 100 })? { std.sys.Stdio.eprintln(line_of(s)); seen = s.nr } }
+        if r.state == .Waiting && !told { std.sys.Stdio.eprintln("it waits for a yes: blood_agent mine"); told = true }
+        if r.state != .Waiting { told = false }
         if !r.ended { continue }
         if !r.answer.is_empty() { say(r.answer) }
         if !quiet { std.sys.Stdio.eprintln("${store.word(r.state)}, ${agent.audit.usd(r.cost_usd)}") }
@@ -56,6 +59,22 @@ priv fn ask(args: Vec<str>) -> u8 needs { agent.work.WorkApi, std.sys.Stdio } fa
     1
 }
 
+/// One question, with the exact thing.
+pub fn question_of(p: agent.approval.Proposal) -> str {
+    let out = "${p.sid ?? ""}  ${p.title}  (${store.word(p.effect)})\n     ${p.why}"
+    if p.trust == .Outside { out.push("\n     IT READ TEXT FROM OUTSIDE BEFORE THIS") }
+    if !p.args.is_empty() { out.push("\n     ${p.args}") }
+    for i in p.shows { out.push("\n     --- ${i.name}\n     ${i.text.replace("\n", "\n     ")}") }
+    out
+}
+
+priv fn decide(args: Vec<str>, yes: bool) -> str needs { agent.approval.ApprovalApi } fails { rpcbin.Fault } {
+    let p = agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: args[1].clone(), yes, note: if args.len() > 2 { args[2].clone() } else { "" } })?
+    store.word(p.state)
+}
+
+priv fn number(text: str, name: str) -> u64 fails { rpcbin.Fault } { std.num.parse_u64(text) catch { _ => fail store.refused("$name: a number") } }
+
 priv fn employee(name: str) -> str needs { agent.staff.StaffApi } fails { rpcbin.Fault } {
     for e in agent.staff.StaffApi.staff_overview()? { if e.employee_sid == name || std.text.lower(e.name) == std.text.lower(name) { return e.employee_sid.clone() } }
     fail missing("nobody here is called $name")
@@ -63,7 +82,7 @@ priv fn employee(name: str) -> str needs { agent.staff.StaffApi } fails { rpcbin
 
 /// `None`: no such command.
 priv fn own(args: Vec<str>) -> Option<u8>
-    needs { agent.persona.PersonaRows, agent.persona.PersonaApi, agent.staff.StaffApi, agent.work.WorkApi, agent.audit.AuditApi, std.sys.Stdio, std.sys.Fs } fails { rpcbin.Fault }
+    needs { agent.persona.PersonaRows, agent.persona.PersonaApi, agent.staff.StaffApi, agent.work.WorkApi, agent.audit.AuditApi, agent.approval.ApprovalApi, std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { rpcbin.Fault }
 {
     let n = args.len()
     let first = if n > 0 { args[0].clone() } else { "" }
@@ -80,13 +99,14 @@ priv fn own(args: Vec<str>) -> Option<u8>
         for v in agent.persona.PersonaApi.persona_load_folder(whole_path(args[1]))? { say("${v.profile.name}  ${v.version}  ${v.sid ?? ""}") }
     } else if first == "prompt" && n == 2 {
         say(agent.persona.PersonaApi.persona_prompt(agent.persona.PersonaApi.persona_current(args[1])?.sid ?? "")?)
-    } else if first == "hire" && n == 3 {
-        let e = agent.staff.StaffApi.employee_hire(agent.staff.HireReq { persona: args[1].clone(), name: args[2].clone() })?
+    } else if first == "hire" && (n == 3 || (n == 4 && args[3] == "--all")) {
+        let rights: Vec<agent.persona.Right> = if n == 4 { agent.persona.PersonaApi.persona_current(args[1])?.profile.rights.clone() } else { [] }
+        let e = agent.staff.StaffApi.employee_hire(agent.staff.HireReq { persona: args[1].clone(), name: args[2].clone(), rights })?
         say("${e.name}  ${e.sid ?? ""}")
     } else if first == "staff" && n == 1 {
-        for c in agent.staff.StaffApi.staff_overview()? { say("${c.name}  ${c.title}  ${store.word(c.state)}  open: ${c.open_tasks}  today: ${agent.audit.usd(c.spent_day)}  month: ${agent.audit.usd(c.spent_month)}") }
+        for c in agent.staff.StaffApi.staff_overview()? { say("${c.name}  ${c.title}  ${store.word(c.state)}  open: ${c.open_tasks}  waits for a yes: ${c.waiting_yes}  today: ${agent.audit.usd(c.spent_day)}  month: ${agent.audit.usd(c.spent_month)}") }
     } else if first == "tools" && n == 2 {
-        for t in agent.staff.StaffApi.tool_list(agent.staff.ToolReq { employee_sid: employee(args[1])?, skill: "" })? { say("${t.name}  ${store.word(t.effect)}  ${t.text}") }
+        for t in agent.staff.StaffApi.tool_list(agent.staff.ToolReq { employee_sid: employee(args[1])?, skill: "" })? { say("${t.name}  ${store.word(t.effect)}${if t.asks { ", asks" } else { "" }}  ${one_line(t.text, 200)}") }
     } else if first == "ask" { return .Some(ask(args)?) }
     else if first == "tasks" && (n == 1 || n == 2) {
         let who: Option<str> = if n == 2 { .Some(employee(args[1])?) } else { .None }
@@ -107,15 +127,44 @@ priv fn own(args: Vec<str>) -> Option<u8>
     else if first == "leave" && n == 2 { say(store.word(agent.staff.StaffApi.employee_leave(employee(args[1])?)?.state)) }
     else if first == "spent" && (n == 1 || n == 2) {
         for s in agent.audit.AuditApi.spend_by_day(agent.audit.SpendReq { employee_sid: if n == 2 { employee(args[1])? } else { "" } })? { say("${s.day}  ${s.alias}  ${s.calls} calls  ${s.tokens_in} in  ${s.tokens_out} out  ${agent.audit.usd(s.cost_usd)}") }
+    } else if first == "mine" && n == 1 { for p in agent.approval.ApprovalApi.proposal_mine()? { say(question_of(p)) } }
+    else if first == "yes" && (n == 2 || n == 3) { say(decide(args, true)?) }
+    else if first == "no" && (n == 2 || n == 3) { say(decide(args, false)?) }
+    else if first == "stage" && n == 5 {
+        let stage: agent.persona.Stage = std.json.decode<agent.persona.Stage>("\"${args[3]}\"") catch { _ => fail store.refused("a stage is observe, propose, act_report or act") }
+        let e = agent.staff.StaffApi.employee_stage(agent.staff.StageReq { employee_sid: employee(args[1])?, skill: args[2].clone(), stage, why: args[4].clone(), shadow_sid: "" })?
+        say("${e.name}  ${args[2]}  ${store.word(e.stages.lookup(args[2]) ?? agent.persona.Stage.Observe)}")
+    } else if first == "rule" && n >= 5 {
+        let rest = args.clone()
+        let uses = number(option(mut rest, "--uses") ?? "10", "--uses")?
+        let days = number(option(mut rest, "--days") ?? "30", "--days")?
+        if rest.len() != 5 { return .None }
+        let r = agent.approval.ApprovalApi.rule_give(agent.approval.Rule { employee_sid: employee(rest[1])?, skill: rest[2].clone(), method: rest[3].clone(), only_if: rest[4].clone(), given_by: "", until: rpcbin.Time { secs: now().secs + days.to_i64() * 86_400 }, uses_left: uses.to_u32() })?
+        say(r.sid ?? "")
+    } else if first == "rules" && n == 1 { for r in agent.approval.ApprovalApi.rule_mine()? { say("${r.sid ?? ""}  ${r.employee_sid}  ${r.skill}  ${r.method}  when ${r.only_if}  ${r.uses_left} times, until ${day_of(r.until)}") } }
+    else if first == "rule-end" && n == 2 { let _ = agent.approval.ApprovalApi.rule_end(args[1])? }
+    else if first == "upgrade" && (n == 2 || (n == 3 && args[2] == "--accept")) {
+        let sid = employee(args[1])?
+        let p = ""
+        for c in agent.staff.StaffApi.staff_overview()? { if c.employee_sid == sid { p = c.persona.clone() } }
+        let v = agent.persona.PersonaApi.persona_current(p)?
+        say(agent.staff.StaffApi.employee_upgrade(agent.staff.UpgradeReq { employee_sid: sid, version_sid: v.sid ?? "", accept: n == 3 })?.version_sid)
+    } else if first == "log" && (n == 1 || n == 2) {
+        let who: Option<str> = if n == 2 { .Some(employee(args[1])?) } else { .None }
+        for e in agent.audit.AuditApi.audit_search(agent.audit.AuditSearch { employee_sid: who })? { say("${e.nr}  ${store.word(e.outcome)}  ${store.word(e.effect)}  ${e.what}  for ${e.person}  ${if e.task_sid.is_empty() { "" } else { "task ${e.task_sid}  " }}${e.by_right}") }
+    } else if first == "log-check" && n == 1 {
+        let c = agent.audit.AuditApi.audit_check()?
+        say(if c.good { "good: ${c.entries} lines" } else { "BROKEN at line ${c.broken_at}" })
+        return .Some(if c.good { 0 } else { 1 })
     } else { return .None }
     .Some(0)
 }
 
-priv fn call(args: Vec<str>) -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Stdio, std.sys.Fs } {
+priv fn call(args: Vec<str>) -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
     try {
         let peer = command_line.connect(NAME)?
         defer { command_line.disconnect(peer) ?? () }
-        let code = provide { agent.persona.PersonaRows.Remote(peer), agent.persona.PersonaApi.Remote(peer), agent.staff.StaffApi.Remote(peer), agent.work.WorkApi.Remote(peer), agent.audit.AuditApi.Remote(peer) } { own(args)? }
+        let code = provide { agent.persona.PersonaRows.Remote(peer), agent.persona.PersonaApi.Remote(peer), agent.staff.StaffApi.Remote(peer), agent.work.WorkApi.Remote(peer), agent.audit.AuditApi.Remote(peer), agent.approval.ApprovalApi.Remote(peer) } { own(args)? }
         code ?? command_line.wrong_command(NAME)
     } catch { rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln(text); 1 } }
 }

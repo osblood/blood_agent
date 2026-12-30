@@ -1,0 +1,117 @@
+/// The log of everything with an effect. One line before a call and one after it; each holds the hash of the line before.
+/// It has a table of its own and no `_set`: no method can write in it.
+namespace agent.audit
+
+priv const TABLES: str = "
+CREATE TABLE IF NOT EXISTS agent_log (nr INTEGER PRIMARY KEY, entry TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_sent (task_sid TEXT NOT NULL, call_id TEXT NOT NULL, nr INTEGER NOT NULL, PRIMARY KEY (task_sid, call_id));
+"
+
+pub fn make_log_tables() needs { sql.Db } fails { rpcbin.Fault } { sql.exec_script(TABLES) catch { e => fail store.broken(e) } }
+
+@derive(sql.Row)
+priv struct LogRow { nr: i64, entry: str }
+
+priv fn rows_after(after: i64, most: i64) -> Vec<LogRow> needs { sql.Db } fails { rpcbin.Fault } {
+    sql"SELECT nr, entry FROM agent_log WHERE nr > $after ORDER BY nr LIMIT $most".query_as<LogRow>() catch { e => fail store.broken(e) }
+}
+
+priv fn read(r: LogRow) -> Entry fails { rpcbin.Fault } { std.json.decode<Entry>(r.entry) catch { _ => fail rpcbin.Fault { status: 1, code: -32603, text: "line ${r.nr} of the log cannot be read" } } }
+
+priv fn hash_of(e: Entry) -> str {
+    let x = e.clone()
+    x.hash = ""
+    agent.sha256_of(std.json.encode(x))
+}
+
+priv fn last() -> Option<Entry> needs { sql.Db } fails { rpcbin.Fault } {
+    let rows: Vec<LogRow> = sql"SELECT nr, entry FROM agent_log ORDER BY nr DESC LIMIT 1".query_as<LogRow>() catch { e => fail store.broken(e) }
+    if rows.is_empty() { .None } else { .Some(read(rows[0])?) }
+}
+
+/// Puts one line at the end, inside the transaction of its caller. Gives it its number and its hash.
+pub fn write(line: Entry) -> Entry needs { sql.Db, std.sys.Clock } fails { rpcbin.Fault } {
+    let x = line.clone()
+    x.nr = 1
+    x.before = ""
+    if last()? is .Some(l) { x.nr = l.nr + 1; x.before = l.hash.clone() }
+    x.at = agent.now()
+    x.hash = hash_of(x)
+    let nr = x.nr.to_i64()
+    let text = std.json.encode(x)
+    let _ = sql"INSERT INTO agent_log (nr, entry) VALUES ($nr, $text)".exec() catch { e => fail store.broken(e) }
+    x
+}
+
+/// Something that is no call: somebody was hired, a stage changed, a question was answered.
+pub struct Noted { pub what: str, pub employee_sid: str = "", pub version_sid: str = "", pub person: str = "", pub by: str = "" }
+
+pub fn note(n: Noted) needs { sql.Db, std.sys.Clock } fails { rpcbin.Fault } {
+    let _ = write(Entry { nr: 0, at: rpcbin.Time { secs: 0 }, employee_sid: n.employee_sid.clone(), version_sid: n.version_sid.clone(), person: n.person.clone(), what: n.what.clone(), effect: .WriteOwn, by_right: n.by.clone(), outcome: .Ok })?
+}
+
+/// The line before a call. A call that has one is never made a second time.
+pub fn sending(line: Entry, call_id: str) -> Entry needs { sql.Db, std.sys.Clock } fails { rpcbin.Fault } {
+    let x = write(line)?
+    let nr = x.nr.to_i64()
+    let task_sid = x.task_sid.clone()
+    let _ = sql"INSERT INTO agent_sent (task_sid, call_id, nr) VALUES ($task_sid, $call_id, $nr)".exec() catch { e => fail store.broken(e) }
+    x
+}
+
+/// The line of a call that was begun, or nothing.
+pub fn sent_for(task_sid: str, call_id: str) -> Option<Entry> needs { sql.Db } fails { rpcbin.Fault } {
+    let nr = (sql"SELECT nr FROM agent_sent WHERE task_sid = $task_sid AND call_id = $call_id".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
+    if nr == 0 { return .None }
+    let rows = rows_after(nr - 1, 1)?
+    if rows.is_empty() { .None } else { .Some(read(rows[0])?) }
+}
+
+/// Reads the whole chain. The first line that was changed, is missing or stands in another place is named.
+/// Lines that were taken from the end do not show.
+pub fn check_all() -> AuditCheck needs { sql.Db } fails { rpcbin.Fault } {
+    let out = AuditCheck { good: true, entries: 0, broken_at: 0 }
+    let before = ""
+    let at: i64 = 0
+    while true {
+        let rows = rows_after(at, 1000)?
+        if rows.is_empty() { return out }
+        for r in rows {
+            at += 1
+            let e: Option<Entry> = try read(r)
+            let is_good = match e { .Some(x) => r.nr == at && x.nr.to_i64() == at && x.before == before && x.hash == hash_of(x), .None => false }
+            if !is_good { out.good = false; out.broken_at = at.to_u64(); return out }
+            if e is .Some(x) { before = x.hash.clone() }
+            out.entries += 1
+        }
+    }
+    out
+}
+
+/// The newest first, those for which `wanted` is true.
+pub fn newest(req: AuditSearch, me: str, all: bool, mine: Set<str>) -> Vec<Entry> needs { sql.Db } fails { rpcbin.Fault } {
+    let out: Vec<Entry> = []
+    let most = std.num.min(req.limit.to_u64(), 1000)
+    let upto: i64 = (match last()? { .Some(l) => l.nr.to_i64(), .None => 0 }) + 1
+    while upto > 1 && out.len() < most {
+        let rows: Vec<LogRow> = sql"SELECT nr, entry FROM agent_log WHERE nr < $upto ORDER BY nr DESC LIMIT 500".query_as<LogRow>() catch { e => fail store.broken(e) }
+        if rows.is_empty() { break }
+        for r in rows {
+            upto = r.nr
+            if out.len() >= most { break }
+            let e = read(r)?
+            if !(all || e.person == me || mine.contains(e.employee_sid)) { continue }
+            if fits(req, e) { out.push(e) }
+        }
+    }
+    out
+}
+
+priv fn fits(req: AuditSearch, e: Entry) -> bool {
+    if req.employee_sid is .Some(s) && s != e.employee_sid { return false }
+    if req.person is .Some(p) && p != e.person { return false }
+    if req.effect is .Some(x) && x != e.effect { return false }
+    if req.r#from is .Some(t) && e.at.secs < t.secs { return false }
+    if req.to is .Some(t) && e.at.secs > t.secs { return false }
+    true
+}

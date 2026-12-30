@@ -10,8 +10,22 @@ pub enum Effect { Read, WriteOwn, WriteShared, SendOut, Spend, Destroy }
 
 pub fn risk(e: Effect) -> u64 { match e { .Read => 0, .WriteOwn => 1, .WriteShared => 2, .SendOut => 3, .Spend => 4, .Destroy => 5 } }
 
+/// How far the employee may go with this kind of work.
+@derive(std.Copy, std.Eq, std.Show)
+pub enum Stage { Observe, Propose, ActReport, Act }
+
+pub fn word(e: Effect) -> str { match e { .Read => "read", .WriteOwn => "write_own", .WriteShared => "write_shared", .SendOut => "send_out", .Spend => "spend", .Destroy => "destroy" } }
+
 /// One right of the employee, as far as it matters here.
-pub struct Right { pub method: str, pub effect: Effect, pub only_if: str = "", pub per_day: u64 = 0 }
+pub struct Right {
+    pub method: str,
+    pub effect: Effect,
+    /// In CEL, over `args`. Empty: always.
+    pub only_if: str = "",
+    pub per_day: u64 = 0,
+    /// It goes on after text from outside. Counts for one method only: see [[PUBLISH]].
+    pub goes_after_outside: bool = false,
+}
 
 /// What we know of the called method ourselves, whatever a persona says of it.
 pub struct Known {
@@ -21,6 +35,12 @@ pub struct Known {
     pub address: str = "",
 }
 
+/// A yes that a person gave in advance for this method.
+pub struct Advance { pub id: str, pub only_if: str }
+
+/// A person said yes to this method with these arguments, letter by letter.
+pub struct Consent { pub method: str, pub args: str, pub by: str }
+
 pub struct Facts {
     pub working: bool,
     pub rights: Vec<Right>,
@@ -29,6 +49,11 @@ pub struct Facts {
     pub args: str,
     /// Nothing: this program cannot call it.
     pub known: Option<Known>,
+    pub stage: Stage = .Observe,
+    /// The task has read something from outside: a page, a mail, a file of somebody else.
+    pub is_outside: bool = false,
+    pub advance: Vec<Advance> = [],
+    pub consent: Option<Consent> = .None,
     /// Calls by this right today, this one not counted.
     pub today: u64 = 0,
     /// The task has read something that is not public.
@@ -38,14 +63,24 @@ pub struct Facts {
 }
 
 /// The permission for one call: this method with these arguments, and no other.
-pub struct Passed { priv method: str, priv args: str, priv right: str }
+pub struct Passed { priv method: str, priv args: str, priv right: str, priv effect: Effect, priv by: str, priv rule: str }
 
 pub fn Passed.method(p: Passed) -> str { p.method.clone() }
 pub fn Passed.args(p: Passed) -> str { p.args.clone() }
-/// The right that allowed it.
+/// The right that names it.
 pub fn Passed.right(p: Passed) -> str { p.right.clone() }
+pub fn Passed.effect(p: Passed) -> Effect { p.effect }
+/// Why it may go: the right, the rule, or who said yes. For the log.
+pub fn Passed.by(p: Passed) -> str { p.by.clone() }
+/// The yes in advance that was used, or nothing.
+pub fn Passed.rule(p: Passed) -> str { p.rule.clone() }
 
-pub enum Verdict { Yes { passed: Passed }, No { why: str } }
+/// `Ask`: a person must say yes first.
+pub enum Verdict { Yes { passed: Passed }, Ask { why: str, effect: Effect }, No { why: str } }
+
+/// What would happen, without the arguments: for the list of tools. No permission comes from this.
+@derive(std.Copy, std.Eq, std.Show)
+pub enum Outlook { Goes, Asks, Refused }
 
 /// Whether the name in a right means this method. Only its last part may end in `*`.
 pub fn names(right: str, method: str) -> bool {
@@ -53,9 +88,10 @@ pub fn names(right: str, method: str) -> bool {
 }
 
 /// Whole services and domains that no right can open: who may do what, keys, and what runs programs.
-priv const NEVER: [str; 11] = ["blood_agent.", "hero_agent.", "hero_agent_coder.", "hero_proc.", "hero_system_sal.", "hero_router.secrets.", "hero_router.users.", "hero_router.sessions.", "hero_router.remoting.", "hero_router.signing.", "hero_router.sshkeys."]
+priv const NEVER: [str; 12] = ["blood_agent.", "hero_agent.", "hero_agent_coder.", "hero_proc.", "hero_reflex.", "hero_system_sal.", "hero_router.secrets.", "hero_router.users.", "hero_router.sessions.", "hero_router.remoting.", "hero_router.signing.", "hero_router.sshkeys."]
 
-priv const PUBLISH: str = "blood_agent.change.change_publish"
+/// The only method for which a right may say that it goes on after text from outside.
+pub const PUBLISH: str = "blood_agent.change.change_publish"
 
 /// Whether no right may ever name this.
 pub fn is_never(method: str) -> bool {
@@ -69,29 +105,90 @@ pub fn is_never(method: str) -> bool {
     false
 }
 
-/// The first right that names this method.
-pub fn right_for(rights: Vec<Right>, method: str) -> Option<Right> {
-    for r in rights { if names(r.method, method) { return .Some(r.clone()) } }
+/// The first right that names this method and is meant for so much. A right to read does not open a call that writes,
+/// also when its star names it.
+pub fn right_for(rights: Vec<Right>, method: str, effect: Effect) -> Option<Right> {
+    for r in rights { if names(r.method, method) && risk(r.effect) >= risk(effect) { return .Some(r.clone()) } }
     .None
 }
 
+/// Whether a condition holds. What cannot be read or computed, or is no plain yes, does not hold.
+priv fn holds(only_if: str, args: str) -> bool {
+    let v = std.json.Value.parse(args) ?? std.json.Value.Null
+    let n = cel.parse(only_if, 32) catch { cel.CelError { .. } => return false }
+    let values = cel.Values.empty()
+    values.set("args", v)
+    let e = cel.Evaluator.new(MOST_COST)
+    match e.run(values, n) catch { cel.CelError { .. } => return false } {
+        .Val { value } => value.as_bool() ?? false,
+        .Absent { .. } => false,
+    }
+}
+
+/// A condition is small. One that computes for long is refused.
+priv const MOST_COST: u64 = 100_000
+
+/// What is wrong with a condition, before anybody uses it. Empty: it can be read, and only looks at `args`.
+pub fn wrong_condition(only_if: str) -> str {
+    let n = cel.parse(only_if, 32) catch { cel.CelError { message, .. } => return "it cannot be read: $message" }
+    let refs = cel.references(n)
+    for r in refs { if r.root != "args" { return "it can only look at `args`, not at `${r.root}`" } }
+    if refs.is_empty() { return "it does not look at `args`, so it says nothing about the call" }
+    ""
+}
+
+priv enum Weighed { Goes { by: str, rule: str, right: str, effect: Effect }, Asks { why: str, effect: Effect }, No { why: str } }
+
 /// The questions, in this order. The first no is the answer.
 pub fn judge(f: Facts) -> Verdict {
+    match weigh(f, true) {
+        .Goes { by, rule, right, effect } => .Yes { passed: Passed { method: f.method.clone(), args: f.args.clone(), right: right.clone(), effect, by: by.clone(), rule: rule.clone() } },
+        .Asks { why, effect } => {
+            // Everything else was asked again just now: a yes takes away this one question, and no other.
+            if f.consent is .Some(c) && !c.by.is_empty() && c.method == f.method && c.args == f.args {
+                let least = match f.known { .Some(k) => k.effect, .None => Effect.Read }
+                let right = match right_for(f.rights, f.method, least) { .Some(r) => r.method.clone(), .None => "" }
+                return .Yes { passed: Passed { method: f.method.clone(), args: f.args.clone(), right, effect, by: "the yes of ${c.by}", rule: "" } }
+            }
+            .Ask { why: why.clone(), effect }
+        },
+        .No { why } => .No { why: why.clone() },
+    }
+}
+
+/// The same questions, without those about the arguments.
+pub fn outlook(f: Facts) -> Outlook { match weigh(f, false) { .Goes { .. } => .Goes, .Asks { .. } => .Asks, .No { .. } => .Refused } }
+
+priv fn higher(a: Effect, b: Effect) -> Effect { if risk(a) >= risk(b) { a } else { b } }
+
+priv fn weigh(f: Facts, has_args: bool) -> Weighed {
     if is_never(f.method) { return .No { why: "never: no right can name ${f.method}" } }
     if !f.working { return .No { why: "the employee does not work now" } }
-    let .Some(r) = right_for(f.rights, f.method) else { return .No { why: "no right names ${f.method}" } }
+    if right_for(f.rights, f.method, .Read) is .None { return .No { why: "no right names ${f.method}" } }
     let .Some(k) = f.known else { return .No { why: "this program cannot call ${f.method} yet" } }
-    // An expression that is not understood is a no, and not a guess.
-    if !r.only_if.is_empty() { return .No { why: "the right has a condition, and conditions are not made yet: ${r.only_if}" } }
-    if risk(r.effect) > 0 || risk(k.effect) > 0 { return .No { why: "it changes something, and this version only reads" } }
+    let .Some(r) = right_for(f.rights, f.method, k.effect) else { return .No { why: "the right is for less than this call does: ${word(k.effect)}" } }
+    if has_args && !r.only_if.is_empty() && !holds(r.only_if, f.args) { return .No { why: "the right only allows it when ${r.only_if}" } }
     if r.per_day > 0 && f.today >= r.per_day { return .No { why: "the right allows it ${r.per_day} times a day, and that was reached" } }
+    let effect = r.effect
     // Reading a page sends its address out. With something private in the context, a model could put it there.
-    if !k.address.is_empty() && f.has_private && !gave(f.given, k.address) { return .No { why: "the task has read something private, and nobody gave this address: ${k.address}" } }
-    .Yes { passed: Passed { method: f.method.clone(), args: f.args.clone(), right: r.method.clone() } }
+    let is_leak = has_args && !k.address.is_empty() && f.has_private && !gave(f.given, k.address)
+    if is_leak { effect = higher(effect, .SendOut) }
+    let goes = Weighed.Goes { by: r.method.clone(), rule: "", right: r.method.clone(), effect }
+    if effect == .Read { return goes }
+    if f.stage == .Observe { return .No { why: if is_leak { "the task has read something private, and nobody gave this address: ${k.address}" } else { "at the stage observe it only reads" } } }
+    if effect == .WriteOwn { return goes }
+    if is_leak { return .Asks { why: "the task has read something private, and nobody gave this address: ${k.address}", effect } }
+    if f.is_outside && !(r.goes_after_outside && f.method == PUBLISH) { return .Asks { why: "the task has read something from outside", effect } }
+    if effect == .Destroy { return .Asks { why: "it cannot be undone", effect } }
+    if effect != .Spend && (f.stage == .ActReport || f.stage == .Act) { return goes }
+    if has_args { for a in f.advance { if holds(a.only_if, f.args) { return .Goes { by: "the yes in advance ${a.id}", rule: a.id.clone(), right: r.method.clone(), effect } } } }
+    .Asks { why: if effect == .Spend { "it costs money or binds us" } else { "at the stage propose a person says yes to this" }, effect }
 }
 
 /// Whether this whole address stands in the text, and not only its beginning.
 priv fn gave(text: str, address: str) -> bool {
+    // What is no address was given by nobody.
+    if !address.starts_with("https://") && !address.starts_with("http://") { return false }
     let at: u64 = 0
     while true {
         let i = text.find_from(address, at) catch { NotFound => return false }

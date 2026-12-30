@@ -62,6 +62,7 @@ EmployeeCard = {
   employee_sid:  str
   name:          str
   title:         str
+  persona:       str                # Persona.name
   state:         EmployeeState
   open_tasks:    u32
   waiting_yes:   u32

@@ -32,7 +32,23 @@ Small programs, thrown away afterwards. Each one can change this book.
 
 ## Where we are
 
-**Phase 1 is made.** Its tests are in `server/work_tests.blood`, `server/main_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model.
+**Phases 1 and 2 are made.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+
+| In phase 2 | State |
+|---|---|
+| the gate with four stages, the rule for text from outside, conditions in CEL, a yes in advance | made. The table of [Rights and Stages](05_the_persona/03_rights_and_stages.md) is a test, field by field |
+| a question to a person | made. The task lets go, and goes on after the answer, also when the program was restarted in between |
+| the log | made. **It shows a line that was changed or taken out of the middle; it does not show that lines were cut off at the end** |
+| the screen | *Agents*: For you, Staff, Work, Log |
+| past the stage `propose` | the gate knows it, but nobody gets there before phase 7: it needs a shadowing as evidence |
+| methods | 17: also contacts, messages and mail of blood_communicator. **Sending a message or mail to another Hero was not tried for real,** only with a layer in the tests |
+| a question from a flow (`proposal_open`) | comes with phase 4 |
+
+Three things that the attacks and the first real run taught us:
+
+1. **A right to read must not open a call that writes,** also when its star names it. `document_*` with `read` named `document_save` too.
+2. **Saving without a new path counts as `write_shared`:** it goes over the file it came from, and that can be yours.
+3. **An address that cannot be read was given by nobody.** Our mark for it was a question mark, and then each question in an assignment gave permission.
 
 | In phase 1 | State |
 |---|---|
@@ -40,7 +56,6 @@ Small programs, thrown away afterwards. Each one can change this book.
 | stages, a new version for an employee | not made: with one stage there is nothing to choose |
 | methods that an employee can call | seven that only read: two for the web, five for documents in blood_office |
 | the web | **not tried: hero_router has no role `web` here** |
-| a condition in a right (`only_if`) | the call is refused, until CEL is there |
 | `parallel`, limits per task, day and month | made. A day is a day in UTC, until the clock knows zones |
 | a session for a person at another service | made, and only tried as this Hero itself: no person is registered on this machine |
 

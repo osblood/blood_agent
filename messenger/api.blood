@@ -1,0 +1,382 @@
+/// The calls to blood_communicator that we make. Written by `scripts/clients.py`. Do not edit: it is written again.
+namespace messenger
+
+/// A person. The two keys say who they are when their Hero calls; the router proves them.
+@derive(rpcbin.Wire, std.Json)
+pub struct Contact {
+    /// derived: first+last | ledger_name | first email; input kept when all are ""
+    pub display_name: str = "",
+    pub first_name: str = "",
+    pub last_name: str = "",
+    /// their Hero, 64 hex; ""=not on a Hero
+    pub router_key: str = "",
+    /// the person, 40 hex; ""=not known
+    pub user_key: str = "",
+    /// e.g. k7f2m9qa.x4n8w2ph; ""=none
+    pub ledger_name: str = "",
+    pub trust: ContactTrust,
+    pub org: str = "",
+    pub title: str = "",
+    pub emails: std.Vec<EmailAddress> = [],
+    pub phones: std.Vec<PhoneNumber> = [],
+    pub city: str = "",
+    /// ISO 3166 alpha-2
+    pub country: str = "",
+    /// YYYY-MM-DD
+    pub birthday: str = "",
+    pub tags: std.Vec<str> = [],
+    /// never shown to others
+    pub notes: str = "",
+    pub is_favorite: bool = false,
+    /// via contact_trash / contact_restore; counts as a stranger
+    pub trashed: bool = false,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// AND-combined
+@derive(rpcbin.Wire, std.Json)
+pub struct ContactSearchReq {
+    /// name, org, email or ledger name; ""=all
+    pub query: str = "",
+    pub favorites_only: bool = false,
+    /// ?=any
+    pub group_sid: std.Option<str> = .None,
+    /// ?=any
+    pub tag: std.Option<str> = .None,
+}
+
+/// allowed=may write and invite; blocked=gets the answer of a stranger
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum ContactTrust {
+    Unknown,
+    Allowed,
+    Blocked,
+}
+
+/// blood_communicator.contacts — Contact
+@derive(rpcbin.Wire, std.Json)
+pub struct EmailAddress {
+    /// home | work | ...
+    pub label: str = "",
+    pub value: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct PhoneNumber {
+    /// mobile | work | ...
+    pub label: str = "",
+    pub value: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct Delivery {
+    pub router_key: str,
+    pub state: DeliveryState,
+    /// ""=nothing went wrong
+    pub why: str = "",
+}
+
+/// waiting=not at their Hero yet; held=they did not let us in yet; refused=will never arrive
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum DeliveryState {
+    Waiting,
+    Delivered,
+    Held,
+    Refused,
+}
+
+/// One mail, or a draft of one. Those with the same thread_key are one conversation.
+@derive(rpcbin.Wire, std.Json)
+pub struct Mail {
+    /// 32 hex, the same on every Hero
+    pub thread_key: str,
+    pub mine: bool = false,
+    pub draft: bool = false,
+    pub author: Party,
+    pub to: std.Vec<Party> = [],
+    pub cc: std.Vec<Party> = [],
+    /// nobody else hears of them
+    pub bcc: std.Vec<Party> = [],
+    pub subject: str = "",
+    pub text: str = "",
+    /// of a draft: last saved
+    pub sent_at: rpcbin.Time,
+    pub read: bool = false,
+    pub starred: bool = false,
+    pub place: MailPlace,
+    pub label_sids: std.Vec<str> = [],
+    /// <their router key>/<sid there>; ""=mine
+    pub their_sid: str = "",
+    /// mine: one for each Hero it goes to
+    pub deliveries: std.Vec<Delivery> = [],
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// all=all but spam and trash; label and search need the field for it
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum MailBox {
+    Inbox,
+    Starred,
+    Sent,
+    Drafts,
+    All,
+    Spam,
+    Trash,
+    Label,
+    Search,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct MailDraftReq {
+    /// ""=a new one
+    pub draft_sid: str = "",
+    /// a mail: the draft goes in its thread; ""=a thread of its own
+    pub answer_to_sid: str = "",
+    pub to: std.Vec<Party> = [],
+    pub cc: std.Vec<Party> = [],
+    pub bcc: std.Vec<Party> = [],
+    pub subject: str = "",
+    pub text: str = "",
+}
+
+/// A thread as one line of a list
+@derive(rpcbin.Wire, std.Json)
+pub struct MailLine {
+    pub thread_key: str,
+    /// who wrote, first to last; ""=we
+    pub who: std.Vec<str> = [],
+    /// who we wrote to
+    pub to: std.Vec<str> = [],
+    pub subject: str = "",
+    pub snippet: str = "",
+    pub last_at: rpcbin.Time,
+    pub count: u32 = 0,
+    pub unread: bool = false,
+    pub starred: bool = false,
+    pub in_inbox: bool = false,
+    /// ""=no draft in it
+    pub draft_sid: str = "",
+    pub label_sids: std.Vec<str> = [],
+    /// why the last one of ours did not arrive; ""=nothing
+    pub trouble: str = "",
+}
+
+/// blood_communicator.mail — custom RPCs. All but a draft goes by thread, as people see it
+@derive(rpcbin.Wire, std.Json)
+pub struct MailListReq {
+    pub box: MailBox,
+    /// box=label
+    pub label_sid: str,
+    /// box=search: words, and from: to: subject: label: in: is:unread is:starred
+    pub query: str = "",
+    pub offset: u32 = 0,
+    /// 0=50; max 200
+    pub limit: u32 = 0,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct MailPage {
+    pub lines: std.Vec<MailLine> = [],
+    pub total: u32 = 0,
+}
+
+/// Where a mail lies. archive=only in all mail
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum MailPlace {
+    Inbox,
+    Archive,
+    Spam,
+    Trash,
+}
+
+/// Somebody who writes or is written to
+@derive(rpcbin.Wire, std.Json)
+pub struct Party {
+    pub name: str = "",
+    /// their Hero, 64 hex
+    pub router_key: str,
+}
+
+/// Somebody in a group
+@derive(rpcbin.Wire, std.Json)
+pub struct ChatMember {
+    pub router_key: str,
+    /// as who made the group calls them
+    pub name: str = "",
+}
+
+/// All that was said with one contact, or in one group. Each Hero keeps its own.
+@derive(rpcbin.Wire, std.Json)
+pub struct Conversation {
+    /// ?=a group
+    pub contact_sid: std.Option<str> = .None,
+    /// 32 hex, the same on every Hero; ""=with one contact
+    pub group_key: str = "",
+    /// of a group; ""=with one contact
+    pub title: str = "",
+    /// router key of who made the group
+    pub admin_key: str,
+    /// router keys of who may change the group; []=an old group, where only admin_key may
+    pub admin_keys: std.Vec<str> = [],
+    /// router keys of members that only keep copies
+    pub keepers: std.Vec<str> = [],
+    /// of a group, us too
+    pub members: std.Vec<ChatMember> = [],
+    /// shared repos or workspaces linked to this group
+    pub resources: std.Vec<GroupResource> = [],
+    /// a group we are out of
+    pub left: bool = false,
+    /// 0=nothing said yet
+    pub last_at: rpcbin.Time,
+    pub last_preview: str = "",
+    /// name of who said it; ""=we
+    pub last_from: str = "",
+    pub unread: u32 = 0,
+    /// how far the owner has read
+    pub read_at: rpcbin.Time,
+    /// how far they have read; of a group: the one who read least; of an old group: who read most
+    pub their_read_at: rpcbin.Time,
+    pub muted: bool = false,
+    pub pinned: bool = false,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// A shared file repository or workspace linked to a group
+@derive(rpcbin.Wire, std.Json)
+pub struct GroupResource {
+    /// foundry_repo, workspace, doc, link
+    pub kind: str = "",
+    /// e.g. foundry://org/repo or path/url
+    pub uri: str,
+    /// display name
+    pub label: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct Message {
+    pub conversation_sid: str,
+    pub mine: bool = false,
+    /// router key of who wrote it; ""=mine
+    pub from_key: str = "",
+    /// their name at that moment; ""=mine
+    pub from_name: str = "",
+    pub text: str = "",
+    /// clock of the sender
+    pub sent_at: rpcbin.Time,
+    pub state: MessageState,
+    /// <their router key>/<sid there>; ""=mine
+    pub their_sid: str = "",
+    /// of a group: <author>/<number> there; ""=not numbered yet, or no group
+    pub entry: str = "",
+    /// here; ?=not a reply, or not known here
+    pub reply_to_sid: std.Option<str> = .None,
+    pub edited_at: std.Option<rpcbin.Time> = .None,
+    /// by who wrote it; text is ""
+    pub deleted: bool = false,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// blood_communicator.messages — custom RPCs
+@derive(rpcbin.Wire, std.Json)
+pub struct MessageSendReq {
+    /// one of these two
+    pub contact_sid: str,
+    pub conversation_sid: str,
+    /// at most 64 KiB
+    pub text: str = "",
+    pub reply_to_sid: std.Option<str> = .None,
+}
+
+/// received=theirs; waiting=not at their Hero yet; safe=of a group: on three Heroes, not yet on all; delivered=on all; held=they did not let us in yet; refused=will never arrive
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum MessageState {
+    Waiting,
+    Delivered,
+    Held,
+    Refused,
+    Received,
+    Safe,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct MessageThreadReq {
+    pub conversation_sid: str,
+    /// ?=newest
+    pub before_sid: std.Option<str> = .None,
+    /// 0=50; max 200
+    pub limit: u32 = 0,
+}
+
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "contacts")
+pub shareable service ContactsCalls {
+    @rpcbin.Op(reads: true)
+    fn contact_search(req: ContactSearchReq) -> std.Vec<Contact> fails { rpcbin.Fault }
+    @rpcbin.Op(reads: true)
+    fn contact_get(sid: str) -> Contact fails { rpcbin.Fault }
+}
+
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "messages")
+pub shareable service MessagesCalls {
+    @rpcbin.Op(reads: true)
+    fn conversation_inbox() -> std.Vec<Conversation> fails { rpcbin.Fault }
+    @rpcbin.Op(reads: true)
+    fn conversation_get(sid: str) -> Conversation fails { rpcbin.Fault }
+    @rpcbin.Op(reads: true)
+    fn message_thread(req: MessageThreadReq) -> std.Vec<Message> fails { rpcbin.Fault }
+    fn message_send(req: MessageSendReq) -> Message fails { rpcbin.Fault }
+}
+
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "mail")
+pub shareable service MailCalls {
+    @rpcbin.Op(reads: true)
+    fn mail_box(req: MailListReq) -> MailPage fails { rpcbin.Fault }
+    @rpcbin.Op(reads: true)
+    fn mail_thread(thread_key: str) -> std.Vec<Mail> fails { rpcbin.Fault }
+    @rpcbin.Op(reads: true)
+    fn mail_get(sid: str) -> Mail fails { rpcbin.Fault }
+    fn mail_draft_save(req: MailDraftReq) -> Mail fails { rpcbin.Fault }
+    fn mail_send(draft_sid: str) -> Mail fails { rpcbin.Fault }
+}
+
+/// What each call is known by at a service named `blood_communicator`: a test holds ours against it.
+pub const IDS: [(str, str, str); 11] = [("contacts", "contact_search", "ab0a1a8dfeeb5fef"), ("contacts", "contact_get", "ed0b51046a588512"), ("messages", "conversation_inbox", "ce5ac5d7d2ae3279"), ("messages", "conversation_get", "a17c969d6e03ef62"), ("messages", "message_thread", "c30452380fbd5c74"), ("messages", "message_send", "7fde25299e8ba42f"), ("mail", "mail_box", "df315eb0e4e80a00"), ("mail", "mail_thread", "1f5a14df174e2956"), ("mail", "mail_get", "256256324af0f63a"), ("mail", "mail_draft_save", "cb73c32cc9787d92"), ("mail", "mail_send", "eb38222ec1a711ff")]
+
+/// What a model is told of the calls that it may ask for: the method, what it does, and the JSON schema of its arguments.
+pub const TOOLS: [(str, str, str); 8] = [
+    ("blood_communicator.contacts.contact_search", "favourites first, then by name; not the trash", "{\"type\":\"object\",\"properties\":{\"req\":{\"description\":\"AND-combined\",\"type\":\"object\",\"properties\":{\"favorites_only\":{\"default\":false,\"type\":\"boolean\"},\"group_sid\":{\"description\":\"?=any\",\"type\":\"string\"},\"query\":{\"default\":\"\",\"description\":\"name, org, email or ledger name; \\\"\\\"=all\",\"type\":\"string\"},\"tag\":{\"description\":\"?=any\",\"type\":\"string\"}}}},\"required\":[\"req\"]}"),
+    ("blood_communicator.messages.conversation_inbox", "pinned first, then newest", "{\"type\":\"object\",\"properties\":{},\"required\":[]}"),
+    ("blood_communicator.messages.message_thread", "oldest first", "{\"type\":\"object\",\"properties\":{\"req\":{\"required\":[\"conversation_sid\"],\"type\":\"object\",\"properties\":{\"before_sid\":{\"description\":\"?=newest\",\"type\":\"string\"},\"conversation_sid\":{\"type\":\"string\"},\"limit\":{\"default\":0,\"description\":\"0=50; max 200\",\"maximum\":4294967295,\"minimum\":0,\"type\":\"integer\"}}}},\"required\":[\"req\"]}"),
+    ("blood_communicator.messages.message_send", "", "{\"type\":\"object\",\"properties\":{\"req\":{\"description\":\"blood_communicator.messages — custom RPCs\",\"required\":[\"contact_sid\",\"conversation_sid\"],\"type\":\"object\",\"properties\":{\"contact_sid\":{\"description\":\"one of these two\",\"type\":\"string\"},\"conversation_sid\":{\"type\":\"string\"},\"reply_to_sid\":{\"type\":\"string\"},\"text\":{\"default\":\"\",\"description\":\"at most 64 KiB\",\"type\":\"string\"}}}},\"required\":[\"req\"]}"),
+    ("blood_communicator.mail.mail_box", "newest first", "{\"type\":\"object\",\"properties\":{\"req\":{\"description\":\"blood_communicator.mail — custom RPCs. All but a draft goes by thread, as people see it\",\"required\":[\"box\",\"label_sid\"],\"type\":\"object\",\"properties\":{\"box\":{\"description\":\"all=all but spam and trash; label and search need the field for it\",\"enum\":[\"inbox\",\"starred\",\"sent\",\"drafts\",\"all\",\"spam\",\"trash\",\"label\",\"search\"],\"type\":\"string\"},\"label_sid\":{\"description\":\"box=label\",\"type\":\"string\"},\"limit\":{\"default\":0,\"description\":\"0=50; max 200\",\"maximum\":4294967295,\"minimum\":0,\"type\":\"integer\"},\"offset\":{\"default\":0,\"maximum\":4294967295,\"minimum\":0,\"type\":\"integer\"},\"query\":{\"default\":\"\",\"description\":\"box=search: words, and from: to: subject: label: in: is:unread is:starred\",\"type\":\"string\"}}}},\"required\":[\"req\"]}"),
+    ("blood_communicator.mail.mail_thread", "oldest first, drafts last", "{\"type\":\"object\",\"properties\":{\"thread_key\":{\"type\":\"string\"}},\"required\":[\"thread_key\"]}"),
+    ("blood_communicator.mail.mail_draft_save", "", "{\"type\":\"object\",\"properties\":{\"req\":{\"type\":\"object\",\"properties\":{\"answer_to_sid\":{\"default\":\"\",\"description\":\"a mail: the draft goes in its thread; \\\"\\\"=a thread of its own\",\"type\":\"string\"},\"bcc\":{\"default\":[],\"type\":\"array\",\"items\":{\"description\":\"Somebody who writes or is written to\",\"required\":[\"router_key\"],\"type\":\"object\",\"properties\":{\"name\":{\"default\":\"\",\"type\":\"string\"},\"router_key\":{\"description\":\"their Hero, 64 hex\",\"type\":\"string\"}}}},\"cc\":{\"default\":[],\"type\":\"array\",\"items\":{\"description\":\"Somebody who writes or is written to\",\"required\":[\"router_key\"],\"type\":\"object\",\"properties\":{\"name\":{\"default\":\"\",\"type\":\"string\"},\"router_key\":{\"description\":\"their Hero, 64 hex\",\"type\":\"string\"}}}},\"draft_sid\":{\"default\":\"\",\"description\":\"\\\"\\\"=a new one\",\"type\":\"string\"},\"subject\":{\"default\":\"\",\"type\":\"string\"},\"text\":{\"default\":\"\",\"type\":\"string\"},\"to\":{\"default\":[],\"type\":\"array\",\"items\":{\"description\":\"Somebody who writes or is written to\",\"required\":[\"router_key\"],\"type\":\"object\",\"properties\":{\"name\":{\"default\":\"\",\"type\":\"string\"},\"router_key\":{\"description\":\"their Hero, 64 hex\",\"type\":\"string\"}}}}}}},\"required\":[\"req\"]}"),
+    ("blood_communicator.mail.mail_send", "leaves after 5 seconds", "{\"type\":\"object\",\"properties\":{\"draft_sid\":{\"type\":\"string\"}},\"required\":[\"draft_sid\"]}"),
+]

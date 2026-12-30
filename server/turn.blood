@@ -34,7 +34,9 @@ pub fn worst(a: agent.persona.Trust, b: agent.persona.Trust) -> agent.persona.Tr
 /// What a call of a model cost.
 priv struct Bill { alias: str, tokens_in: u64, tokens_out: u64 }
 
-priv fn put_in(k: Kept, bill: Option<Bill>) -> Option<Step> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+priv fn put_in(k: Kept, bill: Option<Bill>, line: Option<agent.audit.Entry>) -> Option<Step> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    // What came of a call is written down in any case, also when the task was stopped while it was out.
+    if line is .Some(l) { let _ = agent.audit.write(l)? }
     let .Some(t) = store.find<Task>(k.step.task_sid)? else { return .None }
     if t.state != .Running { return .None }
     let s = put_step(k)?
@@ -47,8 +49,8 @@ priv fn put_in(k: Kept, bill: Option<Bill>) -> Option<Step> needs { sql.Db, stor
 }
 
 /// One step, with what it cost, all at once. False: the task was stopped meanwhile, and nothing was written.
-priv fn record(k: Kept, bill: Option<Bill>) -> bool needs { sql.Db, store.Place, std.sys.Clock, rpcbin.Live } fails { rpcbin.Fault } {
-    let s: Option<Step> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { put_in(k, bill)? } }? } catch {
+priv fn record(k: Kept, bill: Option<Bill>, line: Option<agent.audit.Entry> = .None) -> bool needs { sql.Db, store.Place, std.sys.Clock, rpcbin.Live } fails { rpcbin.Fault } {
+    let s: Option<Step> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { put_in(k, bill, line)? } }? } catch {
         rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
         e => fail store.broken(e),
     }
@@ -78,6 +80,7 @@ priv fn end_in(sid: str, state: TaskState, answer: str, error: str, last: Option
     t.answer = answer.clone()
     t.error = error.clone()
     t.ended_at = .Some(agent.now())
+    agent.approval.drop_of(sid)?
     .Some(store.put<Task>(t)?)
 }
 
@@ -180,7 +183,10 @@ priv fn has_private(t: Task, steps: Vec<Kept>) -> bool {
 }
 
 /// What one call gave, for the step and for the model.
-priv struct Got { text: str, decision: str, trust: agent.persona.Trust = .Person, cost_usd: f64 = 0.0, error: str = "" }
+priv struct Got { text: str, decision: str, trust: agent.persona.Trust = .Person, cost_usd: f64 = 0.0, error: str = "", effect: gate.Effect = .Read, line: Option<agent.audit.Entry> = .None }
+
+/// `Asked`: a person has the question now, and the task lets go.
+priv enum Done { Has { got: Got }, Asked }
 
 priv fn refused(why: str) -> Got { Got { text: "REFUSED: $why", decision: "refused: $why" } }
 
@@ -207,57 +213,162 @@ priv fn read_again(steps: Vec<Kept>, args: str) -> Got needs { agent.Home, std.s
     refused("there is no result with step $nr")
 }
 
+/// A line of the log about a call of this task.
+priv fn line_of(t: Task, method: str, args: str, effect: gate.Effect, by: str, outcome: agent.audit.Outcome, of: u64) -> agent.audit.Entry {
+    agent.audit.Entry {
+        nr: 0, at: rpcbin.Time { secs: 0 }, employee_sid: t.employee_sid.clone(), version_sid: t.version_sid.clone(), person: t.asked_by.clone(), task_sid: (t.sid ?? "").clone(),
+        what: method.clone(), effect: agent.effect_from(effect), args_hash: agent.sha256_of(args), by_right: by.clone(), outcome, of,
+    }
+}
+
+/// Puts a question to a person, and the task aside.
+priv fn put_question(t: Task, c: models.AiToolCall, method: str, why: str, effect: gate.Effect, shows: Vec<Item>) -> Option<(Task, agent.approval.Proposal)>
+    needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault }
+{
+    let .Some(now) = store.find<Task>((t.sid ?? "").clone())? else { return .None }
+    if now.state != .Running { return .None }
+    let e = store.get<agent.staff.Employee>(t.employee_sid)?
+    let p = agent.approval.open_one(agent.approval.Proposal {
+        kind: .Call, employee_sid: t.employee_sid.clone(), skill: t.skill.clone(), task_sid: (t.sid ?? "").clone(), call: c.id.clone(),
+        // Who is there answers. Work that nobody waits for is for the manager.
+        ask: if t.source == .Person { t.asked_by.clone() } else { e.reports_to.clone() },
+        title: agent.cut("${e.name}: ${method}", 80), why: "$why. The task: ${agent.cut(t.text, 500)}",
+        shows: [Item { name: i.name.clone(), kind: i.kind.clone(), location: i.location.clone(), text: agent.cut(i.text, STEP_TEXT) } for i in shows],
+        method: method.clone(), args: c.arguments.clone(), args_hash: agent.approval.hash_of(method, c.arguments, shows), effect: agent.effect_from(effect), trust: t.trust,
+        state: .Open, due_at: agent.now(),
+    })?
+    now.state = .Waiting
+    now.waits_for = (p.sid ?? "").clone()
+    .Some((store.put<Task>(now)?, p))
+}
+
+/// What a person answered, as a no for the model.
+priv fn said_no(p: agent.approval.Proposal) -> Got { refused("${if p.state == .Expired { "nobody said yes in time" } else { "a person said no" }}${if p.note.is_empty() { "" } else { ": ${p.note}" }}. Do not try it in another way") }
+
+/// Whether the called service refused, so that surely nothing was done.
+priv fn is_refusal(f: rpcbin.Fault) -> bool { f.status >= 1 && f.status <= 5 }
+
 /// Does one call that a model asked for, when it may.
-priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Got
-    needs { agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault }
+priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Done
+    needs { agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, rpcbin.Live } fails { rpcbin.Fault }
 {
     let method = agent.unspoken(c.name)
+    let sid = (t.sid ?? "").clone()
+    // It was begun before a stop in the middle, and no answer was kept.
+    if agent.audit.sent_for(sid, c.id)? is .Some(l) {
+        let effect = agent.effect_of(l.effect)
+        return .Has { got: Got { text: "ERROR: the program stopped while this call was out. Nobody knows whether it was done. Do not make it again, and say so in your answer", decision: "not made a second time", error: "it is not known whether this was done", effect, line: .Some(line_of(t, method, c.arguments, effect, l.by_right, .Unknown, l.nr)) } }
+    }
     let same: u64 = 0
     for k in steps { if k.step.kind == .Tool && k.step.what == method && k.step.input == agent.cut(agent.without_keys(c.arguments), STEP_TEXT) { same += 1 } }
-    if same >= 2 { return refused("you asked exactly this twice already. Use what you have, or do something else") }
+    if same >= 2 { return .Has { got: refused("you asked exactly this twice already. Use what you have, or do something else") } }
     match method {
-        "read_source" => return read_source(job.version, c.arguments),
-        "read_again" => return read_again(steps, c.arguments),
+        "read_source" => return .Has { got: read_source(job.version, c.arguments) },
+        "read_again" => return .Has { got: read_again(steps, c.arguments) },
         _ => (),
     }
     // As it is now, not as it was when the task began.
     let e = store.get<agent.staff.Employee>(t.employee_sid)?
     let rights = agent.rights_of(e.rights)
-    let named = match gate.right_for(rights, method) { .Some(r) => r.method.clone(), .None => "" }
+    let asked = agent.approval.of_call(sid, c.id)?
+    let args = c.arguments.clone()
+    let consent: Option<gate.Consent> = .None
+    if asked is .Some(p) {
+        if p.state == .Open { return .Asked }
+        if p.state != .Yes && p.state != .Changed { return .Has { got: said_no(p) } }
+        args = p.args.clone()
+        consent = .Some(gate.Consent { method: p.method.clone(), args: p.args.clone(), by: p.decided_by.clone() })
+    }
+    let known = agent.known(method, args)
+    let least = match known { .Some(k) => k.effect, .None => gate.Effect.Read }
+    let named = match gate.right_for(rights, method, least) { .Some(r) => r.method.clone(), .None => "" }
     let facts = gate.Facts {
         working: e.state == .Working,
         rights,
         method: method.clone(),
-        args: c.arguments.clone(),
-        known: agent.known(method, c.arguments),
+        args: args.clone(),
+        known,
+        stage: agent.stage_from(agent.staff.stage_of(e, job.skill)),
+        is_outside: t.trust == .Outside,
+        advance: agent.approval.rules_for(t.employee_sid, t.skill, method)?,
+        consent,
         today: if named.is_empty() { 0 } else { calls_today(t.employee_sid, named)? },
         has_private: has_private(t, steps),
         given: given_in(t, steps),
     }
     match gate.judge(facts) {
-        .No { why } => refused(why),
-        .Yes { passed } => {
-            let right = passed.right()
-            // Counted before it is made: a call that got lost on the way was one too.
-            try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { count_call(t.employee_sid, right)? } }? } catch {
+        .No { why } => {
+            let effect = least
+            let line: Option<agent.audit.Entry> = if effect == .Read && !named.is_empty() { .None } else { .Some(line_of(t, method, args, effect, why, .Refused, 0)) }
+            let got = refused(why)
+            got.line = line
+            got.effect = effect
+            .Has { got }
+        },
+        .Ask { why, effect } => {
+            if agent.without_keys(args) != args { return .Has { got: refused("this holds something that looks like a key") } }
+            let shows = agent.Others.shown(method, args, t.asked_by) catch { rpcbin.Fault { text, .. } => return .Has { got: refused("nobody can be asked, because it cannot be shown what this would send: $text") } }
+            let put: Option<(Task, agent.approval.Proposal)> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { put_question(t, c, method, why, effect, shows)? } }? } catch {
                 rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
                 e => fail store.broken(e),
             }
-            let trust: agent.persona.Trust = if agent.method_of(method) is .Some(m) { m.trust } else { .Outside }
-            match try agent.Others.call(passed, t.asked_by) {
-                .Ok(a) => Got { text: a.text.clone(), decision: "allowed by $right", trust, cost_usd: a.cost_usd },
-                .Err(f) => Got { text: "ERROR: ${f.text}", decision: "allowed by $right", trust, error: f.text.clone() },
+            match put {
+                .Some((now, p)) => { say_state(now); agent.approval.tell(p); .Asked },
+                .None => .Asked,
             }
+        },
+        .Yes { passed } => .Has { got: made(t, c, passed, asked)? },
+    }
+}
+
+/// Counted before it is made: a call that got lost on the way was one too. Gives the number of its line, 0 for one that reads.
+priv fn counted(employee_sid: str, passed: gate.Passed, line: agent.audit.Entry, call_id: str) -> u64 needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    count_call(employee_sid, passed.right())?
+    if !passed.rule().is_empty() { agent.approval.use_rule(passed.rule())? }
+    if passed.effect() == .Read { 0 } else { agent.audit.sending(line, call_id)?.nr }
+}
+
+/// Makes a call that may be made. Before it, a line in the log; without that line it is not made.
+priv fn made(t: Task, c: models.AiToolCall, passed: gate.Passed, asked: Option<agent.approval.Proposal>) -> Got
+    needs { agent.Others, sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault }
+{
+    let method = passed.method()
+    let args = passed.args()
+    let effect = passed.effect()
+    let by = passed.by()
+    if effect != .Read && agent.without_keys(args) != args { return refused("this holds something that looks like a key") }
+    // What the person saw must still be what is there.
+    if asked is .Some(p) {
+        let shows = agent.Others.shown(method, args, t.asked_by) catch { rpcbin.Fault { text, .. } => return refused("what a person said yes to cannot be found any more: $text") }
+        if agent.approval.hash_of(method, args, shows) != p.args_hash {
+            let got = refused("it was changed after the yes, so the yes does not count any more")
+            got.effect = effect
+            got.line = .Some(line_of(t, method, args, effect, "changed after the yes, proposal ${p.sid ?? ""}", .Refused, 0))
+            return got
+        }
+    }
+    let line = line_of(t, method, args, effect, by, .Sent, 0)
+    let of: u64 = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { counted(t.employee_sid, passed, line, c.id)? } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+    let trust: agent.persona.Trust = if agent.method_of(method) is .Some(m) { m.trust } else { .Outside }
+    match try agent.Others.call(passed, t.asked_by) {
+        .Ok(a) => Got { text: if args == c.arguments { a.text.clone() } else { "A person changed what you wrote before saying yes. This was sent: $args\n${a.text}" }, decision: "allowed by $by", trust, cost_usd: a.cost_usd, effect, line: if of == 0 { .None } else { .Some(line_of(t, method, args, effect, by, .Ok, of)) } },
+        .Err(f) => {
+            let is_unknown = effect != .Read && !is_refusal(f)
+            let text = if is_unknown { "ERROR: ${f.text}. Nobody knows whether it was done. Do not make it again, and say so in your answer" } else { "ERROR: ${f.text}" }
+            Got { text, decision: "allowed by $by", trust, error: f.text.clone(), effect, line: if of == 0 { .None } else { .Some(line_of(t, method, args, effect, by, if is_unknown { .Unknown } else { .Error }, of)) } }
         },
     }
 }
 
-/// One call and its step. False: over.
+/// One call and its step. False: over, or a person must answer first.
 priv fn one_call(t: Task, job: Job, c: models.AiToolCall) -> bool
     needs { agent.Home, agent.Others, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
     let begun = std.time.wall_ns()
-    let got = do_call(t, job, c, all_steps((t.sid ?? "").clone())?)?
+    let .Has { got } = do_call(t, job, c, all_steps((t.sid ?? "").clone())?)? else { return false }
     if !got.error.is_empty() && (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { return false }
     let text = agent.without_keys(got.text)
     let s = blank(t, .Tool, agent.unspoken(c.name))
@@ -265,6 +376,7 @@ priv fn one_call(t: Task, job: Job, c: models.AiToolCall) -> bool
     s.output = agent.cut(text, STEP_TEXT)
     s.decision = got.decision.clone()
     s.trust = got.trust
+    s.effect = agent.effect_from(got.effect)
     s.error = got.error.clone()
     s.cost_usd = got.cost_usd
     s.ms = ((std.time.wall_ns() - begun) / 1_000_000).to_u32()
@@ -275,7 +387,7 @@ priv fn one_call(t: Task, job: Job, c: models.AiToolCall) -> bool
     }
     if got.trust == .Outside { shown = material(s.what, shown) }
     let bill: Option<Bill> = if got.cost_usd > 0.0 { .Some(Bill { alias: s.what.clone(), tokens_in: 0, tokens_out: 0 }) } else { .None }
-    record(Kept { step: s, message: .Some(result(c, shown)) }, bill)?
+    record(Kept { step: s, message: .Some(result(c, shown)) }, bill, got.line)?
 }
 
 /// The one thing that is missing now.
@@ -286,8 +398,8 @@ priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
     let steps = all_steps(sid)?
     let talk = talk_of(first, steps)
     if !talk.open.is_empty() {
-        for c in talk.open { if !one_call(t, job, c)? { return .Over } }
-        return .Again
+        // One, and then the task is read again: what this one read counts for the next.
+        return if one_call(t, job, talk.open[0])? { .Again } else { .Over }
     }
     if talk.answer() is .Some(text) {
         if store.is_blank(text) { let _ = end(sid, .Failed, "", "the model gave no answer", .None)?; return .Over }
@@ -308,7 +420,7 @@ priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
     if agent.audit.no_money(t.spent_usd, t.max_usd, day, month, job.employee.limits) is .Some(why) { let _ = end(sid, .Stopped, "", why, .None)?; return .Over }
     if talk.asked >= job.skill.max_steps { let _ = end(sid, .Stopped, "", "limit: ${job.skill.max_steps} calls of the model", .None)?; return .Over }
     let messages = talk.messages.clone()
-    let tools = agent.tools_for(job.employee, job.version)
+    let tools = agent.tools_for(job.employee, job.version, agent.staff.stage_of(job.employee, job.skill), t.trust)
     let is_last = talk.asked + 1 == job.skill.max_steps
     if is_last && talk.asked > 0 { messages.push(user("This is your last message in this task: no more tools. Answer now with what you have, and say what is missing.")) }
     if !fit(mut messages, TALK_MOST) { let _ = end(sid, .Failed, "", "the task has more text than a model can read at once", .None)?; return .Over }

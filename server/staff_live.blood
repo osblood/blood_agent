@@ -14,12 +14,31 @@ pub fn seen_by(who: rpcbin.SessionInfo) -> Vec<Employee> needs { sql.Db, store.P
 }
 
 /// The employee, when the caller is its manager; or an administrator, when `admin_too`.
-priv fn managed(employee_sid: str, admin_too: bool) -> Employee needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
+pub fn managed(employee_sid: str, admin_too: bool) -> Employee needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
     let e = store.get<Employee>(employee_sid)?
     let who = rpcbin.Caller.who()
     let me = agent.person_of(who)?
     if me != e.reports_to && me != agent.BOX && !(admin_too && who.admin) { fail agent.not_allowed("only the manager of ${e.name} may do this") }
     e
+}
+
+/// How far an employee may go with one kind of work: never past what the profile says.
+pub fn stage_of(e: Employee, s: agent.persona.Skill) -> agent.persona.Stage {
+    let now = e.stages.lookup(s.name) ?? agent.persona.Stage.Observe
+    if height(now) > height(s.stage_max) { s.stage_max } else { now }
+}
+
+pub fn height(s: agent.persona.Stage) -> u64 { match s { .Observe => 0, .Propose => 1, .ActReport => 2, .Act => 3 } }
+
+/// Changes a stage, with the row that says why. In the transaction of the caller.
+pub fn set_stage(e: Employee, skill: str, stage: agent.persona.Stage, by: str, why: str, shadow_sid: str) -> Employee needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let old = e.stages.lookup(skill) ?? agent.persona.Stage.Observe
+    if old == stage { return e.clone() }
+    let x = e.clone()
+    x.stages.insert(skill.clone(), stage)
+    let _ = store.put<StageChange>(StageChange { employee_sid: (e.sid ?? "").clone(), skill: skill.clone(), old, new: stage, by: by.clone(), why: why.clone(), shadow_sid: shadow_sid.clone() })?
+    agent.audit.note(agent.audit.Noted { what: "stage: $skill ${store.word(old)} to ${store.word(stage)}", employee_sid: (e.sid ?? "").clone(), version_sid: e.version_sid.clone(), person: by.clone(), by: why.clone() })?
+    store.put<Employee>(x)?
 }
 
 /// The part of a right that comes before its last star.
@@ -66,15 +85,55 @@ pub layer StaffApi.Live: StaffApi needs { rpcbin.Caller, sql.Db, store.Place, st
         if req.room is .Some(_) { fail store.refused("room: work with files is not made yet") }
         let stages = Map.new<str, agent.persona.Stage>()
         for s in v.profile.skills { stages.insert(s.name.clone(), .Observe) }
-        store.put<Employee>(Employee {
+        let hired = store.put<Employee>(Employee {
             name, persona_sid: v.persona_sid.clone(), version_sid: v.sid ?? "", state: .Working, reports_to: manager,
             stages,
             rights, limits, hours: (req.hours ?? v.profile.hours).clone(), vault: req.vault, hired_at: agent.now(),
         })?
+        agent.audit.note(agent.audit.Noted { what: "hire: ${hired.name}", employee_sid: hired.sid ?? "", version_sid: hired.version_sid.clone(), person: me.clone() })?
+        hired
     }
 
-    fn employee_stage(req: StageReq) -> Employee fails { rpcbin.Fault } { rpcbin.not_made("employee_stage")? }
-    fn employee_upgrade(req: UpgradeReq) -> Employee fails { rpcbin.Fault } { rpcbin.not_made("employee_upgrade")? }
+    fn employee_stage(req: StageReq) -> Employee fails { rpcbin.Fault } {
+        let e = managed(req.employee_sid, false)?
+        if e.state == .Left { fail store.refused("${e.name} has left") }
+        let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+        for s in v.profile.skills {
+            if s.name != req.skill { continue }
+            if height(req.stage) > height(s.stage_max) { fail store.refused("stage: the profile says at most ${store.word(s.stage_max)} for ${s.name}") }
+            if height(req.stage) > 1 && height(req.stage) > height(stage_of(e, s)) { fail store.refused("stage: past propose only with a shadowing as evidence, and that is not made yet") }
+            return set_stage(e, req.skill, req.stage, agent.person()?, req.why, req.shadow_sid)?
+        }
+        fail store.refused("skill: ${e.name} does not have it")
+    }
+    fn employee_upgrade(req: UpgradeReq) -> Employee fails { rpcbin.Fault } {
+        let e = managed(req.employee_sid, false)?
+        if e.state == .Left { fail store.refused("${e.name} has left") }
+        let old = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+        let v = store.get<agent.persona.PersonaVersion>(req.version_sid)?
+        if v.persona_sid != e.persona_sid { fail store.refused("version_sid: that is another persona") }
+        if v.profile.status != .Ready { fail store.refused("version_sid: it is ${store.word(v.profile.status)}") }
+        if req.version_sid == e.version_sid { return e }
+        let d = agent.persona.diff(old, v)
+        if d.needs_yes && !req.accept { fail store.refused("this version may do more than the one before. Look at persona_diff, and accept it") }
+        let x = e.clone()
+        x.version_sid = req.version_sid.clone()
+        // What it had and the new profile still knows, and with your yes what came new.
+        x.rights = [r.clone() for r in e.rights if any_covers(v.profile.rights, r)]
+        if req.accept { for r in d.rights_added { x.rights.push(r.clone()) } }
+        let most = v.profile.limits
+        x.limits = agent.persona.Limits { task_usd: std.num.min(e.limits.task_usd, most.task_usd), day_usd: std.num.min(e.limits.day_usd, most.day_usd), month_usd: std.num.min(e.limits.month_usd, most.month_usd), parallel: std.num.min(e.limits.parallel, most.parallel) }
+        let done = store.put<Employee>(x)?
+        let is_major = first_number(old.version) != first_number(v.version) || old.profile.model.work != v.profile.model.work
+        for s in v.profile.skills {
+            let now = e.stages.lookup(s.name) ?? agent.persona.Stage.Observe
+            let next = if height(now) > height(s.stage_max) { s.stage_max } else { now }
+            if is_major && height(next) > 1 { next = .Propose }
+            done = set_stage(done, s.name, next, "rule", "version ${old.version} to ${v.version}", "")?
+        }
+        agent.audit.note(agent.audit.Noted { what: "upgrade: ${old.version} to ${v.version}", employee_sid: e.sid ?? "", version_sid: req.version_sid.clone(), person: agent.person()? })?
+        done
+    }
 
     fn employee_pause(req: PauseReq) -> Employee fails { rpcbin.Fault } { paused(managed(req.employee_sid, true)?, req.why)? }
 
@@ -106,20 +165,23 @@ pub layer StaffApi.Live: StaffApi needs { rpcbin.Caller, sql.Db, store.Place, st
     fn right_ask(question: RightQuestion) -> RightAnswer fails { rpcbin.Fault } {
         let e = seen(question.employee_sid)?
         let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
-        if !question.skill.is_empty() && !has_skill(v, question.skill) { fail store.refused("skill: ${e.name} does not have it") }
+        let stage = stage_named(e, v, question.skill)?
         let rights = agent.rights_of(e.rights)
-        let right = match gate.right_for(rights, question.method) { .Some(r) => r.method.clone(), .None => "" }
+        let known = agent.known(question.method, question.args)
+        let right = match gate.right_for(rights, question.method, match known { .Some(k) => k.effect, .None => gate.Effect.Read }) { .Some(r) => r.method.clone(), .None => "" }
         // Without a task nobody knows what it read, so the strictest is taken.
         let f = gate.Facts {
-            working: e.state == .Working, rights, method: question.method.clone(), args: question.args.clone(), known: agent.known(question.method, question.args),
+            working: e.state == .Working, rights, method: question.method.clone(), args: question.args.clone(), known,
+            stage: agent.stage_from(stage), is_outside: question.trust == .Outside, advance: agent.approval.rules_for(question.employee_sid, question.skill, question.method)?,
             today: if right.is_empty() { 0 } else { agent.work.calls_today(question.employee_sid, right)? }, has_private: question.trust != .Person,
         }
-        match gate.judge(f) { .Yes { passed } => RightAnswer { allowed: true, why: "by ${passed.right()}" }, .No { why } => RightAnswer { allowed: false, why: why.clone() } }
+        match gate.judge(f) { .Yes { passed } => RightAnswer { allowed: true, why: "by ${passed.by()}" }, .Ask { why, .. } => RightAnswer { allowed: false, yes_by: e.reports_to.clone(), why: why.clone() }, .No { why } => RightAnswer { allowed: false, why: why.clone() } }
     }
 
     fn tool_list(req: ToolReq) -> std.Vec<Tool> fails { rpcbin.Fault } {
         let e = seen(req.employee_sid)?
-        agent.tools_for(e, store.get<agent.persona.PersonaVersion>(e.version_sid)?)
+        let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+        agent.tools_for(e, v, stage_named(e, v, req.skill)?, .Person)
     }
 
     fn staff_overview() -> std.Vec<EmployeeCard> fails { rpcbin.Fault } {
@@ -128,9 +190,10 @@ pub layer StaffApi.Live: StaffApi needs { rpcbin.Caller, sql.Db, store.Place, st
             let sid = e.sid ?? ""
             let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
             let (day, month) = agent.audit.spent_by(sid)?
-            let card = EmployeeCard { employee_sid: sid.clone(), name: e.name.clone(), title: v.profile.title.clone(), state: e.state, spent_day: day, spent_month: month }
+            let card = EmployeeCard { employee_sid: sid.clone(), name: e.name.clone(), title: v.profile.title.clone(), persona: v.profile.name.clone(), state: e.state, spent_day: day, spent_month: month }
             for t in store.having<agent.work.Task>([store.word_cell("employee_sid", sid)])? {
                 if !agent.work.is_over(t.state) { card.open_tasks += 1 }
+                if t.state == .Waiting { card.waiting_yes += 1 }
                 if t.ended_at is .Some(at) && (card.last_task_at is .None || at.secs > (card.last_task_at ?? at).secs) { card.last_task_at = .Some(at) }
             }
             out.push(card)
@@ -139,9 +202,22 @@ pub layer StaffApi.Live: StaffApi needs { rpcbin.Caller, sql.Db, store.Place, st
     }
 }
 
-priv fn has_skill(v: agent.persona.PersonaVersion, name: str) -> bool { for s in v.profile.skills { if s.name == name { return true } }; false }
+pub fn has_skill(v: agent.persona.PersonaVersion, name: str) -> bool { for s in v.profile.skills { if s.name == name { return true } }; false }
 
 priv fn seen(employee_sid: str) -> Employee needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
     for e in seen_by(rpcbin.Caller.who())? { if (e.sid ?? "") == employee_sid { return e.clone() } }
     fail store.not_found("employee", employee_sid)
+}
+
+priv fn first_number(version: str) -> str { version.split(".")[0].clone() }
+
+/// The stage of one skill; without a name, the highest that it has.
+priv fn stage_named(e: Employee, v: agent.persona.PersonaVersion, skill: str) -> agent.persona.Stage fails { rpcbin.Fault } {
+    let best = agent.persona.Stage.Observe
+    for s in v.profile.skills {
+        if s.name == skill { return stage_of(e, s) }
+        if height(stage_of(e, s)) > height(best) { best = stage_of(e, s) }
+    }
+    if !skill.is_empty() { fail store.refused("skill: ${e.name} does not have it") }
+    best
 }

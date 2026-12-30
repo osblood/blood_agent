@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes models/api.blood and office/api.blood: only the calls we make to hero_router and blood_office, from what
+"""Writes the api.blood of models, office and messenger: only the calls we make to hero_router, blood_office and blood_communicator, from what
 `oschema` makes of their schemas in the checkouts beside this one. `make clients` runs it. A call or a type that is gone stops it."""
 import json, re, shutil, subprocess, sys
 from pathlib import Path
@@ -12,11 +12,17 @@ CLIENTS = {
         "aimodels": ["ai_chat", "ai_web_search", "ai_web_fetch"],
     }),
     "office": ("blood_office/services/blood_office/oschemas", "blood_office", {
-        "document": ["document_open", "document_list", "document_outline", "document_markdown", "document_find"],
+        "document": ["document_open", "document_list", "document_outline", "document_markdown", "document_find", "document_create", "document_save"],
+    }),
+    "messenger": ("blood_communicator/services/blood_communicator/oschemas", "blood_communicator", {
+        "contacts": ["contact_search", "contact_get"],
+        "messages": ["conversation_inbox", "conversation_get", "message_thread", "message_send"],
+        "mail": ["mail_box", "mail_thread", "mail_get", "mail_draft_save", "mail_send"],
     }),
 }
 # Calls that a model may ask for, when a right names them. Their description and JSON schema go in the program too.
-TOOLS = ["ai_web_search", "ai_web_fetch", "document_open", "document_list", "document_outline", "document_markdown", "document_find"]
+TOOLS = ["ai_web_search", "ai_web_fetch", "document_open", "document_list", "document_outline", "document_markdown", "document_find", "document_create", "document_save",
+         "contact_search", "conversation_inbox", "message_thread", "message_send", "mail_box", "mail_thread", "mail_draft_save", "mail_send"]
 # A live stream: only its id is needed.
 STREAMS = {"models": ("aimodels", "ai_chat_follow")}
 

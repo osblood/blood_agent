@@ -10,7 +10,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 CODE = REPO.parent
-SOCK = Path(os.environ.get("PATH_SOCKETS", Path.home() / "hero/var/sockets")) / "local/hero_reflex/rpc.sock"
+SOCK = Path(os.environ.get("PATH_SOCKETS", Path.home() / "hero/var/sockets")) / "local/hero_router/rpc.sock"  # hero_reflex speaks binary only: hero_router translates
 RESERVED = {"flow", "input", "output", "branch", "join", "each", "loop", "validate"}
 CALL = re.compile(r"\bblood_agent\.([a-z_]+)\.([a-z_0-9]+)\(")
 
@@ -69,7 +69,7 @@ def ask(content):
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(60)
     s.connect(str(SOCK))
-    s.sendall(b"POST /api/check/rpc HTTP/1.1\r\nHost: local\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+    s.sendall(b"POST /local/hero_reflex/api/check/rpc HTTP/1.1\r\nHost: local\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
     data = b""
     while part := s.recv(65536):
         data += part

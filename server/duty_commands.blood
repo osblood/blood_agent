@@ -1,0 +1,35 @@
+/// The commands for work that comes back: `duties` and `duty`.
+namespace agent
+
+priv fn moment(t: rpcbin.Time) -> str { "${day_of(t)} ${two((t.secs % 86_400) / 3600)}:${two((t.secs % 3600) / 60)}" }
+
+priv fn run_line(r: agent.duty.DutyRun) -> str { "${r.sid ?? ""}  ${moment(r.due_at)}  ${store.word(r.state)}  ${agent.audit.usd(r.cost_usd)}  ${one_line(r.why, 200)}" }
+
+/// `duty NAME for EMPLOYEE SKILL CRON [KEY=VALUE ..]`
+priv fn duty_from(args: Vec<str>) -> agent.duty.Duty needs { agent.staff.StaffApi } fails { rpcbin.Fault } {
+    let inputs = Map.new<str, str>()
+    for i in 6..args.len() {
+        let at = args[i].find("=") catch { std.NotFound { .. } => fail store.refused("${args[i]}: KEY=VALUE") }
+        inputs.insert(args[i][0..at].clone(), args[i][at + 1..args[i].len()].clone())
+    }
+    agent.duty.Duty { name: args[1].clone(), employee_sid: employee(args[3])?, skill: args[4].clone(), flow: "", inputs, start: if args[5] == "hand" { .Hand } else { .Clock }, cron: if args[5] == "hand" { "" } else { args[5].clone() } }
+}
+
+/// `None`: no such command.
+pub fn duty_command(args: Vec<str>) -> Option<u8> needs { agent.duty.DutyApi, agent.staff.StaffApi, std.sys.Stdio } fails { rpcbin.Fault } {
+    let n = args.len()
+    if args[0] == "duties" && n == 1 {
+        for d in agent.duty.DutyApi.duty_mine()? { say("${d.name}  ${if d.enabled { "on" } else { "off" }}  ${d.skill}  ${if d.start == .Clock { "${d.cron} ${d.zone}" } else { store.word(d.start) }}  ${d.flow}${if d.failures > 0 { "  failed ${d.failures} times" } else { "" }}") }
+        for r in agent.duty.DutyApi.duty_due(7)? { say("  ${moment(r.due_at)} UTC  ${r.duty_sid}") }
+        return .Some(0)
+    }
+    if args[0] != "duty" || n < 2 { return .None }
+    if n == 2 { for r in agent.duty.DutyApi.duty_runs(args[1])? { say(run_line(r)) } }
+    else if n > 5 && args[2] == "for" { let d = agent.duty.DutyApi.duty_give(duty_from(args)?)?; say("${d.name}  ${d.sid ?? ""}  off. Switch it on: ${NAME} duty ${d.name} on") }
+    else if n == 3 && args[2] == "on" { let _ = agent.duty.DutyApi.duty_arm(args[1])?; say("on") }
+    else if n == 3 && args[2] == "off" { let _ = agent.duty.DutyApi.duty_disarm(args[1])?; say("off") }
+    else if n == 3 && args[2] == "now" { say(run_line(agent.duty.DutyApi.duty_fire(agent.duty.DutyFire { duty: args[1].clone(), due_at: rpcbin.Time { secs: 0 } })?)) }
+    else if n == 3 && args[2] == "drop" { let _ = agent.duty.DutyApi.duty_drop(args[1])?; say("gone") }
+    else { return .None }
+    .Some(0)
+}

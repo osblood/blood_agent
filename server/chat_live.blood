@@ -25,6 +25,15 @@ pub fn answered(t: agent.work.Task) needs { sql.Db, store.Place, std.sys.Clock }
     let _ = put(Message { conversation_sid: t.source_sid.clone(), nr: 0, speaker: if is_answer { .Employee } else { .Note }, employee_sid: t.employee_sid.clone(), text: if is_answer { t.answer.clone() } else { t.error.clone() }, items: [], task_sid: (t.sid ?? "").clone() })?
 }
 
+/// Something that a person should know, of work that nobody waited for. In the transaction of the caller.
+pub fn tell(person: str, e: agent.staff.Employee, text: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let sid = (e.sid ?? "").clone()
+    let to = ""
+    for c in store.having<Conversation>([store.word_cell("person", person)])? { if c.employee_sid == sid && c.client == "duty" && !c.archived { to = (c.sid ?? "").clone() } }
+    if to.is_empty() { to = store.put<Conversation>(Conversation { person: person.clone(), employee_sid: sid.clone(), title: "Duties of ${e.name}", workspace_sid: "", client: "duty", last_at: agent.now() })?.sid ?? "" }
+    let _ = put(Message { conversation_sid: to, nr: 0, speaker: .Note, employee_sid: sid, text: text.clone(), items: [], task_sid: "" })?
+}
+
 /// What was said before this task, as one message for the model. The newest that fit.
 pub fn before(t: agent.work.Task) -> Option<models.AiChatMessage> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
     let lines: Vec<str> = []

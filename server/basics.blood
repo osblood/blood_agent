@@ -3,7 +3,7 @@ namespace agent
 
 pub fn now() -> rpcbin.Time needs { std.sys.Clock } { rpcbin.Time { secs: std.time.wall_ns() / 1_000_000_000 } }
 
-/// YYYY-MM-DD in UTC. The zone of the employee comes with the clock, in phase 4.
+/// YYYY-MM-DD in UTC. Money is counted by these days, for everybody the same; a duty has the days of its zone.
 pub fn day_of(t: rpcbin.Time) -> str { std.time.format_date(std.time.civil_from_days(t.secs / 86_400)) }
 
 /// This Hero itself, when nobody in particular calls: whoever has its account.

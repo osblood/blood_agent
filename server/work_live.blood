@@ -37,6 +37,8 @@ pub fn task_of(req: TaskReq, asked_by: str) -> Task needs { sql.Db, store.Place 
     for i in req.inputs { if i.text.len() > TEXT_MOST { fail store.refused("inputs: ${i.name} has more than $TEXT_MOST bytes") } }
     if !req.answer_shape.is_empty() && !(std.json.Value.parse(req.answer_shape) ?? std.json.Value.Null).is_object() { fail store.refused("answer_shape: a JSON schema") }
     if req.source != .Person && asked_by != agent.BOX { fail store.refused("source: you are a person") }
+    // A flow gives work only while its run is going on, and only to the employee of that duty.
+    if req.source == .Duty { let (_, d) = agent.duty.busy_run(req.source_sid)?; if d.employee_sid != (e.sid ?? "") { fail store.refused("employee: this duty belongs to somebody else") } }
     if !(req.max_usd >= 0.0) { fail store.refused("max_usd: 0 or more") }
     let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
     let skill = req.skill.clone()

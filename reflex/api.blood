@@ -1,0 +1,673 @@
+/// The calls to hero_reflex that we make. Written by `scripts/clients.py`. Do not edit: it is written again.
+namespace reflex
+
+/// hero_reflex.check — compiled immutable Plan entity
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum EdgeKind {
+    Data,
+    Error,
+    Order,
+    Gate,
+    Join,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct Arm {
+    /// "<branch>.<arm>" in Step.when
+    pub name: str = "",
+    /// branch: bool cond (""=else, last); join: value
+    pub expr: str = "",
+}
+
+/// tomlflow=canonical OTOML; hflow/jsflow/pyflow=text views
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum DocFormat {
+    Tomlflow,
+    Json,
+    Hflow,
+    Jsflow,
+    Pyflow,
+}
+
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum FailureMode {
+    FailFast,
+    Continue,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct Flow {
+    /// [a-z][a-z0-9_]*
+    pub name: str = "",
+    pub title: str = "",
+    pub description: str = "",
+    /// ""=root
+    pub folder: str = "",
+    pub tags: std.Vec<str> = [],
+    /// 0=current (1)
+    pub dsl_version: u32 = 0,
+    /// server-bumped
+    pub revision: u32 = 0,
+    /// server-maintained
+    pub status: FlowStatus,
+    pub inputs: std.Vec<InputDef> = [],
+    pub outputs: std.Vec<OutputDef> = [],
+    pub functions: std.Vec<FunctionDef> = [],
+    /// ?/""=local; step/caller wins
+    pub node: std.Option<str> = .None,
+    pub steps: std.Vec<Step> = [],
+    pub limits: std.Option<Limits> = .None,
+    /// ?=fail_fast
+    pub on_failure: std.Option<FailureMode> = .None,
+    /// ?=let_finish
+    pub inflight: std.Option<InflightMode> = .None,
+    pub layout: std.Vec<NodeLayout> = [],
+    pub subflows: std.Option<std.Vec<SubFlow>> = .None,
+    /// last valid Plan sid; ""=never compiled
+    pub last_plan: str = "",
+    /// server-set
+    pub author: str = "",
+    /// server-set, sticky; every run refuses AI-service steps
+    pub sealed: bool = false,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct FlowConvertArgs {
+    pub r#from: DocFormat,
+    pub to: DocFormat,
+    pub content: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct FlowConvertResult {
+    /// "" on error
+    pub content: str = "",
+    /// "<path>: <message> @<line>:<col>"
+    pub errors: std.Vec<str> = [],
+}
+
+/// hero_reflex.define — RPC input and result types
+@derive(rpcbin.Wire, std.Json)
+pub struct FlowImportArgs {
+    pub format: DocFormat,
+    pub content: str = "",
+    /// true=new revision if name exists
+    pub overwrite: bool = false,
+    /// ""=none
+    pub note: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct FlowImportResult {
+    /// "" on parse error
+    pub flow_sid: str,
+    pub revision: u32 = 0,
+    /// "<path>: <message>"
+    pub errors: std.Vec<str> = [],
+}
+
+/// hero_reflex.define — Flow, FlowRevision and CheckedFlow entities
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum FlowStatus {
+    Draft,
+    Valid,
+    Invalid,
+    Archived,
+}
+
+/// collect=run all items, output per-item outcome list
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum ForeachMode {
+    FailFast,
+    Collect,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct FunctionDef {
+    /// [a-z][a-z0-9_]*
+    pub name: str = "",
+    pub params: std.Vec<ParamDef> = [],
+    /// type string
+    pub result: str = "",
+    /// pure CEL over params
+    pub body: str = "",
+    pub description: str = "",
+}
+
+/// abandon=stop waiting on cancel/fail, record as unknown
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum InflightMode {
+    LetFinish,
+    Abandon,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct InputDef {
+    pub name: str = "",
+    /// ""=inferred on save
+    pub r#type: str = "",
+    pub required: bool = false,
+    /// literal CEL; ""=none
+    pub r#default: str = "",
+    pub description: str = "",
+}
+
+/// 0=inherit system limit
+@derive(std.Copy, rpcbin.Wire, std.Json)
+pub struct Limits {
+    pub max_parallel: u32 = 0,
+    /// ms
+    pub run_timeout_ms: u64 = 0,
+    pub max_foreach_items: u32 = 0,
+    /// bytes
+    pub max_payload_bytes: u64 = 0,
+    pub cel_cost_limit: u64 = 0,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct NodeLayout {
+    pub step: str = "",
+    /// px
+    pub x: f32 = 0.0,
+    /// px
+    pub y: f32 = 0.0,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct OutputDef {
+    pub name: str = "",
+    /// CEL
+    pub expr: str = "",
+    pub description: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct ParamDef {
+    /// [a-z][a-z0-9_]*
+    pub name: str = "",
+    pub r#type: str = "",
+}
+
+/// hero_reflex.define — Step and expression scope types
+@derive(std.Copy, rpcbin.Wire, std.Json)
+pub struct RetryPolicy {
+    /// min 1 (incl. first)
+    pub max_attempts: u32 = 0,
+    /// ms
+    pub delay_ms: u64 = 0,
+    /// 2x per attempt
+    pub backoff: bool = false,
+    /// ms; 0=uncapped
+    pub max_delay_ms: u64 = 0,
+}
+
+/// Flat across all StepKind variants; unused keys stay empty.
+@derive(rpcbin.Wire, std.Json)
+pub struct Step {
+    /// [a-z][a-z0-9_]*; not in/err/item/index
+    pub id: str,
+    pub kind: StepKind,
+    /// ""=id
+    pub label: str = "",
+    pub description: str = "",
+    /// call: "<service>/<domain>/<method>"
+    pub call: str = "",
+    /// call/flow/foreach/loop placement; ""=inherit
+    pub node: str = "",
+    /// param/body-input -> CEL expr
+    pub args: std.Map<str, str> = std.Map.new(),
+    /// call: idempotency key expr; ""=none
+    pub key: str = "",
+    /// call: post-check CEL over step id; ""=any valid
+    pub expect: str = "",
+    /// transform/validate/foreach CEL expr
+    pub expr: str = "",
+    /// transform/join (""=infer) | validate target
+    pub r#type: str = "",
+    /// branch/join
+    pub arms: std.Vec<Arm> = [],
+    /// join: branch step id
+    pub branch: str = "",
+    /// foreach/flow/loop: Flow name
+    pub body: str = "",
+    /// foreach cap (0=system); loop max_iters (required)
+    pub max_items: u32 = 0,
+    /// foreach: 0=max_parallel, 1=seq
+    pub concurrency: u32 = 0,
+    /// foreach; ?=fail_fast
+    pub mode: std.Option<ForeachMode> = .None,
+    /// loop: stop cond over item/index (0-based)
+    pub until: str = "",
+    /// loop: ms between iters; 0=none
+    pub delay_ms: u64 = 0,
+    /// ordering-only step ids
+    pub after: std.Vec<str> = [],
+    /// "<branch>.<arm>" gates; []=ungated
+    pub when: std.Vec<str> = [],
+    /// bool CEL; false=skip step+dependents; ""=always
+    pub guard: str = "",
+    /// ms; 0=method/system default
+    pub timeout_ms: u64 = 0,
+    /// ?=default (3x backoff if retry-safe, else 1)
+    pub retry: std.Option<RetryPolicy> = .None,
+    /// ?=main
+    pub phase: std.Option<StepPhase> = .None,
+}
+
+/// hero_reflex.define — shared enums
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum StepKind {
+    Call,
+    Transform,
+    Branch,
+    Join,
+    Foreach,
+    Validate,
+    Flow,
+    Loop,
+}
+
+/// fail=cleanup on non-success; finally=always cleanup
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum StepPhase {
+    Main,
+    Fail,
+    Finally,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct SubFlow {
+    /// [a-z][a-z0-9_]*; unique in doc
+    pub name: str = "",
+    pub title: str = "",
+    pub description: str = "",
+    pub inline: bool = false,
+    /// ?/""=caller, else local
+    pub node: std.Option<str> = .None,
+    pub inputs: std.Vec<InputDef> = [],
+    pub outputs: std.Vec<OutputDef> = [],
+    pub functions: std.Vec<FunctionDef> = [],
+    pub steps: std.Vec<Step> = [],
+    pub limits: std.Option<Limits> = .None,
+    /// ?=fail_fast
+    pub on_failure: std.Option<FailureMode> = .None,
+    /// ?=let_finish
+    pub inflight: std.Option<InflightMode> = .None,
+    pub layout: std.Vec<NodeLayout> = [],
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct EdgeView {
+    /// ""=inputs
+    pub r#from: str = "",
+    /// ""=outputs
+    pub to: str = "",
+    pub kind: EdgeKind,
+}
+
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum ErrorClass {
+    Transport,
+    Protocol,
+    Contract,
+    Application,
+    Cel,
+    Validation,
+    Timeout,
+    Limit,
+    Cancelled,
+    Unknown,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct NodeView {
+    pub step_id: str,
+    pub kind: StepKind,
+    pub label: str = "",
+    /// ""=non-call
+    pub method_id: str = "",
+    /// foreach: worst iteration
+    pub state: StepState,
+    pub reason: str = "",
+    pub waiting_on: std.Vec<str> = [],
+    pub attempts: u32 = 0,
+    /// foreach total; 0 otherwise
+    pub iterations: u32 = 0,
+    pub done_iterations: u32 = 0,
+    /// ms
+    pub duration_ms: u64 = 0,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct OriginCall {
+    pub purpose: str = "",
+    /// AI profile step; ""=none
+    pub tier: str = "",
+    pub model: str = "",
+    /// ""=none
+    pub upstream: str = "",
+    pub input_tokens: u32 = 0,
+    pub cached_tokens: u32 = 0,
+    pub output_tokens: u32 = 0,
+    /// ms
+    pub latency_ms: u32 = 0,
+    pub cost_usd: f64 = 0.0,
+    /// ""=ok
+    pub error: str = "",
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct PayloadRef {
+    /// ""=none
+    pub ref: str = "",
+    /// bytes
+    pub size_bytes: u64 = 0,
+    pub content_hash: str = "",
+    /// redacted JSON, <= 512 bytes
+    pub preview: str = "",
+    pub redacted: bool = false,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct Run {
+    pub plan_sid: str,
+    pub plan_hash: str = "",
+    pub flow_sid: str,
+    pub flow_name: str = "",
+    pub flow_revision: u32 = 0,
+    pub status: RunStatus,
+    /// ""=none
+    pub label: str = "",
+    /// ?=manual start
+    pub origin: std.Option<RunOrigin> = .None,
+    pub inputs: PayloadRef,
+    /// ref "" until succeeded
+    pub outputs: PayloadRef,
+    pub error: std.Option<StepError> = .None,
+    /// ""=none
+    pub failed_step: str = "",
+    pub counts: StepCounts,
+    /// 0=queued
+    pub started_at: rpcbin.Time,
+    /// 0=running/queued
+    pub finished_at: rpcbin.Time,
+    /// s; ?=running/queued
+    pub duration_s: std.Option<u64> = .None,
+    pub requested_by: str = "",
+    /// person it is for, 40-hex; ""=box
+    pub acts_for: str = "",
+    /// router key that started it, 64-hex; ""=box
+    pub source_key: str = "",
+    /// DEPRECATED, ignored (REF-02): never retries as box
+    pub box_fallback: bool = false,
+    /// ""=original
+    pub rerun_of: str = "",
+    /// "<run_sid>" or "<run_sid>/<step_id>"; ""=top level
+    pub parent_run: str = "",
+    pub cancel_requested: bool = false,
+    pub last_seq: u64 = 0,
+    /// AI-service steps refused (sealed flow, sealed=true, label "view ...")
+    pub sealed: bool = false,
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// Which `Run` rows. A field that is left out matches any value.
+@derive(rpcbin.Wire)
+pub struct RunFindParams {
+    pub plan_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub plan_hash: std.Option<rpcbin.TextFilter> = .None,
+    pub flow_sid: std.Option<rpcbin.TextFilter> = .None,
+    pub flow_name: std.Option<rpcbin.TextFilter> = .None,
+    pub flow_revision: std.Option<rpcbin.NumFilter> = .None,
+    pub status: std.Option<rpcbin.WordFilter> = .None,
+    pub label: std.Option<rpcbin.TextFilter> = .None,
+    pub failed_step: std.Option<rpcbin.TextFilter> = .None,
+    pub duration_s: std.Option<rpcbin.NumFilter> = .None,
+    pub requested_by: std.Option<rpcbin.TextFilter> = .None,
+    pub acts_for: std.Option<rpcbin.TextFilter> = .None,
+    pub source_key: std.Option<rpcbin.TextFilter> = .None,
+    pub box_fallback: std.Option<rpcbin.FlagFilter> = .None,
+    pub rerun_of: std.Option<rpcbin.TextFilter> = .None,
+    pub parent_run: std.Option<rpcbin.TextFilter> = .None,
+    pub cancel_requested: std.Option<rpcbin.FlagFilter> = .None,
+    pub last_seq: std.Option<rpcbin.NumFilter> = .None,
+    pub sealed: std.Option<rpcbin.FlagFilter> = .None,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct RunFlowArgs {
+    /// of a stored Flow; or "<service>/flows/<name>": the one a running service carries, not imported
+    pub flow_sid: str,
+    /// OTOML or JSON object
+    pub inputs: str = "",
+    /// ""=none
+    pub label: str = "",
+    /// ?=true
+    pub allow_mutating: std.Option<bool> = .None,
+    /// ?/[]=any
+    pub allow_services: std.Option<std.Vec<str>> = .None,
+    /// globs "<svc>/<dom>/<method>"; ?/[]=any
+    pub allow_methods: std.Option<std.Vec<str>> = .None,
+    pub origin: std.Option<RunOrigin> = .None,
+    /// DEPRECATED, ignored (REF-02); ?=false
+    pub box_fallback: std.Option<bool> = .None,
+    /// X-Hero-User (admin/box to name others); ?/""=caller
+    pub acts_for: std.Option<str> = .None,
+    /// ?/""=flow placement
+    pub node: std.Option<str> = .None,
+    /// ?=false; emit debug trace to hero_logger
+    pub trace: std.Option<bool> = .None,
+    /// ?=false; refuse AI-service steps (always on for a sealed flow or a "view ..." label)
+    pub sealed: std.Option<bool> = .None,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct RunFlowResult {
+    pub started: bool = false,
+    /// ""=not started
+    pub run_sid: str = "",
+    /// ""=check failed
+    pub plan_sid: str = "",
+    pub error_count: u32 = 0,
+    /// "CODE step: message"
+    pub errors: std.Vec<str> = [],
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct RunInspect {
+    pub run: Run,
+    pub nodes: std.Vec<NodeView> = [],
+    pub edges: std.Vec<EdgeView> = [],
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct RunOrigin {
+    pub request: str = "",
+    pub persona: str = "",
+    pub profile: str = "",
+    /// compile | run | show
+    pub mode: str = "",
+    /// ""=none
+    pub expect: str = "",
+    /// ""=profile default
+    pub draft_model: str = "",
+    /// AI profile step or "cache"
+    pub writer: str = "",
+    pub calls: std.Vec<OriginCall> = [],
+    pub cost_usd: f64 = 0.0,
+}
+
+/// hero_reflex.run — execution states, errors and payload refs
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum RunStatus {
+    Queued,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelling,
+    Cancelled,
+    Unknown,
+}
+
+/// hero_reflex.run — Run and StepRun entities
+@derive(std.Copy, rpcbin.Wire, std.Json)
+pub struct StepCounts {
+    pub pending: u32 = 0,
+    pub ready: u32 = 0,
+    pub running: u32 = 0,
+    pub succeeded: u32 = 0,
+    pub failed: u32 = 0,
+    pub skipped: u32 = 0,
+    pub cancelled: u32 = 0,
+    pub unknown: u32 = 0,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct StepError {
+    pub class: ErrorClass,
+    /// JSON-RPC code when class="application"; 0 otherwise
+    pub code: i64 = 0,
+    pub message: str = "",
+    /// PayloadRef.ref; ""=none
+    pub data_ref: str = "",
+}
+
+/// ready is transient (never recorded)
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum StepState {
+    Pending,
+    Ready,
+    Running,
+    Succeeded,
+    Failed,
+    Skipped,
+    Cancelled,
+    Unknown,
+}
+
+@derive(rpcbin.Wire, std.Json)
+pub struct Schedule {
+    /// [a-z0-9][a-z0-9_.-]*
+    pub name: str = "",
+    /// Flow name or sid
+    pub flow: str = "",
+    /// OTOML or JSON; ""=none
+    pub inputs: str = "",
+    /// person it is for, 40-hex; ""=box
+    pub acts_for: str = "",
+    /// ""=flow placement
+    pub node: str = "",
+    pub policy: SchedulePolicy,
+    pub enabled: bool = false,
+    /// ""=box
+    pub owner: str = "",
+    /// 0=never
+    pub next_run: rpcbin.Time,
+    /// 0=never
+    pub last_run: rpcbin.Time,
+    /// ""=none
+    pub last_run_sid: str = "",
+    /// ""=never | "refused" | RunStatus
+    pub last_status: str = "",
+    /// ""=ok
+    pub last_error: str = "",
+    pub fired: u32 = 0,
+    pub tags: std.Vec<str> = [],
+    /// Given by the server: empty makes a new row.
+    pub sid: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub created_at: std.Option<str> = .None,
+    /// Seconds since 1970. Set by the server.
+    pub updated_at: std.Option<str> = .None,
+}
+
+/// hero_reflex.schedule — SchedulePolicy and Schedule entity
+@derive(rpcbin.Wire, std.Json)
+pub struct SchedulePolicy {
+    /// max concurrent runs; ?=1
+    pub nr_of_instances: std.Option<u8> = .None,
+    /// UTC; ""=none; 5-field=crontab (0/7=Sun), 6/7-field=cron crate (1=Sun); DOM+DOW=AND
+    pub cron: str = "",
+    /// ms; 0=none; fires immediately then every N ms
+    pub interval_ms: u32 = 0,
+    /// 0=no lower bound
+    pub start_time: rpcbin.Time,
+    /// 0=no upper bound
+    pub end_time: rpcbin.Time,
+}
+
+/// hero_reflex.schedule — RPC input and result types
+@derive(rpcbin.Wire, std.Json)
+pub struct ScheduleSaveArgs {
+    /// creates or replaces
+    pub name: str = "",
+    /// name or sid; must exist
+    pub flow: str = "",
+    /// OTOML or JSON; ""=none
+    pub inputs: str = "",
+    /// cron or interval required
+    pub policy: SchedulePolicy,
+    /// ?=true
+    pub enabled: std.Option<bool> = .None,
+    /// admin/box to name others; ?=""
+    pub acts_for: std.Option<str> = .None,
+    /// ?=flow placement
+    pub node: std.Option<str> = .None,
+    /// ?=keep existing ([] on create)
+    pub tags: std.Option<std.Vec<str>> = .None,
+}
+
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "schedule")
+pub shareable service ScheduleCalls {
+    fn schedule_save(req: ScheduleSaveArgs) -> Schedule fails { rpcbin.Fault }
+    fn schedule_remove(name: str) -> bool fails { rpcbin.Fault }
+}
+
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "define")
+pub shareable service DefineCalls {
+    @rpcbin.Op(reads: true)
+    fn flow_convert(req: FlowConvertArgs) -> FlowConvertResult fails { rpcbin.Fault }
+    fn flow_import(req: FlowImportArgs) -> FlowImportResult fails { rpcbin.Fault }
+}
+
+@derive(rpcbin.Api)
+@rpcbin.Api(domain: "run")
+pub shareable service RunCalls {
+    fn run_flow(req: RunFlowArgs) -> RunFlowResult fails { rpcbin.Fault }
+    @rpcbin.Op(reads: true)
+    fn run_find(params: std.Option<RunFindParams>) -> std.Vec<str> fails { rpcbin.Fault }
+    @rpcbin.Op(reads: true)
+    fn run_inspect(run_sid: str) -> RunInspect fails { rpcbin.Fault }
+    fn run_cancel(run_sid: str) -> Run fails { rpcbin.Fault }
+}
+
+/// What each call is known by at a service named `hero_reflex`: a test holds ours against it.
+pub const IDS: [(str, str, str); 8] = [("schedule", "schedule_save", "e2b38f8fe8ec348e"), ("schedule", "schedule_remove", "c765779ffb54cfaf"), ("define", "flow_convert", "ebc8d298b63b86eb"), ("define", "flow_import", "7943c3908bf70ae8"), ("run", "run_flow", "919226cc409bf090"), ("run", "run_find", "6295a6ee5829c790"), ("run", "run_inspect", "c2fd19c05575a657"), ("run", "run_cancel", "3a98150e0441e362")]
+
+/// What a model is told of the calls that it may ask for: the method, what it does, and the JSON schema of its arguments.
+pub const TOOLS: [(str, str, str); 0] = [
+]

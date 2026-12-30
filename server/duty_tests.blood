@@ -1,0 +1,366 @@
+/// Duties, with a clock that we move and a hero_reflex that writes down what it is asked.
+namespace agent.duty
+
+/// Does nothing: for tests that have no flows.
+pub layer Flows.Fixed: Flows {
+    fn calls_of(flow: str) -> Vec<str> fails { rpcbin.Fault } { [] }
+    fn start(flow: str, inputs: str, label: str, calls: Vec<str>) -> str fails { rpcbin.Fault } { "run" }
+    fn started_as(label: str) -> Option<str> fails { rpcbin.Fault } { .None }
+    fn state(run: str) -> FlowState fails { rpcbin.Fault } { .Busy }
+    fn stop(run: str) fails { rpcbin.Fault } {}
+    fn set_moment(duty: str, at: i64) fails { rpcbin.Fault } {}
+    fn drop_moment(duty: str) fails { rpcbin.Fault } {}
+}
+
+priv struct Reflex { calls: Vec<str> = [], started: Vec<str> = [], stopped: Vec<str> = [], moments: Vec<i64> = [], dropped: u64 = 0, labels: Vec<str> = [], trouble: str = "", ends: str = "", down: bool = false }
+
+layer Flows.Told(it: std.sync.Mutex<Reflex>): Flows {
+    fn calls_of(flow: str) -> Vec<str> fails { rpcbin.Fault } {
+        let (calls, down) = it.with { mut w => (w.calls.clone(), w.down) }
+        if down { fail rpcbin.Fault { status: 8, code: -1, text: "hero_reflex does not answer" } }
+        calls
+    }
+    fn start(flow: str, inputs: str, label: str, calls: Vec<str>) -> str fails { rpcbin.Fault } {
+        let trouble = it.with { mut w => w.trouble.clone() }
+        // Lost: the answer does not come. Whether it began is something else.
+        if trouble == "refused" { fail rpcbin.Fault { status: 1, code: -32602, text: "it is not a service here" } }
+        if trouble == "never came" { fail rpcbin.Fault { status: 8, code: -32058, text: "closed" } }
+        let run = it.with { mut w => w.started.push("$flow $inputs"); w.labels.push(label.clone()); "r${w.started.len()}" }
+        if trouble == "answer lost" { fail rpcbin.Fault { status: 9, code: -32059, text: "closed" } }
+        run
+    }
+    fn started_as(label: str) -> Option<str> fails { rpcbin.Fault } {
+        let all = it.with { mut w => w.labels.clone() }
+        for i in 0..all.len() { if all[i] == label { return .Some("r${i + 1}") } }
+        .None
+    }
+    fn state(run: str) -> FlowState fails { rpcbin.Fault } {
+        let ends = it.with { mut w => w.ends.clone() }
+        if ends == "good" { .Good } else if ends == "lost" { .Lost { why: "nobody knows" } } else if ends.is_empty() { .Busy } else { .Failed { why: ends } }
+    }
+    fn stop(run: str) fails { rpcbin.Fault } { it.with { mut w => w.stopped.push(run.clone()) } }
+    fn set_moment(duty: str, at: i64) fails { rpcbin.Fault } { it.with { mut w => w.moments.push(at) } }
+    fn drop_moment(duty: str) fails { rpcbin.Fault } { it.with { mut w => w.dropped += 1 } }
+}
+
+priv fn person(key: str) -> rpcbin.SessionInfo {
+    if key == agent.BOX { return rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, box: true, ends_at: rpcbin.Time { secs: 0 } } }
+    rpcbin.SessionInfo { rpc_session: rpcbin.Bin { bytes: [] }, user_key: .Some(key.clone()), ends_at: rpcbin.Time { secs: 0 } }
+}
+
+/// The first Monday of March 2027, 07:00 in Brussels.
+priv const MONDAY: i64 = 1_803_880_800
+priv const WEEK: i64 = 604_800
+
+priv fn go_to(at: i64) needs { std.sys.Clock, std.sys.Clock.TestControl } { std.sys.Clock.Test.advance(std.time.seconds(at - agent.now().secs)) }
+
+priv fn weekly(e: agent.staff.Employee) -> Duty {
+    Duty { name: "brief", employee_sid: (e.sid ?? "").clone(), skill: "look", flow: "blood_agent/flows/weekly_brief", start: .Clock, cron: "0 7 * * 1", zone: "Europe/Brussels", max_usd: 0.1 }
+}
+
+priv fn with_catch_up(d: Duty, c: CatchUp) -> Duty { let x = d.clone(); x.catch_up = c; x }
+priv fn never_giving_up(d: Duty) -> Duty { let x = d.clone(); x.give_up = 0; x }
+
+/// Mira with a duty that is on, on the Friday before.
+priv fn armed(it: std.sync.Mutex<Reflex>, d: |agent.staff.Employee| -> Duty) -> Duty needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
+    agent.open_all_rows()?
+    make_clock_tables()?
+    go_to(MONDAY - 3 * 86_400)
+    let e = agent.work.mira()?
+    e.stages.insert("look", .Propose)
+    e.rights.push(agent.persona.Right { method: "blood_communicator.messages.message_send", effect: .SendOut, only_if: "", per_day: 0 })
+    let e2 = store.put<agent.staff.Employee>(e)?
+    it.with { mut w => w.calls = ["blood_agent.duty.duty_end"] }
+    provide { rpcbin.Caller.Is(person("ann")), Flows.Told(it) } { provide { DutyApi.Live } { DutyApi.duty_arm(DutyApi.duty_give(d(e2))?.sid ?? "")? } }
+}
+
+priv fn arms(it: std.sync.Mutex<Reflex>, d: Duty) -> Duty needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    provide { rpcbin.Caller.Is(person("ann")), Flows.Told(it) } { provide { DutyApi.Live } { DutyApi.duty_arm(d.sid ?? "")? } }
+}
+
+priv fn turn(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let bad = provide { Flows.Told(it), rpcbin.Live.Nobody } { round()? }
+    if !bad.is_empty() { fail agent.missing(std.text.join(bad, "; ")) }
+}
+
+priv fn fires(it: std.sync.Mutex<Reflex>, who: str, at: i64) -> DutyRun needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    provide { rpcbin.Caller.Is(person(who)), Flows.Told(it) } { provide { DutyApi.Live } { DutyApi.duty_fire(DutyFire { duty: "brief", due_at: rpcbin.Time { secs: at } })? } }
+}
+
+priv fn ends(it: std.sync.Mutex<Reflex>, run: str, nothing: bool, mark: str) -> DutyRun needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    provide { rpcbin.Caller.Is(person(agent.BOX)), Flows.Told(it) } { provide { DutyApi.Live } { DutyApi.duty_end(DutyEnd { duty_run: run.clone(), nothing, why: "because", outputs: [], mark: mark.clone() })? } }
+}
+
+/// A step of a flow, as a task.
+priv fn step(run: str, name: str) -> agent.work.Task needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    agent.work.begin(agent.work.TaskReq { employee: "Mira", skill: "look", text: "sort", source: .Duty, source_sid: run.clone(), key: "$run/$name" }, agent.BOX)?
+}
+
+priv fn started(it: std.sync.Mutex<Reflex>) -> u64 { it.with { mut w => w.started.len() } }
+priv fn words(d: Duty) -> str needs { sql.Db, store.Place } fails { rpcbin.Fault } { std.text.join([store.word(r.state) for r in runs_of(d.sid ?? "")?], " ") }
+priv fn told_ann() -> str needs { sql.Db, store.Place } fails { rpcbin.Fault } { std.text.join([m.text.clone() for m in store.all<agent.chat.Message>()?], "|") }
+
+test "the calls of a flow: all of them, and nothing from elsewhere" {
+    let flow = "{\"steps\":[{\"call\":\"a/b/c\",\"body\":\"\"},{\"call\":\"\",\"body\":\"part\"}],\"subflows\":[{\"name\":\"part\",\"steps\":[{\"call\":\"d/e/f\"}],\"subflows\":[{\"name\":\"deep\",\"steps\":[{\"call\":\"g/h/i\"}]}]}]}"
+    assert calls_in(flow)? == ["a.b.c", "d.e.f", "g.h.i"]
+    assert (try calls_in("{\"steps\":[{\"body\":\"stored_somewhere\"}]}")) is .Err(_)
+    assert (try calls_in("{\"steps\":[{\"call\":\"node/a/b/c\"}]}")) is .Err(_)
+    assert (try calls_in("no flow")) is .Err(_)
+}
+
+priv fn r(method: str, effect: agent.persona.Effect) -> agent.persona.Right { agent.persona.Right { method: method.clone(), effect, only_if: "", per_day: 0 } }
+
+test "what a flow may call" {
+    let send = "blood_communicator.messages.message_send"
+    let rights: Vec<agent.persona.Right> = [r("blood_communicator.messages.message_send", .SendOut), r("blood_office.document.*", .WriteOwn), r("other.x.*", .Destroy)]
+    assert too_far(rights, ["blood_agent.duty.duty_end", "blood_office.document.document_create"], false) is .None
+    assert (too_far(rights, [send.clone()], false) ?? "").contains("proposal_open") && too_far(rights, [send.clone()], true) is .None
+    assert too_far([], [send.clone()], true) is .Some(_)
+    // A star does not cover what we do not know, and nothing of ours is open by itself.
+    assert too_far(rights, ["other.x.y"], true) is .Some(_)
+    for c in ["blood_agent.approval.proposal_decide", "blood_agent.staff.employee_stage", "blood_agent.duty.duty_arm", "blood_agent.change.change_publish"] { assert too_far([r("*", .Destroy)], [c.clone()], false) is .Some(_) }
+}
+
+priv fn case_1(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
+    let d = armed(it) { e => weekly(e) }?
+    turn(it)?
+    assert it.with { mut w => w.moments.clone() } == [MONDAY]
+    // Too early, not a moment of this duty, or said by a person.
+    assert (try fires(it, agent.BOX, MONDAY)) is .Err(_)
+    go_to(MONDAY + 5)
+    assert (try fires(it, agent.BOX, MONDAY - 60)) is .Err(_) && (try fires(it, "ann", MONDAY)) is .Err(_) && (try fires(it, "bob", 0)) is .Err(_)
+    let r = fires(it, agent.BOX, MONDAY)?
+    assert fires(it, agent.BOX, MONDAY)?.sid == r.sid
+    turn(it)?
+    turn(it)?
+    assert started(it) == 1 && it.with { mut w => w.moments.clone() } == [MONDAY, MONDAY + WEEK]
+    assert it.with { mut w => w.started[0].clone() }.contains("\"today\":\"2027-03-01\"")
+    assert step(r.sid ?? "", "sort")?.sid == step(r.sid ?? "", "sort")?.sid
+    assert ends(it, r.sid ?? "", false, "2027-03-01")?.state == .Good && store.get<Duty>(d.sid ?? "")?.mark == "2027-03-01"
+    assert (try ends(it, r.sid ?? "", false, "")) is .Err(_)
+    // The steps of a flow: the same one twice is one task, and none after the end.
+    assert (try step(r.sid ?? "", "late")) is .Err(_) && (try step("9999", "x")) is .Err(_)
+    // It went well, so nobody hears of it.
+    assert told_ann()?.is_empty()
+}
+
+test "the same moment twice is one run, and a wrong moment none" {
+    provide { std.sys.Host } { provide { std.sys.Clock.Test, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        let it = std.sync.Mutex.new(Reflex {})
+        let r = try case_1(it)
+        let _ = std.sync.Mutex.into_inner(move it)
+        r?
+    } }
+}
+
+priv fn case_2(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
+    let d = armed(it) { e => weekly(e) }?
+    go_to(MONDAY + 2 * WEEK + 3600)
+    turn(it)?
+    turn(it)?
+    assert started(it) == 1 && runs_of(d.sid ?? "")?.len() == 1 && runs_of(d.sid ?? "")?[0].due_at.secs == MONDAY + 2 * WEEK
+}
+
+priv fn case_3(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
+    let d = armed(it) { e => with_catch_up(weekly(e), .All) }?
+    go_to(MONDAY + 2 * WEEK + 3600)
+    for _ in 0..3 {
+        turn(it)?
+        turn(it)?
+        let _ = ends(it, runs_of(d.sid ?? "")?[0].sid ?? "", true, "")?
+    }
+    turn(it)?
+    assert started(it) == 3 && words(d)? == "nothing nothing nothing"
+}
+
+priv fn case_4(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
+    let d = armed(it) { e => with_catch_up(weekly(e), .None) }?
+    go_to(MONDAY + 3600)
+    turn(it)?
+    assert started(it) == 0 && words(d)? == "skipped"
+}
+
+test "this Hero was off: one run afterwards, or each of them, or none" {
+    provide { std.sys.Host } { provide { std.sys.Clock.Test, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        let it = std.sync.Mutex.new(Reflex {})
+        let r = try case_2(it)
+        let _ = std.sync.Mutex.into_inner(move it)
+        r?
+    } }
+    provide { std.sys.Host } { provide { std.sys.Clock.Test, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        let it = std.sync.Mutex.new(Reflex {})
+        let r = try case_3(it)
+        let _ = std.sync.Mutex.into_inner(move it)
+        r?
+    } }
+    provide { std.sys.Host } { provide { std.sys.Clock.Test, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        let it = std.sync.Mutex.new(Reflex {})
+        let r = try case_4(it)
+        let _ = std.sync.Mutex.into_inner(move it)
+        r?
+    } }
+}
+
+priv fn case_5(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
+    let d = armed(it) { e => weekly(e) }?
+    for n in 0..3 {
+        let i = n.to_i64()
+        go_to(MONDAY + i * WEEK + 1)
+        it.with { mut w => w.ends = "" }
+        let _ = fires(it, agent.BOX, MONDAY + i * WEEK)?
+        turn(it)?
+        it.with { mut w => w.ends = "lost" }
+        turn(it)?
+    }
+    assert words(d)? == "failed failed failed" && !store.get<Duty>(d.sid ?? "")?.enabled
+    assert told_ann()?.contains("switched off now") && store.all<agent.chat.Message>()?.len() == 3
+    go_to(MONDAY + 4 * WEEK)
+    turn(it)?
+    turn(it)?
+    assert started(it) == 3 && it.with { mut w => w.dropped } == 1
+}
+
+test "three failures switch it off, and each is told" {
+    provide { std.sys.Host } { provide { std.sys.Clock.Test, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        let it = std.sync.Mutex.new(Reflex {})
+        let r = try case_5(it)
+        let _ = std.sync.Mutex.into_inner(move it)
+        r?
+    } }
+}
+
+priv fn case_6(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
+    let d = armed(it) { e => never_giving_up(weekly(e)) }?
+    go_to(MONDAY + 1)
+    let _ = fires(it, agent.BOX, MONDAY)?
+    turn(it)?
+    // By hand, while it runs.
+    let second = fires(it, "ann", 0)?
+    assert second.state == .Skipped && second.why.contains("busy")
+    go_to(MONDAY + 3700)
+    turn(it)?
+    assert words(d)? == "skipped failed" && it.with { mut w => w.stopped.clone() } == ["r1"]
+    // hero_reflex is away: it waits, and is started once.
+    it.with { mut w => w.down = true }
+    let third = fires(it, "ann", 0)?
+    turn(it)?
+    assert started(it) == 1
+    it.with { mut w => w.down = false }
+    turn(it)?
+    assert started(it) == 2
+    let _ = ends(it, third.sid ?? "", true, "")?
+    // It began, and the answer was lost: found again, and not started twice.
+    go_to(MONDAY + 3710)
+    it.with { mut w => w.trouble = "answer lost" }
+    let fourth = fires(it, "ann", 0)?
+    turn(it)?
+    it.with { mut w => w.trouble = "" }
+    turn(it)?
+    turn(it)?
+    assert started(it) == 3 && store.get<DutyRun>(fourth.sid ?? "")?.reflex_run == "r3"
+    let _ = ends(it, fourth.sid ?? "", true, "")?
+    // It never came there: started again, but only after half a minute.
+    go_to(MONDAY + 3712)
+    it.with { mut w => w.trouble = "never came" }
+    let fifth = fires(it, "ann", 0)?
+    turn(it)?
+    it.with { mut w => w.trouble = "" }
+    turn(it)?
+    assert started(it) == 3
+    go_to(MONDAY + 3750)
+    turn(it)?
+    turn(it)?
+    assert started(it) == 4
+    let _ = ends(it, fifth.sid ?? "", true, "")?
+    // Refused: nothing ran, so it tries for two minutes and then says why.
+    go_to(MONDAY + 3800)
+    it.with { mut w => w.trouble = "refused" }
+    let sixth = fires(it, "ann", 0)?
+    turn(it)?
+    assert store.get<DutyRun>(sixth.sid ?? "")?.state == .Running
+    go_to(MONDAY + 3930)
+    turn(it)?
+    assert store.get<DutyRun>(sixth.sid ?? "")?.why.contains("not a service here") && started(it) == 4
+    let e = store.get<agent.staff.Employee>(d.employee_sid)?
+    e.state = .Paused
+    go_to(MONDAY + 3940)
+    let _ = store.put<agent.staff.Employee>(e)?
+    assert fires(it, "ann", 0)?.state == .Refused
+}
+
+test "busy, paused, too long, and a start that nobody saw end" {
+    provide { std.sys.Host } { provide { std.sys.Clock.Test, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        let it = std.sync.Mutex.new(Reflex {})
+        let r = try case_6(it)
+        let _ = std.sync.Mutex.into_inner(move it)
+        r?
+    } }
+}
+
+priv fn asks(it: std.sync.Mutex<Reflex>, run: str) -> agent.approval.Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let req = agent.approval.ProposalReq { duty_run: run.clone(), title: "Send it", why: "new", shows: [agent.work.Item { name: "Brief", kind: "document", location: "x.docx", text: "the text" }], change_sid: "", flow: "blood_agent/flows/send_document", inputs: "{\"path\":\"x.docx\"}", hours: 48 }
+    provide { rpcbin.Caller.Is(person(agent.BOX)), rpcbin.Live.Nobody, Flows.Told(it) } { provide { agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.proposal_open(req)? } }
+}
+
+priv fn says(it: std.sync.Mutex<Reflex>, p: agent.approval.Proposal, yes: bool) -> agent.approval.Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    provide { rpcbin.Caller.Is(person("ann")), rpcbin.Live.Nobody, Flows.Told(it) } { provide { agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: (p.sid ?? "").clone(), yes, note: "", args: "" })? } }
+}
+
+priv fn case_7(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
+    let d = armed(it) { e => weekly(e) }?
+    go_to(MONDAY + 1)
+    let r = fires(it, agent.BOX, MONDAY)?
+    turn(it)?
+    it.with { mut w => w.calls = ["blood_communicator.messages.message_send", "blood_agent.duty.duty_end"] }
+    let p = asks(it, r.sid ?? "")?
+    assert asks(it, r.sid ?? "")?.sid == p.sid && p.ask == "ann"
+    it.with { mut w => w.ends = "good" }
+    turn(it)?
+    assert words(d)? == "waiting" && started(it) == 1
+    let _ = says(it, p, true)?
+    assert (try says(it, p, true)) is .Err(_)
+    it.with { mut w => w.ends = "" }
+    turn(it)?
+    turn(it)?
+    assert started(it) == 2 && it.with { mut w => w.started[1].clone() } == "blood_agent/flows/send_document {\"path\":\"x.docx\"}"
+    assert ends(it, r.sid ?? "", false, "2027-03-01")?.state == .Good
+    // Next week: no.
+    it.with { mut w => w.calls = ["blood_agent.duty.duty_end"] }
+    go_to(MONDAY + WEEK + 1)
+    let r2 = fires(it, agent.BOX, MONDAY + WEEK)?
+    turn(it)?
+    let _ = says(it, asks(it, r2.sid ?? "")?, false)?
+    turn(it)?
+    assert words(d)? == "nothing good" && started(it) == 3 && store.get<Duty>(d.sid ?? "")?.mark == "2027-03-01"
+}
+
+test "the yes of a person starts the next flow, once; a no ends it" {
+    provide { std.sys.Host } { provide { std.sys.Clock.Test, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        let it = std.sync.Mutex.new(Reflex {})
+        let r = try case_7(it)
+        let _ = std.sync.Mutex.into_inner(move it)
+        r?
+    } }
+}
+
+priv fn case_8(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
+    let d = armed(it) { e => weekly(e) }?
+    for c in ["blood_office.document.document_close", "blood_communicator.messages.message_send", "blood_agent.staff.employee_stage"] {
+        it.with { mut w => w.calls = [c.clone()] }
+        assert (try arms(it, d)) is .Err(_)
+    }
+    // The right was taken away after it was switched on: looked at again, just before the start.
+    go_to(MONDAY + 1)
+    let _ = fires(it, agent.BOX, MONDAY)?
+    turn(it)?
+    assert words(d)? == "refused" && started(it) == 0
+}
+
+test "a flow with a call that no right covers is refused when it is switched on" {
+    provide { std.sys.Host } { provide { std.sys.Clock.Test, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        let it = std.sync.Mutex.new(Reflex {})
+        let r = try case_8(it)
+        let _ = std.sync.Mutex.into_inner(move it)
+        r?
+    } }
+}

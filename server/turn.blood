@@ -61,7 +61,7 @@ priv fn record(k: Kept, bill: Option<Bill>, line: Option<agent.audit.Entry> = .N
 
 /// Ends a running task. `last` is the last step that we looked at: when there is a newer one, somebody said something
 /// and the task is not over. False: it was not ended.
-priv fn end(sid: str, state: TaskState, answer: str, error: str, last: Option<u32>) -> bool needs { sql.Db, store.Place, std.sys.Clock, rpcbin.Live } fails { rpcbin.Fault } {
+pub fn end(sid: str, state: TaskState, answer: str, error: str, last: Option<u32>) -> bool needs { sql.Db, store.Place, std.sys.Clock, rpcbin.Live } fails { rpcbin.Fault } {
     let ended: Option<Task> = try {
         sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { end_in(sid, state, answer, error, last)? } }?
     } catch {
@@ -93,11 +93,10 @@ priv fn blank(t: Task, kind: StepKind, what: str) -> Step { Step { task_sid: (t.
 /// Why this version cannot do a skill, or nothing.
 pub fn not_yet(s: agent.persona.Skill) -> Option<str> {
     if s.place == .Copy { return .Some("${s.name} works in a copy of its own. That is not made yet") }
-    if !s.flow.is_empty() { return .Some("${s.name} is a flow of hero_reflex. That is not made yet") }
     .None
 }
 
-priv fn skill_of(v: agent.persona.PersonaVersion, name: str) -> Option<agent.persona.Skill> { for s in v.profile.skills { if s.name == name { return .Some(s.clone()) } }; .None }
+pub fn skill_of(v: agent.persona.PersonaVersion, name: str) -> Option<agent.persona.Skill> { for s in v.profile.skills { if s.name == name { return .Some(s.clone()) } }; .None }
 
 /// Sends one question to a model and keeps it as a step. `None`: the task was stopped meanwhile, or we were.
 priv fn ask(t: Task, e: agent.staff.Employee, args: models.AiChatArgs, what: str, as_message: bool, tools: bool) -> Option<models.AiChatResult>

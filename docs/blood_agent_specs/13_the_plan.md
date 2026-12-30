@@ -32,7 +32,27 @@ Small programs, thrown away afterwards. Each one can change this book.
 
 ## Where we are
 
-**Phases 1, 2 and 3 are made.** The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+**Phases 1 to 4 are made,** apart from three weeks of real briefs. The tests are in `server/*_tests.blood` and `gate/gate_tests.blood`, and `integration_test/run.sh` does it with a real model, the real services and the real screen.
+
+| In phase 4 | State |
+|---|---|
+| the clock | made. Monday 07:00 stays 07:00 when summer time begins or ends, and each day of a year has exactly one run |
+| `duty_arm` | made. It reads each call in the flow, also in its smallest part, and refuses a flow with a call that no right covers. The same check is done again just before each start |
+| a run: skipped, refused, failed, nothing, good | made. After three failures the duty switches itself off. Each failure is told to the manager in the conversation *Duties of ...* |
+| a question from a flow, and the next flow after a yes | made |
+| hero_reflex restarted at four moments of a run | done for real: never more than one task for a step, and the run always ends. In two of the four it ended as failed, because the call was cut off |
+| this Hero was off | made, with `catch_up` |
+| the weekly brief | the flow runs for real, and stops well with "nothing": **hero_router has no role `web` here, so no page is ever found.** The step that writes was tried with a page that we gave. **The three weeks have not begun** |
+| a message to a contact after the yes | tried only with a contact that does not exist: the failure is seen. **Nothing was sent to a person** |
+| `duty_try`, `start = event` | not made. They say so |
+| the hash of the document, looked at again after the yes | not for a flow: `send_document` gets the path. The one who said yes sees which |
+
+What only the real run found:
+
+1. **The flows never waited for a task.** `after ended` meant the value before the loop, and hero_reflex finds nothing wrong with it. It must be `after ended_loop`.
+2. **A schedule takes only a flow that hero_reflex keeps itself.** So blood_agent stores its small `duty_start` there, as `blood_agent_duty_start`.
+3. **Just after its own start hero_reflex knows no services yet** and refuses each flow. A start that was refused is tried again for two minutes.
+4. **The answer to a start can be lost while the flow runs.** Each start has a label of its own, and we ask for the run with that label.
 
 | In phase 3 | State |
 |---|---|
@@ -54,7 +74,6 @@ What the real run found and no unit test could: **commands never ran in the inst
 | the screen | *Agents*: For you, Staff, Work, Log |
 | past the stage `propose` | the gate knows it, but nobody gets there before phase 7: it needs a shadowing as evidence |
 | methods | 17: also contacts, messages and mail of blood_communicator. **Sending a message or mail to another Hero was not tried for real,** only with a layer in the tests |
-| a question from a flow (`proposal_open`) | comes with phase 4 |
 
 Three things that the attacks and the first real run taught us:
 
@@ -68,7 +87,7 @@ Three things that the attacks and the first real run taught us:
 | stages, a new version for an employee | not made: with one stage there is nothing to choose |
 | methods that an employee can call | seven that only read: two for the web, five for documents in blood_office |
 | the web | **not tried: hero_router has no role `web` here** |
-| `parallel`, limits per task, day and month | made. A day is a day in UTC, until the clock knows zones |
+| `parallel`, limits per task, day and month | made. A day is a day in UTC |
 | a session for a person at another service | made, and only tried as this Hero itself: no person is registered on this machine |
 
 Of the questions of phase 0, one is answered: **Blood reads the stream of a Rust service.** The roles `expert` and `proalt` work with tools; the comparison of ten tasks was not done.

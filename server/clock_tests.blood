@@ -45,9 +45,8 @@ test "each day of a year has one run, also those of 23 and 25 hours" {
 
 test "a wrong line or zone is refused in words" {
     provide { std.sys.Host } {
-        for line in ["", "7", "0 25 * * 1", "every monday", "0 7 * * 1 2 3"] { assert (try next_due(line, "Europe/Brussels", 0)) is .Err(_) }
+        for line in ["", "7", "0 25 * * 1", "every monday", "0 7 * * 1 2 3", "0 0 30 2 *"] { assert (try next_due(line, "Europe/Brussels", 0)) is .Err(_) }
         for zone in ["Europe/Nowhere", "../../etc/passwd", "CEST!", "/etc/localtime"] { assert (try next_due("0 7 * * 1", zone, 0)) is .Err(_) }
-        assert next_due("0 0 30 2 *", "", 0)? is .None
         assert minute_of(utc(2027, 3, 29, 5, 7)) == "7 5 29 3 *"
     }
 }

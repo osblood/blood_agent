@@ -1,6 +1,6 @@
 # The Flows
 
-These four files, and the two of [the coder](../07_coding/09_the_coder.md), are in `services/blood_agent/flows`. **All six pass the check of the hero_reflex that runs on this machine.** Every call to hero_router, blood_office and blood_communicator was compared with the services that run here. blood_agent does not exist yet, so for its own methods `scripts/check_flows.py` puts in stand-ins with the exact types of our schema. No flow has been run.
+These four files, and the two of [the coder](../07_coding/09_the_coder.md), are in `services/blood_agent/flows`. **All six pass the check of the hero_reflex that runs on this machine.** Every call to hero_router, blood_office and blood_communicator was compared with the services that run here. For the methods of blood_agent itself `scripts/check_flows.py` puts in stand-ins with the exact types of our schema. `duty_start`, `weekly_brief` and `send_document` have run for real; the others have not.
 
 | Flow | Notice |
 |---|---|

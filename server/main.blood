@@ -19,6 +19,8 @@ priv const OWN: str = "
         --json: one line for a script. Exit code: 0 good, 1 failed, 3 a limit, 4 waits for a yes, 130 stopped
   talk [FOLDER] [--with NAME] [--test COMMAND] [--posture look|ask|work]    work together in a folder, from the terminal
   acp                      the same for an editor or the Navigator: ACP over standard input and output
+  duties                   the work that comes back;  duty NAME  its runs;  duty NAME on|off|now|drop
+  duty NAME for EMPLOYEE SKILL '0 7 * * 1'|hand [KEY=VALUE ..]  give one, with what its flow needs
   places                   the folders that are open;  room PLACE  what a command there can reach;  room-try  try to get out
   undo PLACE [MOMENT]      the moments to go back to, or go back to one
   tasks [NAME]             the newest tasks
@@ -77,7 +79,7 @@ pub fn may_call(m: rpcbin.Method, who: rpcbin.SessionInfo) fails { rpcbin.Fault 
 }
 
 /// What runs for each call. A call that writes is one transaction: all of it, or nothing.
-priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Hands, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Hands, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
     fn run(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> fails { rpcbin.Fault, rpcbin.Malformed } {
         may_call(methods[index], who)?
         if methods[index].reads { return answer(index, who, params)? }
@@ -94,7 +96,7 @@ priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Hands,
 }
 
 /// Every domain with the layer that does its work: `Rows.Stored` is made by `oschema`, `Api.Live` is ours.
-priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> needs { Home, Hands, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
+priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> needs { Home, Hands, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
     provide { rpcbin.Caller.Is(who) } {
         provide {
             agent.approval.ApprovalRows.Stored, agent.approval.ApprovalApi.Live,
@@ -113,7 +115,7 @@ priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> 
     }
 }
 
-priv fn follow_for(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow needs { Home, Hands, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
+priv fn follow_for(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow needs { Home, Hands, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
     provide { rpcbin.Caller.Is(who) } {
         provide {
             agent.approval.ApprovalRows.Stored, agent.approval.ApprovalApi.Live,
@@ -158,7 +160,7 @@ priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.Sign
 {
     scope {
         let crew = fork { work_all() }
-        let code = provide { Hands.Real } { provide { App(server.methods) } { rpcbin.serve_until_told(server, bus, watch) } }
+        let code = provide { Hands.Real, agent.duty.Flows.Live } { provide { App(server.methods) } { rpcbin.serve_until_told(server, bus, watch) } }
         // A call that is under way is dropped; after the start it is asked again.
         std.tasks.Task.cancel(move crew)
         code
@@ -166,12 +168,14 @@ priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.Sign
 }
 
 priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
-    provide { Model.Live, Others.Live, Hands.Real } {
+    provide { Model.Live, Others.Live, Hands.Real, agent.duty.Flows.Live } {
         scope {
             let clock = fork { agent.approval.keep_time() }
+            let duties = fork { agent.duty.keep_duties() }
             let runs = fork { runners_of(RUNNERS) }
             crew_of(WORKERS)
             std.tasks.Task.cancel(move runs)
+            std.tasks.Task.cancel(move duties)
             std.tasks.Task.cancel(move clock)
         }
     }
@@ -221,6 +225,7 @@ pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio
     agent.workspace.make_undo_table()?
     agent.workspace.make_command_table()?
     agent.workspace.make_seen_table()?
+    agent.duty.make_clock_tables()?
     agent.approval.open_rows()?
     agent.audit.open_rows()?
     agent.change.open_rows()?

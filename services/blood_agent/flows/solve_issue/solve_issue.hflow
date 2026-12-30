@@ -101,7 +101,7 @@ now = blood_agent.work.task_wait(req={task_sid=sid, wait_ms=20000u})
 ended = now.?ended.orValue(false)
 until ended
 result = blood_agent.work.task_wait(req={task_sid=sid, wait_ms=0u})
-    after ended
+    after ended_loop
     no retry
 good = validate (result.?ok.orValue(false) ? 'yes' : 'no: ' + result.?error.orValue('')) as 'yes'
 output answer = result.?answer.orValue('')

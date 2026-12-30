@@ -8,10 +8,12 @@ Read in the code of hero_reflex at `3cd8f75` and asked of the program that runs 
 | **Rights on a schedule** | `run_flow` takes `allow_services`, `allow_methods`, `allow_mutating`. A schedule does not pass them on | the clock starts only `duty_start` | **yes**, small |
 | The rights on `run_rerun` | they are not kept with the run, so a second run has none | blood_agent never uses `run_rerun` | **yes**: a run with limits, done again, has none. Only this Hero and administrators can do that |
 | **The time it was due, and the last run,** as inputs | not given | in the inputs, as we set each moment | yes |
+| **A flow of a service in a schedule** | `run_flow` takes `<service>/flows/<name>`, `schedule_save` refuses it | we store `duty_start` there, under our name | **yes**, small |
+| All calls of a flow from `check_document` | it lists only the steps at the top | we read the flow as JSON, with all its parts | later |
 | **Start by an event** | a trigger can name a flow, but nothing starts it: `event_raise` only gives back which triggers match | blood_agent follows `event_follow` and starts it | **yes**: the field is there and does nothing |
 | **Wait for a person** inside a flow | not there | two flows with a proposal between | no. Two flows are better |
 | Conditions on arguments in the list of allowed methods | only names | the flow is a fixed file that was checked; its inputs come from us | no |
-| **A key on `run_flow`,** so that a second start does nothing | not there | the key of `DutyRun`, written before | yes |
+| **A key on `run_flow`,** so that a second start does nothing | not there | the key of `DutyRun`, written before, and a label for each start that we look for | yes |
 | **A limit on money** per run | not there. Only the coordinator has one | models are used in tasks, which have limits | later |
 | Tell about a start that was refused, an `unknown` run, and a run that went on after a restart | only `failed` and `done` | blood_agent asks for the state | yes |
 | Tell through blood_communicator | hero_communicator only, which does not run on this machine | blood_agent tells by itself | yes, together with a notification service in Blood |

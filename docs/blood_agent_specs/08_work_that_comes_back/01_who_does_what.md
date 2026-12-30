@@ -26,9 +26,10 @@
 
 ## Who starts it
 
-1. The manager makes the duty and calls `duty_arm`. The flow is checked, and each method in it must be covered by a right. If not, it is refused there, and not on Monday morning.
+1. The manager makes the duty (`duty_give`) and calls `duty_arm`. Only a flow that a program carries can be used: a stored one can change afterwards. The flow is checked, and each method in it must be covered by a right. If not, it is refused there, and not on Monday morning.
 2. blood_agent sets **one moment** in `hero_reflex.schedule`: the next time it is due, as a cron line for exactly that minute, in UTC. The flow is `duty_start`, with the name of the duty and that moment as inputs.
-3. At that moment `duty_start` calls `duty_fire`. blood_agent looks: still employed, not paused, inside its hours, money left, last run finished? It writes a `DutyRun` with the key `<duty>/<moment>`, sets the next moment, and starts the real flow.
+3. At that moment `duty_start` calls `duty_fire`. blood_agent looks: still employed, not paused, inside its hours, money left, last run finished? It writes a `DutyRun` with the key `<duty>/<moment>`, sets the next moment, and lines up the real flow. A moment later that is started, with a list of the services **and** a list of the methods it may call: a service that is missing in the list of methods would stay open.
+4. When hero_reflex says nothing two minutes after the moment, blood_agent starts the run itself. The key makes both together one run.
 
 **Why one moment at a time, and not a weekly cron?** The schedule of hero_reflex knows only UTC, so "Monday 07:00" would move by an hour twice a year. It also gives the flow neither the time it was due nor a list of allowed methods. This way needs no change there. When hero_reflex has zones, step 2 becomes simpler.
 

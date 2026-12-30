@@ -45,6 +45,7 @@ priv fn close(p: Proposal, state: ProposalState, by: str, said: str) -> Proposal
     let done = store.put<Proposal>(x)?
     agent.audit.note(agent.audit.Noted { what: "decide: ${store.word(state)} ${p.method}", employee_sid: p.employee_sid.clone(), person: if by.is_empty() { p.ask.clone() } else { by.clone() }, by: "proposal ${p.sid ?? ""}" })?
     if !p.task_sid.is_empty() { agent.work.answered(p.task_sid, p.sid ?? "", agent.work.Heard { what: "${store.word(state)}: ${p.title}", by: if by.is_empty() { "nobody" } else { by.clone() }, note: said.clone() })? }
+    if !p.duty_run.is_empty() { agent.duty.heard(done, state == .Yes || state == .Changed, if state == .Expired { "nobody answered in time, so nothing was sent" } else { "a person said no${if said.is_empty() { "" } else { ": $said" }}. Nothing was sent" })? }
     done
 }
 
@@ -107,14 +108,35 @@ pub fn use_rule(rule_sid: str) needs { sql.Db, store.Place, std.sys.Clock } fail
     let _ = store.set<Rule>(r)?
 }
 
-pub layer ApprovalApi.Live: ApprovalApi needs { rpcbin.Caller, rpcbin.Live, sql.Db, store.Place, std.sys.Clock } {
-    fn proposal_open(req: ProposalReq) -> Proposal fails { rpcbin.Fault } { rpcbin.not_made("proposal_open")? }
+pub layer ApprovalApi.Live: ApprovalApi needs { agent.duty.Flows, rpcbin.Caller, rpcbin.Live, sql.Db, store.Place, std.sys.Clock } {
+    fn proposal_open(req: ProposalReq) -> Proposal fails { rpcbin.Fault } {
+        if agent.person()? != agent.BOX { fail agent.not_allowed("proposal_open: only a flow of a duty") }
+        // The same question of the same run is one question.
+        for p in store.having<Proposal>([store.word_cell("duty_run", req.duty_run)])? { if p.flow == req.flow && p.flow_inputs == req.inputs { return p.clone() } }
+        let (_, d) = agent.duty.busy_run(req.duty_run)?
+        let e = store.get<agent.staff.Employee>(d.employee_sid)?
+        if !req.change_sid.is_empty() { fail store.refused("change_sid: a change is not made yet") }
+        if !(std.json.Value.parse(req.inputs) ?? std.json.Value.Null).is_object() { fail store.refused("inputs: a JSON object") }
+        if req.hours == 0 || req.hours > 720 { fail store.refused("hours: 1 to 720") }
+        let calls = agent.duty.Flows.calls_of(req.flow)?
+        if agent.duty.too_far(e.rights, calls, true) is .Some(why) { fail store.refused("flow: $why") }
+        let shows = [agent.work.Item { name: i.name.clone(), kind: i.kind.clone(), location: i.location.clone(), text: agent.without_keys(i.text) } for i in req.shows]
+        let p = store.put<Proposal>(Proposal {
+            kind: .Flow, employee_sid: d.employee_sid.clone(), skill: d.skill.clone(), duty_run: req.duty_run.clone(), ask: if d.tell.is_empty() { e.reports_to.clone() } else { d.tell.clone() },
+            title: agent.cut(req.title, 80), why: agent.without_keys(req.why), shows, flow: req.flow.clone(), flow_inputs: req.inputs.clone(), args_hash: hash_of("flow ${req.flow}", req.inputs, req.shows),
+            effect: .SendOut, trust: .Outside, state: .Open, due_at: rpcbin.Time { secs: agent.now().secs + req.hours.to_i64() * 3600 },
+        })?
+        agent.duty.waits(req.duty_run, p.sid ?? "")?
+        tell(p)
+        p
+    }
 
     fn proposal_decide(decision: Decision) -> Proposal fails { rpcbin.Fault } {
         let me = agent.person()?
         let p = store.get<Proposal>(decision.proposal_sid)?
         if !may_decide(p, me)? { fail agent.not_allowed("this question is for somebody else") }
         if p.state != .Open { fail store.refused("it was answered already: ${store.word(p.state)}") }
+        if p.kind == .Flow && decision.yes && !decision.args.is_empty() { fail store.refused("args: this question cannot be changed. Say no, with a note") }
         if p.due_at.secs <= agent.now().secs { fail store.refused("it is too late: the time to answer is over") }
         let state: ProposalState = if decision.yes { .Yes } else { .No }
         if decision.yes && !decision.args.is_empty() && decision.args != p.args {

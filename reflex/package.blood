@@ -1,0 +1,5 @@
+/// The calls to reflex that we make. `make clients` writes api.blood.
+Package {
+    name: "reflex"
+    deps: [Dep { name: "rpcbin" }]
+}

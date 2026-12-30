@@ -6,7 +6,7 @@ It takes the proven parts of both, makes the persona the centre, and works with 
 
 ## What works
 
-**Phases 1, 2 and 3 of [the plan](docs/blood_agent_specs/13_the_plan.md): an employee answers and reads, and what it wants to write or send waits for your yes.** You see exactly what would be sent; when that changes after your yes, it is not sent. A coder works beside you in a folder: it reads, changes and runs commands in a closed room without network or keys, and you can go back to each moment. A method that is not made yet says so.
+**Phases 1 to 4 of [the plan](docs/blood_agent_specs/13_the_plan.md): an employee answers and reads, and what it wants to write or send waits for your yes.** You see exactly what would be sent; when that changes after your yes, it is not sent. A coder works beside you in a folder: it reads, changes and runs commands in a closed room without network or keys, and you can go back to each moment. Work that comes back is a duty: `blood_agent duty brief for Rita weekly_brief '0 7 * * 1' topics=... `, then `duty brief on`. A method that is not made yet says so.
 
 ```bash
 make run                                  # build, install, start under hero_proc

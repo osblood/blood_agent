@@ -21,8 +21,9 @@ CLIENTS = {
     }),
     "reflex": ("hero_reflex/services/hero_reflex/oschemas", "hero_reflex", {
         "schedule": ["schedule_save", "schedule_remove"],
-        "check": ["check_document"],
-        "run": ["run_flow", "run_query", "run_cancel"],
+        "define": ["flow_convert", "flow_import"],
+        
+        "run": ["run_flow", "run_find", "run_inspect", "run_cancel"],
     }),
 }
 # Calls that a model may ask for, when a right names them. Their description and JSON schema go in the program too.
@@ -47,7 +48,7 @@ def quoted(text): return '"' + text.replace("\\", "\\\\").replace('"', '\\"').re
 
 
 def tools_of(schemas, service, domains):
-    docs = json.loads(subprocess.run([OSCHEMA, "docs", CODE / schemas, service, *domains], check=True, capture_output=True, text=True).stdout)
+    docs = json.loads(subprocess.run([OSCHEMA, "docs", CODE / schemas, service], check=True, capture_output=True, text=True).stdout)
     for domain, calls in domains.items():
         types = docs[domain].get("components", {}).get("schemas", {})
         for m in docs[domain]["methods"]:
@@ -95,7 +96,7 @@ def main():
             # They are only sent, never stored.
             t = re.sub(r"store\.Obin, |, store\.Obin\b", "", re.sub(r"@store\.Obin\([^)]*\) ?", "", t))
             # Only flags in it: then the linter wants it to say that it copies.
-            if re.search(r"pub struct \w+ \{(\s*(///.*|pub \w+: bool( = \w+)?,))+\s*\}", t) and "Copy" not in t: t = t.replace("@derive(", "@derive(std.Copy, ", 1)
+            if re.search(r"pub struct \w+ \{(\s*(///.*|pub \w+: (bool|[uif]\d+)( = [\w.]+)?,))+\s*\}", t) and "Copy" not in t: t = t.replace("@derive(", "@derive(std.Copy, ", 1)
             out.append(t)
         out += [re.sub(rf"\b{package}\.\w+\.(?=[A-Z])", "", t) for t in traits]
         out.append(f"/// What each call is known by at a service named `{service}`: a test holds ours against it.")

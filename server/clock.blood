@@ -13,7 +13,7 @@ pub fn zone_of(name: str) -> time.TimeZone needs { std.sys.Fs } fails { rpcbin.F
 /// The first moment after `after` (seconds) at which this line is due. Nothing: never.
 /// An hour that is skipped in spring counts as the moment of the change, and one that comes twice in autumn counts once.
 pub fn next_due(cron: str, zone: str, after: i64) -> Option<i64> needs { std.sys.Fs } fails { rpcbin.Fault } {
-    let c = schedule.CronSchedule.parse(cron) catch { schedule.CronError { .. } => fail store.refused("cron: five fields, like `0 7 * * 1` for Monday at 7") }
+    let c = schedule.CronSchedule.parse(cron) catch { schedule.CronError { .. } => fail store.refused("cron: five fields of a moment that exists, like `0 7 * * 1` for Monday at 7") }
     let z = zone_of(zone)?
     match c.next_after_with_offset(after * S, { at => z.offset_at(at / S).offset_secs }, .ShiftForward, .First) { .Some(ns) => .Some(ns / S), .None => .None }
 }
@@ -37,8 +37,8 @@ priv const DAYS: [str; 7] = ["thu", "fri", "sat", "sun", "mon", "tue", "wed"]
 priv fn minutes(text: str) -> Option<i64> {
     let p = text.split(":")
     if p.len() != 2 { return .None }
-    let h = std.num.parse_u64(p[0]) catch { _ => return .None }
-    let m = std.num.parse_u64(p[1]) catch { _ => return .None }
+    let h = std.num.parse_u64(p[0]) catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
+    let m = std.num.parse_u64(p[1]) catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
     if h > 24 || m > 59 { return .None }
     .Some((h * 60 + m).to_i64())
 }

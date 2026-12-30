@@ -1,0 +1,198 @@
+/// What goes on beside the calls: starts the flows that were lined up, looks how they stand, and winds the clock.
+///
+/// hero_reflex says at the right minute that a duty is due. When it does not, because it or this Hero was off, the same
+/// loop notices two minutes later. The key of a run makes both together one run.
+namespace agent.duty
+
+/// So long the clock of hero_reflex goes first.
+priv const GRACE_S: i64 = 120
+
+@derive(sql.Row)
+priv struct StartRow { nr: i64, run_sid: str, flow: str, inputs: str, after_yes: i64, begun: i64 }
+@derive(sql.Row)
+priv struct ClockRow { duty_sid: str, next: i64, told: i64 }
+
+priv fn starts() -> Vec<StartRow> needs { sql.Db } fails { rpcbin.Fault } { sql"SELECT nr, run_sid, flow, inputs, after_yes, begun FROM agent_start ORDER BY nr".query_as<StartRow>() catch { e => fail store.broken(e) } }
+
+/// Ends a run in a transaction of its own, when it still runs.
+priv fn close(run_sid: str, state: RunState, why: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { if store.find<DutyRun>(run_sid)? is .Some(r) && r.state == .Running { let _ = finish(r, state, why)? } } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+}
+
+/// Marks a start as begun, and when. After this it is only begun again when hero_reflex says that it does not know it.
+priv fn begin(s: StartRow) -> bool needs { sql.Db, std.sys.Clock } fails { rpcbin.Fault } {
+    let nr = s.nr
+    let now = agent.now().secs
+    let n = sql"UPDATE agent_start SET begun = $now WHERE nr = $nr AND begun = 0".exec() catch { e => fail store.broken(e) }
+    n == 1
+}
+
+priv fn number_in(s: StartRow, reflex_run: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let nr = s.nr
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } {
+        if store.find<DutyRun>(s.run_sid)? is .Some(r) {
+            let x = r.clone()
+            x.reflex_run = reflex_run.clone()
+            let _ = store.set<DutyRun>(x)?
+        }
+        let _ = sql"DELETE FROM agent_start WHERE nr = $nr".exec()?
+    } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+}
+
+/// So long a start may be on its way.
+priv const LATE_S: i64 = 30
+
+/// How long ago the run was made.
+priv fn age_of(r: DutyRun) -> i64 needs { std.sys.Clock } { agent.now().secs - (std.num.parse_u64(r.created_at ?? "0") catch { std.Malformed { .. } => 0, std.Overflow { .. } => 0 }).to_i64() }
+
+/// Never the same for two starts: the numbers of runs begin again when our data is new.
+priv fn label_of(d: Duty, r: DutyRun, after_yes: bool) -> str { "${agent.NAME} ${d.name} ${r.sid ?? ""} ${r.created_at ?? ""}${if after_yes { " after a yes" } else { "" }}" }
+
+priv fn not_begun(s: StartRow) needs { sql.Db } fails { rpcbin.Fault } {
+    let nr = s.nr
+    let _ = sql"UPDATE agent_start SET begun = 0 WHERE nr = $nr".exec() catch { e => fail store.broken(e) }
+}
+
+/// One flow that waits to be started.
+priv fn start_one(s: StartRow) needs { Flows, sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    if s.flow == "stop" {
+        // Away: again in the next round. Any other answer means that it does not run any more.
+        if (try Flows.stop(s.inputs)) is .Err(f) && f.status == 8 { fail f }
+        let nr = s.nr
+        let _ = sql"DELETE FROM agent_start WHERE nr = $nr".exec() catch { e => fail store.broken(e) }
+        return
+    }
+    let .Some(r) = store.find<DutyRun>(s.run_sid)? else { return }
+    if r.state != .Running { return }
+    let d = store.get<Duty>(r.duty_sid)?
+    let label = label_of(d, r, s.after_yes != 0)
+    if s.begun != 0 {
+        // It was begun and no answer came: one of the two was stopped. hero_reflex writes a run down before its first
+        // step, so it knows. The start itself gets half a minute to arrive there.
+        if Flows.started_as(label)? is .Some(run) { return number_in(s, run)? }
+        if agent.now().secs - s.begun < LATE_S { return }
+        return not_begun(s)?
+    }
+    // One that waits for the run before.
+    for o in runs_of(r.duty_sid)? { if (rpcbin.number_of(o.sid ?? "") ?? 0) < (rpcbin.number_of(s.run_sid) ?? 0) && o.state == .Running { return } }
+    let e = store.get<agent.staff.Employee>(d.employee_sid)?
+    if e.state != .Working { return close(s.run_sid, .Refused, "${e.name} does not work now")? }
+    // Everything once more: the flow and the rights can have changed. This also asks if hero_reflex is there at all.
+    let calls = Flows.calls_of(s.flow) catch {
+        rpcbin.Fault { status, text, .. } => {
+            // Nothing was started, so waiting for it is safe.
+            if status == 8 && age_of(r) < 900 { return }
+            return close(s.run_sid, .Failed, text)?
+        },
+    }
+    if too_far(e.rights, calls, s.after_yes != 0) is .Some(why) { return close(s.run_sid, .Refused, why)? }
+    if !begin(s)? { return }
+    match try Flows.start(s.flow, s.inputs, label, calls) {
+        .Ok(run) => number_in(s, run)?,
+        .Err(f) => {
+            if is_lost(f) { return }
+            // Refused, so nothing ran. Just after a start hero_reflex does not know its services yet: it gets two minutes.
+            if age_of(r) < 120 { return not_begun(s)? }
+            close(s.run_sid, .Failed, f.text)?
+        },
+    }
+}
+
+/// How a run stands that was started.
+priv fn look_at(r: DutyRun) needs { Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let d = store.get<Duty>(r.duty_sid)?
+    let e = store.get<agent.staff.Employee>(d.employee_sid)?
+    let sid = (r.sid ?? "").clone()
+    let begun = std.num.parse_u64(r.updated_at ?? "0") catch { std.Malformed { .. } => 0, std.Overflow { .. } => 0 }
+    let stop = ""
+    if e.state != .Working { stop = "${e.name} was paused" }
+    else if agent.now().secs - begun.to_i64() > d.max_minutes.to_i64() * 60 { stop = "limit: ${d.max_minutes} minutes" }
+    else if spent_on(sid)? >= d.max_usd { stop = "limit: ${agent.audit.usd(d.max_usd)} for one run" }
+    if !stop.is_empty() {
+        // What cannot be stopped is said, not hidden.
+        if (try Flows.stop(r.reflex_run)) is .Err(f) { stop.push(". The flow ${r.reflex_run} could not be stopped: ${f.text}") }
+        for t in store.having<agent.work.Task>([store.word_cell("source_sid", sid)])? { if t.source == .Duty && !agent.work.is_over(t.state) { let _ = agent.work.end(t.sid ?? "", .Stopped, "", stop, .None)? } }
+        return close(sid, .Failed, stop)?
+    }
+    match Flows.state(r.reflex_run)? {
+        .Busy => (),
+        // It ends its run itself with `duty_end`, or asks a person. One that does neither ran to its end.
+        .Good => if store.get<DutyRun>(sid)?.state == .Running { close(sid, .Good, "the flow ran to its end")? },
+        .Failed { why } => close(sid, .Failed, why)?,
+        .Lost { why } => close(sid, .Failed, why)?,
+    }
+}
+
+/// A moment that went by, although nobody said that the duty is due.
+priv fn catch_up(d: Duty, missed: i64) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let now = agent.now().secs
+    let all: Vec<i64> = [missed]
+    while next_due(d.cron, d.zone, all[all.len() - 1])? is .Some(t) { if t > now || all.len() >= 1000 { break }; all.push(t) }
+    let last = all[all.len() - 1]
+    match d.catch_up {
+        .None => {
+            let r = store.put<DutyRun>(DutyRun { duty_sid: (d.sid ?? "").clone(), key: "${d.sid ?? ""}/$last", due_at: rpcbin.Time { secs: last }, state: .Running, proposal_sid: "" })?
+            let _ = finish(r, .Skipped, "this Hero was off at that moment")?
+        },
+        .Last => { let _ = fire(d, last, "")? },
+        // One after the other, the next one when this is done.
+        .All => { let _ = fire(d, missed, "")?; wind(d, missed)?; return },
+    }
+    wind(store.get<Duty>(d.sid ?? "")?, now)?
+}
+
+priv fn wound(c: ClockRow) needs { Flows, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let now = agent.now().secs
+    let sid = c.duty_sid.clone()
+    if c.told == 2 {
+        Flows.drop_moment(sid)?
+        let _ = sql"DELETE FROM agent_clock WHERE duty_sid = $sid AND told = 2".exec() catch { e => fail store.broken(e) }
+        return
+    }
+    if c.told == 0 && c.next > now {
+        Flows.set_moment(sid, c.next)?
+        let next = c.next
+        let _ = sql"UPDATE agent_clock SET told = 1 WHERE duty_sid = $sid AND next = $next".exec() catch { e => fail store.broken(e) }
+        return
+    }
+    if now < c.next + GRACE_S { return }
+    try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } {
+        match store.find<Duty>(sid)? {
+            .Some(d) => if d.enabled {
+                let is_busy = false
+                for r in runs_of(sid)? { if r.state == .Running { is_busy = true } }
+                if !(is_busy && d.catch_up == .All) { catch_up(d, c.next)? }
+            } else { clock_off(sid)? },
+            .None => clock_off(sid)?,
+        }
+    } }? } catch {
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        e => fail store.broken(e),
+    }
+}
+
+/// One round of everything, and what went wrong. Trouble with one does not stop the others.
+pub fn round() -> Vec<str> needs { Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let out: Vec<str> = []
+    for s in starts()? { if (try start_one(s)) is .Err(f) { out.push("run ${s.run_sid}: ${f.text}") } }
+    for r in store.having<DutyRun>([store.word_cell("state", "running")])? { if !r.reflex_run.is_empty() && (try look_at(r)) is .Err(f) { out.push("run ${r.sid ?? ""}: ${f.text}") } }
+    let clocks: Vec<ClockRow> = sql"SELECT duty_sid, next, told FROM agent_clock".query_as<ClockRow>() catch { e => fail store.broken(e) }
+    for c in clocks { if (try wound(c)) is .Err(f) { out.push("duty ${c.duty_sid}: ${f.text}") } }
+    out
+}
+
+/// Says each trouble once, not each second.
+pub fn keep_duties() needs { Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+    let last = ""
+    while (try std.tasks.sleep(std.time.seconds(1))) is .Ok(_) {
+        let now = match try round() { .Ok(all) => std.text.join(all, "; "), .Err(f) => f.text.clone() }
+        if now != last && !now.is_empty() { std.sys.Stdio.eprintln("duties: $now") }
+        last = now
+    }
+}

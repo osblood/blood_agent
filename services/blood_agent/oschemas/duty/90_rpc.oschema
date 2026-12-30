@@ -24,6 +24,10 @@ service DutyApi {
   version:     "0.1.0"
   description: "Recurring work of employees. hero_reflex has the clock and runs the flow; this says if, as whom, and what came of it."
 
+  duty_give(duty: Duty)            -> Duty                  # manager; makes or changes it, and switches it off
+  duty_drop(duty_sid: str)         -> bool                  # manager; its runs stay, to read
+  duty_mine()                      -> [Duty] @readonly      # of the employees of the caller
+  duty_runs(duty_sid: str)         -> [DutyRun] @readonly   # newest first, at most 100
   duty_arm(duty_sid: str)          -> Duty                  # checks the flow against the rights, then makes the schedule
   duty_disarm(duty_sid: str)       -> Duty
   duty_fire(req: DutyFire)         -> DutyRun               # called by blood_agent/flows/duty_start; ASYNC→duty_run_get

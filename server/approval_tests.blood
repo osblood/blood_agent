@@ -40,7 +40,7 @@ priv fn as_person(key: str) -> rpcbin.SessionInfo { rpcbin.SessionInfo { rpc_ses
 
 priv fn decides(who: str, p: str, yes: bool, args: str) -> agent.approval.Proposal needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     provide { rpcbin.Caller.Is(as_person(who)), rpcbin.Live.Nobody } {
-        provide { agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: p.clone(), yes, note: "because", args: args.clone() })? }
+        provide { agent.duty.Flows.Fixed, agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: p.clone(), yes, note: "because", args: args.clone() })? }
     }
 }
 
@@ -254,7 +254,7 @@ priv fn case_7(world: std.sync.Mutex<World>) needs { sql.Db, store.Place, std.sy
 }
 
 priv fn gives(who: str, r: agent.approval.Rule) -> agent.approval.Rule needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
-    provide { rpcbin.Caller.Is(as_person(who)), rpcbin.Live.Nobody } { provide { agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.rule_give(r)? } }
+    provide { rpcbin.Caller.Is(as_person(who)), rpcbin.Live.Nobody } { provide { agent.duty.Flows.Fixed, agent.approval.ApprovalApi.Live } { agent.approval.ApprovalApi.rule_give(r)? } }
 }
 
 test "a line of the log that was changed or taken out is found" {

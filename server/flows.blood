@@ -1,0 +1,150 @@
+/// hero_reflex, as far as duties need it: which calls are in a flow, start it, and ask how it stands.
+///
+/// What a flow may call goes along with each start, and hero_reflex refuses the rest before anything runs. It needs both
+/// lists: a service that is not named in the list of methods stays open.
+namespace agent.duty
+
+pub enum FlowState { Busy, Good, Failed { why: str }, Lost { why: str } }
+
+pub shareable service Flows {
+    /// `<service>.<domain>.<method>` of each call in a flow, also in its smallest part.
+    fn calls_of(flow: str) -> Vec<str> fails { rpcbin.Fault }
+    /// Starts it, and gives its number. [[is_lost]] says of a failure whether it may have begun all the same.
+    fn start(flow: str, inputs: str, label: str, calls: Vec<str>) -> str fails { rpcbin.Fault }
+    /// The run with this label, which each start has for itself.
+    fn started_as(label: str) -> Option<str> fails { rpcbin.Fault }
+    fn state(run: str) -> FlowState fails { rpcbin.Fault }
+    fn stop(run: str) fails { rpcbin.Fault }
+    /// Sets the clock for one moment of a duty; there is one for each duty.
+    fn set_moment(duty: str, at: i64) fails { rpcbin.Fault }
+    fn drop_moment(duty: str) fails { rpcbin.Fault }
+}
+
+/// No answer came, so nobody knows whether it was done. Every other failure is an answer.
+pub fn is_lost(f: rpcbin.Fault) -> bool { f.code == -32058 || f.code == -32059 }
+
+priv const STARTER: str = "blood_agent_duty_start"
+priv fn moment_of(duty: str) -> str { "blood_agent.$duty" }
+
+/// All calls in the JSON form of a flow. A part that is not in the same file is refused: it could change by itself.
+pub fn calls_in(json: str) -> Vec<str> fails { rpcbin.Fault } {
+    let v = std.json.Value.parse(json) catch { std.json.Bad { .. } => fail store.refused("flow: it cannot be read") }
+    let out = Set.new<str>()
+    let bodies = Set.new<str>()
+    let parts = Set.new<str>()
+    walk_flow(v, mut out, mut bodies, mut parts)?
+    for b in bodies.items() { if !parts.contains(b) { fail store.refused("flow: it uses the flow $b, that lies somewhere else. Put it in the same file") } }
+    let all = [c.clone() for c in out.items()]
+    all.sort()
+    all
+}
+
+priv fn walk_flow(v: std.json.Value, mut calls: Set<str>, mut bodies: Set<str>, mut parts: Set<str>) fails { rpcbin.Fault } {
+    if v.get_first_view("steps") is .Some(steps) {
+        for i in 0..steps.len() {
+            let .Some(s) = steps.at_view(i) else { continue }
+            let call = text_at(s, "call")
+            if !call.is_empty() {
+                let names = call.split("/")
+                // With a node in front it goes to another Hero.
+                if names.len() != 3 || !text_at(s, "node").is_empty() { fail store.refused("flow: $call goes to another Hero") }
+                let _ = calls.insert(std.text.join(names, "."))
+            }
+            let body = text_at(s, "body")
+            if !body.is_empty() { let _ = bodies.insert(body) }
+        }
+    }
+    if v.get_first_view("subflows") is .Some(more) {
+        for i in 0..more.len() { if more.at_view(i) is .Some(f) { let _ = parts.insert(text_at(f, "name")); walk_flow(f, mut calls, mut bodies, mut parts)? } }
+    }
+}
+
+priv fn text_at(v: std.json.Value, name: str) -> str { match v.get_first_view(name) { .Some(x) => x.as_str() ?? "", .None => "" } }
+
+/// The text of a flow, out of the program that carries it. A stored flow is refused: somebody could change it after the
+/// manager looked.
+priv fn text_of(flow: str) -> str needs { agent.Home, std.sys.Net } fails { rpcbin.Fault } {
+    let p = flow.split("/")
+    if p.len() != 3 || p[1] != "flows" { fail store.refused("flow: <service>/flows/<name>, one that a program carries") }
+    if p[0].contains("..") || p[0].is_empty() { fail store.refused("flow: <service>/flows/<name>") }
+    let there = agent.open_at(p[0], agent.BOX)?
+    defer agent.close_at(there)
+    let hash = rpcbin.ask_meta(there.path, 0)?
+    let packed = rpcbin.ask_meta(there.path, 2)?
+    let files = rpcbin.unpack_meta(packed, hash) catch { rpcbin.BadMeta { what } => fail store.refused("flow: ${p[0]}: $what") }
+    let want = "services/${p[0]}/flows/${p[2]}/${p[2]}.hflow"
+    for f in files { if f.path == want { return std.text.from_utf8_lossy(f.data) } }
+    fail store.refused("flow: ${p[0]} has no flow ${p[2]}")
+}
+
+pub layer Flows.Live: Flows needs { agent.Home, std.sys.Net } {
+    fn calls_of(flow: str) -> Vec<str> fails { rpcbin.Fault } {
+        let peer = agent.open_at("hero_reflex", agent.BOX)?
+        defer agent.close_at(peer)
+        let text = text_of(flow)?
+        let r = provide { reflex.DefineCalls.Remote(peer) } { reflex.DefineCalls.flow_convert(reflex.FlowConvertArgs { r#from: .Hflow, to: .Json, content: text })? }
+        if !r.errors.is_empty() { fail store.refused("flow: ${r.errors[0]}") }
+        calls_in(r.content)?
+    }
+
+    fn start(flow: str, inputs: str, label: str, calls: Vec<str>) -> str fails { rpcbin.Fault } {
+        let services = Set.new<str>()
+        for c in calls { let _ = services.insert(c.split(".")[0].clone()) }
+        // An empty list would mean: everything.
+        if services.is_empty() { fail store.refused("flow: there is no call in it") }
+        let peer = agent.open_at("hero_reflex", agent.BOX)?
+        defer agent.close_at(peer)
+        let r = provide { reflex.RunCalls.Remote(peer) } {
+            reflex.RunCalls.run_flow(reflex.RunFlowArgs { flow_sid: flow.clone(), inputs: inputs.clone(), label: label.clone(), allow_services: .Some([s.clone() for s in services.items()]), allow_methods: .Some([c.replace(".", "/") for c in calls]) })?
+        }
+        if !r.started { fail store.refused("hero_reflex did not start it: ${agent.cut(std.text.join(r.errors, "; "), 600)}") }
+        r.run_sid.clone()
+    }
+
+    fn started_as(label: str) -> Option<str> fails { rpcbin.Fault } {
+        let peer = agent.open_at("hero_reflex", agent.BOX)?
+        defer agent.close_at(peer)
+        let all = provide { reflex.RunCalls.Remote(peer) } { reflex.RunCalls.run_find(.Some(reflex.RunFindParams { label: .Some(rpcbin.TextFilter { op: .Eq, value: .Some(.One { text: label.clone() }) }) }))? }
+        if all.is_empty() { .None } else { .Some(all[0].clone()) }
+    }
+
+    fn state(run: str) -> FlowState fails { rpcbin.Fault } {
+        let peer = agent.open_at("hero_reflex", agent.BOX)?
+        defer agent.close_at(peer)
+        let r = provide { reflex.RunCalls.Remote(peer) } { reflex.RunCalls.run_inspect(run)?.run.clone() }
+        let why = match r.error { .Some(e) => "${r.failed_step}: ${e.message}", .None => r.failed_step.clone() }
+        match r.status {
+            .Queued | .Running | .Cancelling => .Busy,
+            .Succeeded => .Good,
+            .Unknown => .Lost { why: "hero_reflex was stopped in the middle of a call, and nobody knows whether it was done ($why)" },
+            .Failed => .Failed { why },
+            .Cancelled => .Failed { why: "it was stopped" },
+        }
+    }
+
+    fn stop(run: str) fails { rpcbin.Fault } {
+        let peer = agent.open_at("hero_reflex", agent.BOX)?
+        defer agent.close_at(peer)
+        let _ = provide { reflex.RunCalls.Remote(peer) } { reflex.RunCalls.run_cancel(run)? }
+    }
+
+    fn set_moment(duty: str, at: i64) fails { rpcbin.Fault } {
+        let peer = agent.open_at("hero_reflex", agent.BOX)?
+        defer agent.close_at(peer)
+        // Its schedule takes only a flow that it keeps itself, so ours goes there first, under our name. The same text is
+        // no new revision. Whoever changes it there gains nothing: `duty_fire` looks at the moment and the rights itself.
+        let text = text_of("${agent.NAME}/flows/duty_start")?.replace("flow duty_start ", "flow $STARTER ")
+        let r = provide { reflex.DefineCalls.Remote(peer) } { reflex.DefineCalls.flow_import(reflex.FlowImportArgs { format: .Hflow, content: text, overwrite: true, note: "" })? }
+        if !r.errors.is_empty() { fail store.refused("hero_reflex does not take $STARTER: ${r.errors[0]}") }
+        let policy = reflex.SchedulePolicy { cron: minute_of(at), start_time: rpcbin.Time { secs: at - 120 }, end_time: rpcbin.Time { secs: at + 3600 } }
+        let _ = provide { reflex.ScheduleCalls.Remote(peer) } {
+            reflex.ScheduleCalls.schedule_save(reflex.ScheduleSaveArgs { name: moment_of(duty), flow: STARTER, inputs: "{\"duty\":${std.json.encode(duty)},\"due_at\":$at}", policy, enabled: .Some(true), tags: .Some([agent.NAME]) })?
+        }
+    }
+
+    fn drop_moment(duty: str) fails { rpcbin.Fault } {
+        let peer = agent.open_at("hero_reflex", agent.BOX)?
+        defer agent.close_at(peer)
+        let _ = provide { reflex.ScheduleCalls.Remote(peer) } { reflex.ScheduleCalls.schedule_remove(moment_of(duty))? }
+    }
+}

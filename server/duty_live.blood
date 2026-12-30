@@ -1,11 +1,313 @@
-/// What the domain `duty` does. This file is yours: `oschema` made it once, and never writes it again.
+/// Duties: work that comes back. hero_reflex has the clock and runs the flow; here is decided whether it may run now, as
+/// whom and for how much, and what came of it.
+///
+/// Nothing is started inside a call. A call writes a row, and [[keep_duties]] does the rest: so a flow is begun at most
+/// once, also when this program is killed in between.
 namespace agent.duty
 
-pub layer DutyApi.Live: DutyApi {
-    fn duty_arm(duty_sid: str) -> Duty fails { rpcbin.Fault } { rpcbin.not_made("duty_arm")? }
-    fn duty_disarm(duty_sid: str) -> Duty fails { rpcbin.Fault } { rpcbin.not_made("duty_disarm")? }
-    fn duty_fire(req: DutyFire) -> DutyRun fails { rpcbin.Fault } { rpcbin.not_made("duty_fire")? }
+priv const OWN_TABLES: str = "
+CREATE TABLE IF NOT EXISTS agent_clock (duty_sid TEXT PRIMARY KEY, next INTEGER NOT NULL, told INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_start (nr INTEGER PRIMARY KEY, run_sid TEXT NOT NULL, flow TEXT NOT NULL, inputs TEXT NOT NULL, after_yes INTEGER NOT NULL, begun INTEGER NOT NULL);
+"
+pub fn make_clock_tables() needs { sql.Db } fails { rpcbin.Fault } { sql.exec_script(OWN_TABLES) catch { e => fail store.broken(e) } }
+
+/// What a flow calls here to do its own work. These have no effect outside, or go through the gate by themselves.
+priv const ITS_OWN: [str; 8] = ["blood_agent.work.task_start", "blood_agent.work.task_wait", "blood_agent.duty.duty_end", "blood_agent.approval.proposal_open", "blood_agent.change.change_get", "blood_agent.change.change_make", "blood_agent.change.change_prove", "blood_agent.workspace.workspace_open"]
+
+priv fn is_its_own(call: str) -> bool { for o in ITS_OWN { if o == call { return true } }; false }
+
+/// Why this flow may not run for this employee, or nothing. What goes to others may only stand in a flow that a yes starts.
+pub fn too_far(rights: Vec<agent.persona.Right>, calls: Vec<str>, after_yes: bool) -> Option<str> {
+    for c in calls {
+        if is_its_own(c) { continue }
+        if c.starts_with("${agent.NAME}.") && !(after_yes && c == "blood_agent.change.change_publish") { return .Some("the flow calls $c, and no flow may") }
+        let known = agent.method_of(c)
+        let least = match known { .Some(m) => m.effect, .None => gate.Effect.Read }
+        let .Some(r) = gate.right_for(agent.rights_of(rights), c, least) else { return .Some("no right covers $c") }
+        // Of a method that we do not know, only a right that names it says what it does.
+        if known is .None && r.method.contains("*") { return .Some("no right names $c, and a star is not enough for it") }
+        if !after_yes && r.effect != .Read && r.effect != .WriteOwn { return .Some("$c has an effect on others. It belongs in a second flow, that starts after a yes (proposal_open)") }
+        if r.effect == .Destroy { return .Some("$c cannot be undone: no flow may do it") }
+    }
+    .None
+}
+
+priv fn same(e: sql.Error) -> rpcbin.Fault { store.broken(e) }
+
+priv fn duty_named(name: str) -> Duty needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    for d in store.all<Duty>()? { if (d.sid ?? "") == name || d.name == name { return d.clone() } }
+    fail agent.missing("there is no duty $name")
+}
+
+/// The duties of the employees that somebody manages.
+priv fn duties_of(who: str) -> Vec<Duty> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let out: Vec<Duty> = []
+    for d in store.all<Duty>()? { if store.find<agent.staff.Employee>(d.employee_sid)? is .Some(e) && (who == agent.BOX || e.reports_to == who || e.deputy == who) { out.push(d.clone()) } }
+    out
+}
+
+/// A duty that the caller may change.
+priv fn own(name: str) -> (Duty, agent.staff.Employee) needs { rpcbin.Caller, sql.Db, store.Place } fails { rpcbin.Fault } {
+    let d = duty_named(name)?
+    let e = agent.staff.managed(d.employee_sid, false)?
+    (d, e)
+}
+
+pub fn runs_of(duty_sid: str) -> Vec<DutyRun> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let all = store.having<DutyRun>([store.word_cell("duty_sid", duty_sid)])?
+    all.sort_by() { a, b => (rpcbin.number_of(b.sid ?? "") ?? 0).cmp(rpcbin.number_of(a.sid ?? "") ?? 0) }
+    all
+}
+
+/// The loop takes it away in hero_reflex too, when that answers.
+priv fn clock_off(duty_sid: str) needs { sql.Db } fails { rpcbin.Fault } { let _ = sql"UPDATE agent_clock SET next = 0, told = 2 WHERE duty_sid = $duty_sid".exec() catch { e => fail same(e) } }
+
+priv fn clock_on(duty_sid: str, next: i64) needs { sql.Db } fails { rpcbin.Fault } {
+    let _ = sql"INSERT INTO agent_clock (duty_sid, next, told) VALUES ($duty_sid, $next, 0) ON CONFLICT (duty_sid) DO UPDATE SET next = $next, told = 0".exec() catch { e => fail same(e) }
+}
+
+/// Sets the clock for the first moment after `after`.
+priv fn wind(d: Duty, after: i64) needs { sql.Db, std.sys.Fs } fails { rpcbin.Fault } {
+    if d.start != .Clock { return }
+    match next_due(d.cron, d.zone, after)? { .Some(at) => clock_on(d.sid ?? "", at)?, .None => clock_off(d.sid ?? "")? }
+}
+
+/// Puts a flow in the row of what must be started.
+priv fn line_up(run_sid: str, flow: str, inputs: str, after_yes: bool) needs { sql.Db } fails { rpcbin.Fault } {
+    let y: i64 = if after_yes { 1 } else { 0 }
+    let _ = sql"INSERT INTO agent_start (run_sid, flow, inputs, after_yes, begun) VALUES ($run_sid, $flow, $inputs, $y, 0)".exec() catch { e => fail same(e) }
+}
+
+pub fn spent_on(run_sid: str) -> f64 needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let sum = 0.0
+    for t in store.having<agent.work.Task>([store.word_cell("source_sid", run_sid)])? { if t.source == .Duty { sum += t.spent_usd } }
+    sum
+}
+
+/// Ends a run, counts failures, and pauses a duty that fails again and again. In the transaction of the caller.
+priv fn finish(r: DutyRun, state: RunState, why: str) -> DutyRun needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let x = r.clone()
+    let sid = (r.sid ?? "").clone()
+    x.state = state
+    x.why = agent.cut(why, 2000)
+    x.cost_usd = spent_on(sid)?
+    x.ended_at = .Some(agent.now())
+    let done = store.put<DutyRun>(x)?
+    let _ = sql"DELETE FROM agent_start WHERE run_sid = $sid".exec() catch { e => fail same(e) }
+    let .Some(d) = store.find<Duty>(r.duty_sid)? else { return done }
+    let e = store.get<agent.staff.Employee>(d.employee_sid)?
+    let tell = ""
+    match state {
+        .Good | .Nothing => {
+            d.failures = 0
+            if !x.mark.is_empty() { d.mark = x.mark.clone() }
+            if d.tell_good { tell = "${d.name}: ${store.word(state)}. $why" }
+            // Four times nothing: is it still worth it?
+            let last = runs_of(r.duty_sid)?
+            let empty: u64 = 0
+            for l in last { if l.state == .Nothing { empty += 1 } else { break } }
+            if empty > 0 && empty % 4 == 0 { tell = "${d.name}: nothing found, $empty times in a row. Does it still make sense? $why" }
+        },
+        .Failed => {
+            d.failures += 1
+            tell = "${d.name} failed: $why. It is not started again by itself."
+            if d.give_up > 0 && d.failures >= d.give_up {
+                d.enabled = false
+                clock_off(d.sid ?? "")?
+                tell = "$tell That was ${d.failures} times in a row, so the duty is switched off now."
+            }
+        },
+        .Refused => tell = "${d.name} was not started: $why",
+        _ => (),
+    }
+    let _ = store.set<Duty>(d)?
+    agent.audit.note(agent.audit.Noted { what: "duty: ${d.name} ${store.word(state)}", employee_sid: d.employee_sid.clone(), version_sid: e.version_sid.clone(), person: e.reports_to.clone(), by: "run $sid" })?
+    if !tell.is_empty() { agent.chat.tell(if d.tell.is_empty() { e.reports_to } else { d.tell }, e, tell)? }
+    done
+}
+
+priv fn over_budget(e: agent.staff.Employee) -> Option<str> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let (day, month) = agent.audit.spent_by(e.sid ?? "")?
+    agent.audit.no_money(0.0, 1.0, day, month, e.limits)
+}
+
+/// Why it may not run now: the state for the row, and the words.
+priv fn hindered(d: Duty, e: agent.staff.Employee, due: i64) -> Option<(RunState, str)> needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    if e.state != .Working { return .Some((.Refused, "${e.name} does not work now")) }
+    if !is_at_work(e.hours, agent.now().secs)? { return .Some((.Skipped, "it is outside the hours of ${e.name}")) }
+    if over_budget(e)? is .Some(why) { return .Some((.Refused, why)) }
+    .None
+}
+
+/// One time that a duty is due. The same moment twice is one run.
+priv fn fire(d: Duty, due: i64, event: str) -> DutyRun needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
+    let sid = (d.sid ?? "").clone()
+    let key = if event.is_empty() { "$sid/$due" } else { "$sid/$event" }
+    for r in store.having<DutyRun>([store.word_cell("key", key)])? { return r.clone() }
+    let e = store.get<agent.staff.Employee>(d.employee_sid)?
+    let r = store.put<DutyRun>(DutyRun { duty_sid: sid.clone(), key, due_at: rpcbin.Time { secs: due }, state: .Running, proposal_sid: "" })?
+    let run_sid = (r.sid ?? "").clone()
+    if hindered(d, e, due)? is .Some((state, why)) { return finish(r, state, why)? }
+    let is_queued = false
+    for o in runs_of(sid)? {
+        if (o.sid ?? "") == run_sid || o.state != .Running { continue }
+        match d.overlap {
+            .Skip => return finish(r, .Skipped, "the run before is still busy")?,
+            .Queue => { if is_queued { return finish(r, .Skipped, "one waits already for the run before")? }; is_queued = o.reflex_run.is_empty() },
+            .Replace => {
+                let _ = finish(o, .Skipped, "the next run took its place")?
+                if !o.reflex_run.is_empty() { line_up(o.sid ?? "", "stop", o.reflex_run, false)? }
+            },
+        }
+    }
+    let inputs = d.inputs.clone()
+    for (k, v) in [("duty_run", run_sid.clone()), ("employee", d.employee_sid.clone()), ("since", d.mark.clone()), ("today", day_in(d.zone, due)?)] { inputs.insert(k.clone(), v.clone()) }
+    line_up(run_sid, d.flow, std.json.encode(inputs), false)?
+    r
+}
+
+/// The run of a flow that calls us, when it still runs.
+pub fn busy_run(run_sid: str) -> (DutyRun, Duty) needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let r = store.get<DutyRun>(run_sid)?
+    if r.state != .Running { fail store.refused("duty_run: it is over: ${store.word(r.state)}") }
+    (r, store.get<Duty>(r.duty_sid)?)
+}
+
+/// The flow asked a person: the run waits, and nothing of it is in memory. In the transaction of the caller.
+pub fn waits(run_sid: str, proposal_sid: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let r = store.get<DutyRun>(run_sid)?
+    r.state = .Waiting
+    r.proposal_sid = proposal_sid.clone()
+    let _ = store.set<DutyRun>(r)?
+}
+
+/// A person answered. A yes starts the next flow; a no is a good end, and the mark stays where it was.
+pub fn heard(p: agent.approval.Proposal, is_yes: bool, why: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let .Some(r) = store.find<DutyRun>(p.duty_run)? else { return }
+    if r.state != .Waiting || r.proposal_sid != (p.sid ?? "") { return }
+    if !is_yes { let _ = finish(r, .Nothing, why)?; return }
+    r.state = .Running
+    r.reflex_run = ""
+    let x = store.put<DutyRun>(r)?
+    line_up(x.sid ?? "", p.flow, p.flow_inputs, true)?
+}
+
+pub layer DutyApi.Live: DutyApi needs { rpcbin.Caller, Flows, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } {
+    fn duty_give(duty: Duty) -> Duty fails { rpcbin.Fault } {
+        let e = agent.staff.managed(duty.employee_sid, false)?
+        let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+        let d = duty.clone()
+        let .Some(s) = agent.work.skill_of(v, d.skill) else { fail store.refused("skill: ${e.name} does not have it") }
+        // What is not said comes from the skill and the employee.
+        if d.flow.is_empty() { d.flow = s.flow.clone() }
+        if d.flow.is_empty() { fail store.refused("flow: the skill ${d.skill} has none") }
+        if d.zone.is_empty() { d.zone = e.hours.zone.clone() }
+        if d.max_usd == 0.0 { d.max_usd = e.limits.task_usd }
+        if d.name.is_empty() { fail store.refused("name: a-z, 0-9 and _") }
+        for c in d.name.chars() { if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') { fail store.refused("name: a-z, 0-9 and _") } }
+        if d.start == .Event { fail store.refused("start: an event is not made yet") }
+        if d.start == .Clock { if next_due(d.cron, d.zone, agent.now().secs)? is .None { fail store.refused("cron: this moment never comes") } } else { let _ = zone_of(d.zone)? }
+        if d.max_minutes == 0 || d.max_minutes > 1440 { fail store.refused("max_minutes: 1 to 1440") }
+        if !(d.max_usd > 0.0) || d.max_usd > e.limits.day_usd { fail store.refused("max_usd: above 0, and at most the ${agent.audit.usd(e.limits.day_usd)} of a day") }
+        for k in ["duty_run", "employee", "since", "today"] { if d.inputs.contains(k) { fail store.refused("inputs: $k is filled in for each run") } }
+        for o in store.all<Duty>()? { if o.name == d.name && (o.sid ?? "") != (d.sid ?? "") { fail store.refused("name: there is a duty ${d.name} already") } }
+        d.enabled = false
+        d.schedule_sid = ""
+        if d.sid is .Some(sid) && !sid.is_empty() {
+            let (old, _) = own(sid)?
+            d.failures = old.failures
+            d.mark = old.mark.clone()
+            clock_off(sid)?
+        } else { d.failures = 0 }
+        let done = store.put<Duty>(d)?
+        agent.audit.note(agent.audit.Noted { what: "duty: ${done.name} is written, and switched off", employee_sid: done.employee_sid.clone(), version_sid: e.version_sid.clone(), person: agent.person()?, by: "duty ${done.sid ?? ""}" })?
+        done
+    }
+
+    fn duty_drop(duty_sid: str) -> bool fails { rpcbin.Fault } {
+        let (d, _) = own(duty_sid)?
+        for r in runs_of(d.sid ?? "")? { if r.state == .Running || r.state == .Waiting { fail store.refused("a run is still busy: ${r.sid ?? ""}") } }
+        clock_off(d.sid ?? "")?
+        store.delete<Duty>(d.sid ?? "")?
+    }
+
+    fn duty_mine() -> std.Vec<Duty> fails { rpcbin.Fault } {
+        duties_of(agent.person()?)?
+    }
+
+    fn duty_runs(duty_sid: str) -> std.Vec<DutyRun> fails { rpcbin.Fault } {
+        let (d, _) = own(duty_sid)?
+        let out: Vec<DutyRun> = []
+        for r in runs_of(d.sid ?? "")? { if out.len() < 100 { out.push(r.clone()) } }
+        out
+    }
+
+    fn duty_arm(duty_sid: str) -> Duty fails { rpcbin.Fault } {
+        let (d, e) = own(duty_sid)?
+        if e.state != .Working { fail store.refused("${e.name} does not work now") }
+        let v = store.get<agent.persona.PersonaVersion>(e.version_sid)?
+        let .Some(s) = agent.work.skill_of(v, d.skill) else { fail store.refused("skill: ${e.name} does not have it") }
+        if agent.staff.stage_of(e, s) == .Observe { fail store.refused("${e.name} only observes in ${d.skill}. First: employee_stage") }
+        let calls = Flows.calls_of(d.flow)?
+        if too_far(e.rights, calls, false) is .Some(why) { fail store.refused("flow: $why") }
+        d.enabled = true
+        d.failures = 0
+        wind(d, agent.now().secs)?
+        let done = store.put<Duty>(d)?
+        agent.audit.note(agent.audit.Noted { what: "duty: ${d.name} is on, with ${std.text.join(calls, ", ")}", employee_sid: d.employee_sid.clone(), version_sid: e.version_sid.clone(), person: agent.person()?, by: "duty ${d.sid ?? ""}" })?
+        done
+    }
+
+    fn duty_disarm(duty_sid: str) -> Duty fails { rpcbin.Fault } {
+        let (d, _) = own(duty_sid)?
+        d.enabled = false
+        clock_off(d.sid ?? "")?
+        store.put<Duty>(d)?
+    }
+
+    fn duty_fire(req: DutyFire) -> DutyRun fails { rpcbin.Fault } {
+        let d = duty_named(req.duty)?
+        if !req.event.is_empty() { fail store.refused("event: not made yet") }
+        let now = agent.now().secs
+        if req.due_at.secs == 0 {
+            let (mine, _) = own(req.duty)?
+            if !mine.enabled { fail store.refused("the duty is switched off: first duty_arm") }
+            return fire(mine, now, "")?
+        }
+        // The clock. It says a moment, and we look whether that is one.
+        if agent.person()? != agent.BOX { fail agent.not_allowed("due_at: only the clock says this") }
+        let due = req.due_at.secs
+        if due > now + 60 || next_due(d.cron, d.zone, due - 1)? != .Some(due) { fail store.refused("due_at: ${d.name} is not due then") }
+        if !d.enabled { fail store.refused("the duty is switched off") }
+        let r = fire(d, due, "")?
+        let after = store.get<Duty>(d.sid ?? "")?
+        if after.enabled { wind(after, std.num.max(due, now))? }
+        r
+    }
+
     fn duty_try(duty_sid: str) -> DutyRun fails { rpcbin.Fault } { rpcbin.not_made("duty_try")? }
-    fn duty_end(req: DutyEnd) -> DutyRun fails { rpcbin.Fault } { rpcbin.not_made("duty_end")? }
-    fn duty_due(days: u32) -> std.Vec<DutyRun> fails { rpcbin.Fault } { rpcbin.not_made("duty_due")? }
+
+    fn duty_end(req: DutyEnd) -> DutyRun fails { rpcbin.Fault } {
+        if agent.person()? != agent.BOX { fail agent.not_allowed("duty_end: only a flow of the duty") }
+        let (r, _) = busy_run(req.duty_run)?
+        r.outputs = req.outputs.clone()
+        r.mark = req.mark.clone()
+        finish(r, if req.nothing { .Nothing } else { .Good }, req.why)?
+    }
+
+    fn duty_due(days: u32) -> std.Vec<DutyRun> fails { rpcbin.Fault } {
+        let until = agent.now().secs + std.num.min(days.to_i64(), 60) * 86_400
+        let out: Vec<DutyRun> = []
+        for d in duties_of(agent.person()?)? {
+            if !d.enabled || d.start != .Clock { continue }
+            let at = agent.now().secs
+            while next_due(d.cron, d.zone, at)? is .Some(t) {
+                if t > until || out.len() >= 500 { break }
+                at = t
+                out.push(DutyRun { duty_sid: (d.sid ?? "").clone(), key: "${d.sid ?? ""}/$t", due_at: rpcbin.Time { secs: t }, state: .Waiting, proposal_sid: "" })
+            }
+        }
+        out.sort_by() { a, b => a.due_at.secs.cmp(b.due_at.secs) }
+        out
+    }
 }

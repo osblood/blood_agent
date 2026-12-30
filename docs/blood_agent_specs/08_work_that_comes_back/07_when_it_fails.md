@@ -9,6 +9,7 @@
 | The flow takes too long | hero_reflex ends it at its `limits timeout` | the manager |
 | blood_agent restarts | tasks go on from their last step. A call of which the answer never came is `unknown` in the log, and is **not** made again if it had an effect | the manager, when it had an effect |
 | hero_reflex restarts | it goes on by itself, unless a call was under way that is not safe to repeat. Then the run is `unknown`. blood_agent sees that and does not start it again | the manager |
+| The answer to a start is lost | blood_agent asks for the run with the label of that start. Is it there, then it goes on with it. If hero_reflex does not know it after half a minute, it is started again | nobody |
 | The Hero was off on Monday | `catch_up`: one run, with the time it should have been | nobody |
 | The last run is still busy | `overlap`: skipped, with a row that says so | nobody |
 | Three failures in a row | the duty pauses itself | the manager |

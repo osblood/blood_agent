@@ -38,7 +38,7 @@ now = blood_agent.work.task_wait(req={task_sid=task_sid, wait_ms=20000u})
 ended = now.?ended.orValue(false)
 until ended
 result = blood_agent.work.task_wait(req={task_sid=task_sid, wait_ms=0u})
-    after ended
+    after ended_loop
     no retry
 good = validate (result.?ok.orValue(false) ? 'yes' : 'no: ' + result.?error.orValue('')) as 'yes'
 draft = blood_communicator.mail.mail_draft_save(req={answer_to_sid=sid, subject='Re: ' + mail.?subject.orValue(''), text=result.?answer.orValue(''), to=[mail.author]})

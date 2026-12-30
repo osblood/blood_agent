@@ -7,7 +7,7 @@ on_failure fail_fast
 # Name of the duty
 input duty: string
 # When it was due, seconds since 1970. blood_agent writes it when it sets the clock
-input due_at: int
+input due_at: u32
 
 run = blood_agent.duty.duty_fire(req={duty=duty, due_at=due_at, event=''})
     no retry

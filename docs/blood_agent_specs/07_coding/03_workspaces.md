@@ -14,7 +14,7 @@
 
 A worktree is quicker, but it shares `.git` with your checkout. What a command writes there, a hook or a setting, is run later by your own Git, outside the room. So a copy has its own `.git`. Cloning from the checkout on the same disk costs little: Git links the files.
 
-**This does not break our rule against worktrees and second clones.** That rule is about people and agents who leave copies behind. This copy is made and removed by the tool, never appears in `~/hero/code`, and nothing but a pull request comes out of it.
+**This does not break our rule against worktrees and second clones.** You decided so: that rule is about people and agents who leave copies behind. This copy is made and removed by the tool, never appears in `~/hero/code`, and nothing but a pull request comes out of it.
 
 It starts from the last commit of the branch at the Forge, not from your folder. What you have not committed is not in it, and it says so when your checkout has open changes.
 

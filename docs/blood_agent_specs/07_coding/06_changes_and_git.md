@@ -9,8 +9,8 @@
 | make | `change_make` | code outside the room. Commits what is in the workspace |
 | prove | `change_prove` | each command in a new room: once on a clean copy of the commit before, once on this one |
 | look | `change_files`, `change_diff` | everybody who may see the task |
-| ask | a proposal of the kind `change` | shows guarded paths first, then the proof, the review, the diff |
-| publish | `change_publish` | pushes the branch and opens a pull request |
+| ask, or not | a proposal of the kind `change` | shows guarded paths first, then the proof, the review, the diff. Nobody is asked when the change is proven, touches no guarded path, and the skill is at `act_report` |
+| publish | `change_publish` | pushes the branch and opens a pull request in the same repository. Its text names the issue |
 | or drop | `change_drop` | the branch goes, the row stays |
 
 **The coder has no Git of its own.** In the room it can read the history, and not write it. Commits are made by blood_agent, with the library in hero_system_sal, not with the program `git`: so no hook, no filter and no setting of the repository is run.

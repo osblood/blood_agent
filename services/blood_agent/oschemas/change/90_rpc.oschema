@@ -32,12 +32,12 @@ DiffReq = {
 
 service ChangeApi {
   version:     "0.1.0"
-  description: "Changes to code: commit them on a work branch, prove them, show them, and publish them after a yes."
+  description: "Changes to code: commit them on a work branch, prove them, show them, and publish them."
 
   change_make(req: ChangeReq)        -> Change                 # commits what is in the workspace; refused when nothing changed
   change_prove(req: ProveReq)        -> Change                 # SLOW; ASYNC→change_get
   change_files(change_sid: str)      -> [FileChange] @readonly
   change_diff(req: DiffReq)          -> str @readonly          # unified, max 4 MiB
-  change_publish(change_sid: str)    -> Change                 # pushes the work branch, never forced, and opens a pull request; needs a yes for exactly this commit
+  change_publish(change_sid: str)    -> Change                 # pushes the work branch, never forced, and opens a pull request in the same repository; needs a proposal at `yes` for exactly this commit
   change_drop(change_sid: str)       -> Change                 # the branch goes, the row stays
 }

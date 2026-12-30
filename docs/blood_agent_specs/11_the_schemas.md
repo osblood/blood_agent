@@ -24,7 +24,7 @@ The files are in `services/blood_agent/oschemas`: 12 domains, 21 stored types, 7
 - **There is no domain for tools.** `staff.tool_list` shows them for one skill of one employee; without those two, a list of tools says nothing.
 - **There is no type for a session.** Live work is a `Conversation` with a workspace, and its tasks have `live`.
 - **`Room` has no field for the network, a socket or a folder of the machine.** What cannot be written cannot be set wrongly.
-- **`after_outside` is there so that your answer to question 3 needs no other schema.**
+- **`after_outside` is for one right today:** the coder may open a pull request without a yes. A schema with a field for it shows who may do that, and who accepted it.
 - **`Step`, `Entry`, `Command` and `UndoPoint` are not stored types,** so there is no method that writes them. See [Security](09_security.md).
 - **Arguments of calls are text with JSON.** The schema language has no "any", and rightly so. Beside it stands the hash.
 - **`TaskResult` is flat and small.** It is what flows read, and each field costs a flow a check for "is it there".

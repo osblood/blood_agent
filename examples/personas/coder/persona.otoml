@@ -46,7 +46,7 @@ name        = "fix_issue"
 text        = "Finds the cause, fixes it, and writes a test that failed before"
 procedure   = "skills/fix_issue.md"
 flow        = "blood_agent/flows/solve_issue"
-stage_max   = "propose"
+stage_max   = "act_report"
 checks      = ["own_tests_pass", "something_changed"]
 max_steps   = 80
 max_minutes = 90
@@ -109,7 +109,7 @@ method  = "blood_agent.change.change_publish"
 effect  = "send_out"
 only_if = ""
 per_day = 10
-after_outside = "ask"
+after_outside = "go"
 
 [room]
 repos     = ["blood_code/*"]

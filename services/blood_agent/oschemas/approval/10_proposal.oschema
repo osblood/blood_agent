@@ -28,7 +28,7 @@ Proposal = {
   cost_usd:     f64                # expected; 0=none
   state:        ProposalState @index
   due_at:       otime              # after this: expired, which is a no
-  decided_by:   str
+  decided_by:   str                # user_key; "right"=nobody was asked, a right with after_outside=go covers it
   decided_at?:  otime
   note:         str                # of the person; goes to the employee
   result:       str                # what the call or the flow gave

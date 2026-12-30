@@ -27,7 +27,7 @@ For a **flow**, the gate works beforehand. `duty_arm` compares each method in th
 
 | Danger | What stops it |
 |---|---|
-| A page or mail gives orders | after reading it, each effect above `write_own` asks a person. In flows, the task that reads has no rights at all |
+| A page or mail gives orders | after reading it, each effect above `write_own` asks a person. One exception: a proven change as a [pull request in its own repository](14_open_questions.md). In flows, the task that reads has no rights at all |
 | A command reads keys and sends them away | in the room there are no keys and no network |
 | A command asks another service of this Hero to do it | no socket is in the room |
 | **Something outside runs what lies in the workspace**: a Git hook, a setting, an editor task, a link to a file elsewhere | our own code outside runs nothing from it, uses Git by a library, and follows no link. Guarded paths ask. The copy has its own `.git` |
@@ -50,7 +50,7 @@ For a **flow**, the gate works beforehand. `duty_arm` compares each method in th
 We say these because no design takes them away.
 
 1. **The code that it wrote leaves the room when you use it.** You run `make` in your own folder after a live session, or merge a pull request: then it runs as you. A diff of ten lines you can read; of a thousand you cannot. So: small changes, guarded paths first, and a person who merges.
-2. **The build farm runs it earlier.** A pushed branch is built there, and a build runs code. That is so for each colleague who pushes as well, but a colleague was not talked into it by an issue. By its manual, each builder has a token that can read our repositories, kept in its hero_router. **Whether the code in a build can reach it, we have not checked.** It should not.
+2. **The build farm runs it earlier.** A pushed branch is built there, and a build runs code. That is so for each colleague who pushes as well, but a colleague was not talked into it by an issue. By its manual, each builder has a token that can read our repositories, kept in its hero_router. **Whether the code in a build can reach it, we have not checked.** It must not, and we check it before a coder may push without a yes.
 3. **It can write what an attacker wants, in good code.** A review by a model can be talked around by the same text. The proof says only that the test is good.
 4. **A hole in the kernel** opens the room. For repositories of strangers, we want a virtual machine.
 5. **The company of the model reads the code.** Which model a role stands for is set in hero_router. For code that may not go outside, the role must stand for a model at home.

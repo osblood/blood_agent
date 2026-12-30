@@ -20,7 +20,7 @@ service ApprovalApi {
   version:     "0.1.0"
   description: "Questions to people: may I do this? Nothing happens until they say yes."
 
-  proposal_open(req: ProposalReq)       -> Proposal               # from a flow; the run may end, a yes starts the next flow
+  proposal_open(req: ProposalReq)       -> Proposal               # from a flow; the run may end, a yes starts the next flow. `yes` at once when nobody has to be asked
   proposal_decide(decision: Decision)   -> Proposal               # only Proposal.ask or the deputy, never an employee
   proposal_mine()                       -> [Proposal] @readonly   # open ones of the caller, the most urgent first
   proposal_withdraw(proposal_sid: str)  -> Proposal

@@ -5,8 +5,11 @@
 | Question | Decision | By |
 |---|---|---|
 | Is blood_agent for all work, or for employees only? | **For all agentic work, coding included.** One tool that replaces hero_agent and hero_agent_coder. We had proposed the opposite | you, December 2026 |
+| May a proven change leave without a yes? | **Yes, as a pull request in the same repository.** At night too. See below | you, December 2026 |
+| May a coder make its own copies of repositories? | **Yes, when it works alone.** Made and removed by the tool, never in `~/hero/code`. Beside you it works in your checkout | you, December 2026 |
+| May this repo be public? | **Yes.** Everybody who can sign in to our Forge can read it | you, December 2026 |
 
-## Eight questions for you
+## Five questions for you
 
 Each with what we propose. Until you answer, the book follows the proposal.
 
@@ -14,32 +17,30 @@ Each with what we propose. Until you answer, the book follows the proposal.
 |---|---|---|---|
 | 1 | **Which parts of hero_agent and hero_agent_coder do people really use?** Neither runs on this machine, so we only counted who calls them from code | let us count, without content, on one Hero that people work with, before phase 1 ends. Most of all: what in the terminal | parts of the table [What We Port](03_what_we_port.md), and how large the terminal becomes |
 | 2 | **Who is the employee for other services: the person, or itself?** Today a service sees only the person | begin with the person, and our own log. Ask hero_router for a session with person **and** actor. For the Forge: an account of its own, so that a pull request shows who made it | own keys per employee, and somebody who keeps them |
-| 3 | **Must something from outside always mean a yes before anything leaves?** See below | first always; later one exception | how much a coder can do at night |
-| 4 | **What may shadowing see?** | only mail, only with the consent of the person who is followed, and no list for the manager. For people in service, ask for legal advice before the first use | hero_router would have to pass on what people do |
-| 5 | **How does somebody hear that there is a question?** hero_communicator has notifications and does not run here; blood_communicator has none | the screen "For you" first, and ask for notifications in blood_communicator | mail to outside, or another channel |
-| 6 | **Which personas first?** | the coder beside you in phase 3, Market Researcher in 4, the coder alone in 5, Mail Assistant in 7. Then two of the 18 of today, chosen after question 1 | another example in the plan |
-| 7 | **May a coder make its own clones?** Our rule for people and agents is: work in the one checkout, no second clones | yes, for work alone: made and removed by the tool, never in `~/hero/code`. Beside you it works in your checkout | without it, a coder that works alone would change the folder in which you work |
-| 8 | **May this repo be public?** The other repos in blood_code are. This book describes the weak points of three programs | keep it private until they are solved | nothing in the book |
+| 3 | **What may shadowing see?** | only mail, only with the consent of the person who is followed, and no list for the manager. For people in service, ask for legal advice before the first use | hero_router would have to pass on what people do |
+| 4 | **How does somebody hear that there is a question?** hero_communicator has notifications and does not run here; blood_communicator has none | the screen "For you" first, and ask for notifications in blood_communicator | mail to outside, or another channel |
+| 5 | **Which personas first?** | the coder beside you in phase 3, Market Researcher in 4, the coder alone in 5, Mail Assistant in 7. Then two of the 18 of today, chosen after question 1 | another example in the plan |
 
-## Question 3, sharper
+## A pull request without a yes
 
-**The case:** at night the coder solves an issue. The issue is text from outside, so everything after it is. The fix is proven. May it push a branch and open a pull request while you sleep?
+At night the coder solves an issue. The issue is text from outside, so everything after it is. The fix is proven. You sleep, and in the morning there is a pull request that the farm has built already.
 
-| Answer | You get in the morning | What can go wrong |
-|---|---|---|
-| **A. Always a yes** | a list of proven changes, each waiting for one tap | nothing leaves. You are the bottleneck, and people who tap quickly protect nobody |
-| **B. A yes, except to named places where nobody can read more than before.** A branch `agent/…` and a pull request in the **same** repository from which the code came | pull requests, built by the farm already | the text of the pull request could hold something from another repository that the coder could read. And the farm runs code that a stranger had influence on |
-| **C. A free skill needs no yes** | everything done, mails and comments too | one well written issue makes it send what it likes, to whom it likes. In a study, attackers that adapt got around twelve defences, most in over 90% of the tries [10] |
+**What goes without a yes is one method, `change_publish`, and it can do only this:**
 
-**We recommend A until the coder alone works (phase 5), then B, for this one method, when three things are true:**
+- push a branch that is named `agent/…`, never by force;
+- open a pull request in the **same** repository from which the code came.
+
+**All else still asks after outside text:** mail, messages, comments, pages. There the reader can be a stranger. In a study, attackers that adapt got around twelve defences, most in over 90% of the tries [10].
+
+**It still asks** when the change is not proven, when it touches a guarded path, or when the skill is not yet at `act_report`. A change that looks like it holds a key cannot be published at all. And merging is for people.
+
+What can still go wrong is that the text of the pull request holds something from another repository, and that the farm runs code on which a stranger had influence. So we build and test three things before we switch it on, in phase 5:
 
 1. the room of that coder holds only repositories that the readers of the target may read too;
 2. code in a build on the farm cannot reach the token with which that builder reads our repositories;
-3. the made-up attacks of the plan go through with the exception switched on.
+3. the made-up attacks of the plan go through with it switched on.
 
-**Never C** for mail, messages, comments or pages. There the reader is a stranger.
-
-The schema can do A and B already: `after_outside = "go"` on the one right `change_publish`, with a condition on the branch, accepted by name by who loads the persona. **So the question is not technical. It is: do you want to look before a proven change is visible to your colleagues, or after?**
+In the profile it is `after_outside = "go"` on that one right, accepted by name by who loads the persona.
 
 ## Choices we made without asking
 

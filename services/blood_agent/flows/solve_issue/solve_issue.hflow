@@ -1,5 +1,5 @@
-# An issue comes in. Fix it in an own copy, prove it, let another employee look, and ask a person.
-# Nothing leaves this Hero: the yes starts `publish_change`.
+# An issue comes in. Fix it in an own copy, prove it, let another employee look, and propose it.
+# Nothing leaves here: the proposal starts `publish_change`, after a yes, or at once when that is allowed.
 flow solve_issue "Solve an issue"
 folder blood_agent
 on_failure fail_fast
@@ -19,7 +19,7 @@ input repo: string
 # The command that must be good at the end. From the duty, never from the issue
 input test: string
 
-# 1. The issue is text from outside: from here on, nothing leaves without a yes.
+# 1. The issue is text from outside: from here on, only a proven change may leave without a yes.
 bug = blood_foundry.issues.issue_get(req={project=project, sid=issue})
 place = blood_agent.workspace.workspace_open(req={employee=employee, repo=repo, base='', test=test, key=duty_run})
     no retry
@@ -53,8 +53,8 @@ look = ask_coder(employee=reviewer, duty_run=duty_run, name='review', skill='rev
     after proven
     timeout 20m
 
-# 5. The run ends with a question to the manager.
-asked = blood_agent.approval.proposal_open(req={duty_run=duty_run, title='Publish: ' + said.title, why=said.why, shows=[{name='Change', kind='text', location='blood_agent.change.' + change, text=''}, {name='Review', kind='text', location='', text=look.answer}, {name='Tests', kind='text', location='', text=proven.text}], change_sid=change, flow='blood_agent/flows/publish_change', inputs='{"duty_run":"' + duty_run + '","change":"' + change + '","project":"' + project + '","issue":"' + issue + '"}', hours=72u})
+# 5. The run ends with a proposal. The gate decides if the manager is asked, or gets a report.
+asked = blood_agent.approval.proposal_open(req={duty_run=duty_run, title='Publish: ' + said.title, why=said.why, shows=[{name='Change', kind='text', location='blood_agent.change.' + change, text=''}, {name='Review', kind='text', location='', text=look.answer}, {name='Tests', kind='text', location='', text=proven.text}], change_sid=change, flow='blood_agent/flows/publish_change', inputs='{"duty_run":"' + duty_run + '","change":"' + change + '"}', hours=72u})
     when tried.fixed
     no retry
 

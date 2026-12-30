@@ -1,19 +1,15 @@
-# Push the work branch, open the pull request and tell it at the issue. Only ever started by the yes of a person.
+# Push the work branch and open the pull request, which names the issue. Started by a proposal: after the yes of a
+# person, or at once when the right of the employee says that a proven change may go.
 flow publish_change "Publish a change"
 folder blood_agent
 on_failure fail_fast
 
 input duty_run: string
 input change: string
-input project: string
-input issue: string
 
-# Refused when there is no yes for exactly this commit
+# Refused when there is no such proposal for exactly this commit
 out = blood_agent.change.change_publish(change_sid=change)
     no retry
 link = validate out.link as string
-note = blood_foundry.issues.comment_create(req={project=project, issue_sid=issue, body='A fix is proposed by a virtual employee: ' + link})
-    no retry
 done = blood_agent.duty.duty_end(req={duty_run=duty_run, nothing=false, why='published', outputs=[{name='Pull request', kind='page', location=link, text=''}], mark=''})
-    after note
 output pull_request = link

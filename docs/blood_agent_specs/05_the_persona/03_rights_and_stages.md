@@ -15,7 +15,7 @@ per_day = 10
 - **What no right names is refused.** There is no default list.
 - `effect` says what the call does to the world. A method that its schema does not mark `@readonly` and that a profile calls `read` is shown to who loads it, and must be accepted by name.
 - `only_if` looks at the arguments, in CEL, the expression language that hflow uses too.
-- `after_outside` says what happens when the task has read something from outside: `ask`, the default, or `go`. See the open question about it.
+- `after_outside` says what happens when the task has read something from outside: `ask`, the default, or `go`. We use `go` for one method only: [a pull request](../14_open_questions.md).
 - The manager gives an employee a part of the rights of the profile, never more.
 
 | Effect | Meaning | Example |
@@ -48,7 +48,7 @@ What a person is asked, for each stage and effect:
 
 **When the task has read something from outside, every effect above `write_own` asks a person, at every stage.** This is the rule of two from the previous chapter: private data and outside text and sending out are never together without a person.
 
-That sounds strict for a researcher or a coder, whose whole day is outside text. It works because almost all of the work is `write_own`, and because the flow does the sending, with a thing that a person has seen, and not the task that read the pages. Whether it must hold in each case is [your decision](../14_open_questions.md).
+That sounds strict for a researcher or a coder, whose whole day is outside text. It works because almost all of the work is `write_own`, and because the flow does the sending, with a thing that a person has seen, and not the task that read the pages. **There is one exception:** a proven change may leave as a [pull request in its own repository](../14_open_questions.md).
 
 ## Going up and down
 

@@ -61,7 +61,7 @@ purposes = [
 
 [[method]]
 name    = "change_publish"
-summary = "Push the work branch and open a pull request, after a yes."
+summary = "Push the work branch and open a pull request in the same repository."
 purposes = [
   "publish the fix as a pull request",
   "send the change of the coder to the forge",

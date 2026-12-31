@@ -2,7 +2,7 @@
 
 **An employee, not a chatbot.** It has a job, a manager, a budget and a log. You ask it something, it works, and you see each step. When it wants to save or send something that others see, it stops and asks you.
 
-Blood Agent is one service on your Hero, for all work, coding included. The program is `hagent`. The service, its socket and its methods have the name `blood_agent`.
+Blood Agent is one service on your Hero, for all work, coding included. The app is `hagent`. The service, its socket and its methods have the name `blood_agent`.
 
 ## Three words
 

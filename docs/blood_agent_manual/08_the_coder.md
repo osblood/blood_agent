@@ -50,7 +50,7 @@ hagent duty solve now
 
 The project and the issue are those of `blood_foundry`. The copy comes from the Forge, so what you did not push is not in it.
 
-**Models say too early that they are done.** So nobody asks the model. The program runs the test itself: on the old code it must be bad, on the new code good, each time on a clean copy in a new room. A test that was good before proves nothing.
+**Models say too early that they are done.** So nobody asks the model. The app runs the test itself: on the old code it must be bad, on the new code good, each time on a clean copy in a new room. A test that was good before proves nothing.
 
 ## The steps by hand
 

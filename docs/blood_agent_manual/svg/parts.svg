@@ -17,7 +17,7 @@
 <text x="28" y="33" font-size="14" fill="#ffffff" font-weight="600">WHO ASKS</text>
 <rect x="330" y="56" width="300" height="300" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="2"/>
 <text x="344" y="82" font-size="15" fill="#0f172a" font-weight="600">blood_agent</text>
-<text x="344" y="105" font-size="13" fill="#475569">one program, one SQLite file</text>
+<text x="344" y="105" font-size="13" fill="#475569">one app, one SQLite file</text>
 <text x="344" y="125" font-size="13" fill="#475569"></text>
 <text x="344" y="145" font-size="13" fill="#475569">8 tasks at once, 2 places</text>
 <text x="344" y="165" font-size="13" fill="#475569">only for people who wait</text>

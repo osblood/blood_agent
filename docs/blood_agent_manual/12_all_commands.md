@@ -55,6 +55,6 @@
 | `--start`, `--stop`, `--restart` | under `hero_proc` |
 | `--status`, `--health`, `--list` | does it run |
 | `--logs [-n 200] [-f]` | the last lines, or follow |
-| `--version`, `--info`, `--meta` | who it is; what is in the program |
+| `--version`, `--info`, `--meta` | who it is; what is in the app |
 | `--register`, `--delete` | tell `hero_proc` about it; take it out. The data stays |
 | `--server`, `--screen` | here in the foreground; in `screen` |

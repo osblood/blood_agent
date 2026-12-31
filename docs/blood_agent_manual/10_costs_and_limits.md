@@ -53,4 +53,4 @@ These are guesses of ours. Set your own before you let a coder work alone.
 
 - It looks before each call whether the limit was reached, not what the next call will cost. **So the last call can go a little over.**
 - A day is a day in UTC.
-- `hero_router` itself limits nobody. Other programs on your Hero can spend too.
+- `hero_router` itself limits nobody. Other apps on your Hero can spend too.

@@ -1,6 +1,6 @@
 # Personas
 
-**A persona is data that is enforced.** Rights, limits and stages are fields that the program holds. Only how it works and how it writes is text for the model.
+**A persona is data that is enforced.** Rights, limits and stages are fields that the app holds. Only how it works and how it writes is text for the model.
 
 ## One folder is one persona
 

@@ -53,7 +53,7 @@ All on one Linux machine, with the role `expert`. The unit tests are 236, and ne
 
 ## And the Rust ones?
 
-`hero_agent` and `hero_agent_coder` are two programs with 281 methods in 18 domains. This is one program, and only what is used was made again: 12 domains with about 79 methods of its own. It does not read their sessions, settings or profiles, and it does not have their large terminal, their phone gateway or a mode that allows everything. They can run beside each other.
+`hero_agent` and `hero_agent_coder` are two apps with 281 methods in 18 domains. This is one app, and only what is used was made again: 12 domains with about 79 methods of its own. It does not read their sessions, settings or profiles, and it does not have their large terminal, their phone gateway or a mode that allows everything. They can run beside each other.
 
 ## When not to use it
 

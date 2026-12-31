@@ -43,7 +43,7 @@ def fits(value, schema, types, where, out):
 @functools.cache
 def known(service):
     """The methods of a service that runs here, as `domain.method`. Empty when it does not run."""
-    r = subprocess.run(["hero_router", "services", service], capture_output=True, text=True, timeout=30)
+    r = subprocess.run(["hrouter", "services", service], capture_output=True, text=True, timeout=30)
     return {l.split()[0].replace("/", ".") for l in r.stdout.splitlines() if "/" in l}
 
 

@@ -21,7 +21,7 @@ code() { local c=0; "$bin" "$@" >/dev/null 2>&1 || c=$?; echo $c; }
 rpc() { # SERVICE DOMAIN METHOD PARAMS: over the binary socket of the service. Gives {"result":..} or {"error":..}
     local out n
     for n in $(seq 30); do
-        if out=$(timeout 40 hero_router call "$1" "$2" "$3" "$4" 2>&1); then printf '{"result":%s}\n' "$out"; return; fi
+        if out=$(timeout 40 hrouter call "$1" "$2" "$3" "$4" 2>&1); then printf '{"result":%s}\n' "$out"; return; fi
         # Others work on hero_router here. When it is away for a moment, nothing was called.
         case $out in *"rpc_bin.sock does not answer"*) sleep 1 ;; *) break ;; esac
     done
@@ -108,7 +108,7 @@ for wait in 0.2 1.2 2.5 4; do
     [ "$(others)" = 0 ] || fail "somebody has a flow running in hero_reflex: later"
     "$bin" duty test_hand now >/dev/null; sleep "$wait"
     [ "$(others)" -le 1 ] || fail "somebody started a flow in hero_reflex: not restarted"
-    hero_proc service restart hero_reflex >/dev/null 2>&1 || fail "hero_reflex does not restart"
+    hproc service restart hero_reflex >/dev/null 2>&1 || fail "hero_reflex does not restart"
     is_there() { rpc hero_reflex run run_find '{"params":{"status":{"op":"eq","value":"running"}}}' | jq -e .result >/dev/null; }
     wait_for 60 is_there || fail "hero_reflex does not come back"
     has_end() { case "$(last state)" in nothing|failed) true;; *) false;; esac; }

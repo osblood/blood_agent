@@ -65,7 +65,7 @@ def stand_in(domain, method, docs):
 
 def call(service, domain, method, params):
     """One call on the binary socket of a service. Gives the result, or stops with what was wrong."""
-    r = subprocess.run(["hero_router", "call", service, domain, method, json.dumps(params)], capture_output=True, text=True, timeout=60)
+    r = subprocess.run(["hrouter", "call", service, domain, method, json.dumps(params)], capture_output=True, text=True, timeout=60)
     if r.returncode:
         raise SystemExit(f"{service}.{domain}.{method}: {r.stderr.strip() or r.stdout.strip()}")
     return json.loads(r.stdout)

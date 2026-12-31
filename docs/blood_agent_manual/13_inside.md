@@ -1,6 +1,6 @@
 # Inside, and calling it
 
-**One program with everything in it:** the server, the commands, the schemas, the window and six flows. It listens on one socket, `rpc_bin.sock`, and opens no port.
+**One app with everything in it:** the server, the commands, the schemas, the window and six flows. It listens on one socket, `rpc_bin.sock`, and opens no port.
 
 <!-- mdbooklet:image width="100%" align="center" caption="Blood Agent architecture: callers on the left, the single SQLite-backed binary with its gate, room, and log in the center, and downstream Hero services on the right." -->
 ![Who asks Blood Agent, and what it calls](svg/parts.svg)
@@ -38,7 +38,7 @@ Other services and flows use the same methods as `hagent`. A session of a person
 An example: **ask the gate, without making the call.** May Mira save a document?
 
 ```bash
-hero_router call blood_agent staff right_ask '{"question":{"employee_sid":"0001",
+hrouter call blood_agent staff right_ask '{"question":{"employee_sid":"0001",
   "skill":"look_up","method":"blood_office.document.document_save","args":"","trust":"person"}}'
 ```
 

@@ -1,5 +1,5 @@
 Workspace {
-    toolchain: "0.0.28"
+    toolchain: "0.0.29"
     members: ["server", "gate", "room", "models", "office", "messenger", "reflex", "keys", "lib/rpcbin", "lib/store", "lib/command_line", "lib/cel", "lib/flow_types"]
     grants: [
         Grant { via: ["sql.sqlite", "bsqlite"], source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] },

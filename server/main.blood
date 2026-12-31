@@ -165,7 +165,7 @@ priv const RUNNERS: u64 = 6
 priv const TRIERS: u64 = 6
 
 priv fn listen(server: rpcbin.Server, watch: std.sys.SignalWatcher) -> u8
-    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
+    needs { std.os.Libc, Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
 {
     let bus = rpcbin.Bus.new()
     defer rpcbin.Bus.close(move bus)
@@ -174,13 +174,13 @@ priv fn listen(server: rpcbin.Server, watch: std.sys.SignalWatcher) -> u8
 
 /// A layer can only lend what came in as a parameter.
 priv fn listen_on(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.SignalWatcher) -> u8
-    needs { Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
+    needs { std.os.Libc, Home, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
 {
     provide { rpcbin.Live.On(bus.state, bus.due) } { with_workers(server, bus, watch) }
 }
 
 priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.SignalWatcher) -> u8
-    needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
+    needs { std.os.Libc, Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
 {
     scope {
         let crew = fork { work_all() }
@@ -249,7 +249,7 @@ priv fn runners_of(n: u64) needs { Home, Hands, sql.Db, store.Place, std.sys.Fs,
 
 /// The server, with the workers and the task that brings the rows to the disk.
 priv fn run(server: rpcbin.Server) -> u8
-    needs { Home, sql.Db, sql.sqlite.Sqlite, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
+    needs { std.os.Libc, Home, sql.Db, sql.sqlite.Sqlite, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
     fails { std.sys.IoError, rpcbin.Fault }
 {
     agent.workspace.recover_commands()?
@@ -297,7 +297,7 @@ pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio
 
 /// `--server`: opens the rows and serves until it is told to stop.
 priv fn serve(about: command_line.About) -> u8
-    needs { std.sys.Signals, std.sys.Env, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
+    needs { std.os.Libc, std.sys.Signals, std.sys.Env, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
 {
     let folder = "${std.sys.Env.var("PATH_VAR") ?? "${std.sys.Env.var("HOME") ?? ""}/hero/var"}/$NAME"
     let file = "$folder/$NAME.sqlite"
@@ -320,7 +320,7 @@ priv fn serve(about: command_line.About) -> u8
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
+    provide { std.os.Libc, std.sys.Host, std.tasks.PoolTasks } {
         let args = std.os.args()
         // All of services/NAME is in this program: see gen/carried.blood.
         let about = about(provide { Inside } { carried() })

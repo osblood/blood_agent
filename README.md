@@ -4,7 +4,7 @@
 
 An employee has a job, a manager, a budget and a log. It looks things up in your documents, writes, and codes. What it wants to save or send waits for your yes, and you see exactly what it would be. When that changes after your yes, it is not sent.
 
-![A question of an employee, with the letter that it wrote](docs/blood_agent_manual/images/agent-you.webp)
+![A question of an employee, with the letter that it wrote](docs/blood_agent_manual/img/01_for_you.png)
 
 **[The manual](docs/blood_agent_manual/01_what_it_is.md)**, also as one file to open in a browser: [ebook/blood-agent-ebook.html](ebook/blood-agent-ebook.html). On the web: [the program](https://bloodos.twin.tf/programs/blood_agent/) and [how agents are held](https://bloodos.twin.tf/tech/agents/).
 

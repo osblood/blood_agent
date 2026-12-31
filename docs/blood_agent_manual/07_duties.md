@@ -39,16 +39,18 @@ The five parts of the clock are minute, hour, day, month and day of the week. Wi
 - After three failures in a row it switches itself off.
 - Each failure is told in the conversation *Duties of ...*.
 
+<!-- mdbooklet:avoid-break-start -->
 ## The flows that come with it
 
 | Flow | Does | State |
 |---|---|---|
-| `weekly_brief` | searches, chooses, writes a brief, asks | ran. **Without a web role in `hero_router` it finds no page** and ends with "nothing" |
-| `send_document` | sends it after the yes | ran until the sending; nothing was sent to a person yet |
-| `solve_issue` | [the coder alone](08_the_coder.md) | ran for real, up to the question |
-| `publish_change` | the pull request after the yes | checked only |
-| `draft_replies` | drafts of answers to mail | checked only |
-| `duty_start` | what the clock wakes | ran |
+| `weekly_brief` | searches, writes brief, asks | ran; needs `web` role in `hero_router` |
+| `send_document` | sends brief after yes | ran to send step; not sent to a person |
+| `solve_issue` | [coder alone](08_the_coder.md) | ran end-to-end up to approval |
+| `publish_change` | opens PR after yes | checked only |
+| `draft_replies` | drafts mail answers | checked only |
+| `duty_start` | wakes scheduled duty | ran |
+<!-- mdbooklet:avoid-break-end -->
 
 Starting a duty by an event, such as a new mail, is not made.
 

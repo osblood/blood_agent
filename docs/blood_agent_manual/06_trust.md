@@ -22,18 +22,20 @@ A right names a method, what the call does, a condition, and how often a day. **
 
 Today an employee can call 17 methods: search and read the web, documents in `blood_office`, and contacts, messages and mail in `blood_communicator`.
 
+<!-- mdbooklet:avoid-break-start -->
 ## Stages
 
 A stage is per skill. Good at letters does not mean trusted with invoices.
 
-| | observe | propose | later |
+| Effect | observe | propose | later |
 |---|---|---|---|
 | `read` | goes | goes | goes |
 | `write_own` | refused | goes | goes |
 | `write_shared`, `send_out` | refused | **asks** | goes |
 | `spend`, `destroy` | refused | **asks** | **asks** |
+<!-- mdbooklet:avoid-break-end -->
 
-Later are two stages: `act_report` tells you afterwards, `act` only writes it in the log.
+Later are two stages: `act_report` tells you afterwards, `act` only writes it in the log. You can promote a skill in the terminal or directly from **Staff → Open** in `hnav`:
 
 ```bash
 hagent stage Wim write propose "the first letters were good"

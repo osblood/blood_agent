@@ -20,20 +20,20 @@ A call to another service needs a value that only the gate can make. So a check 
 
 Other services and flows use the same methods as `hagent`. A session of a person sees what is theirs.
 
-| Domain | For | The main methods |
+| Domain | Purpose | Main methods |
 |---|---|---|
 | `persona` | profiles | `persona_check`, `persona_load`, `persona_prompt` |
-| `staff` | employees | `employee_hire`, `employee_stage`, `employee_pause_all`, `right_ask`, `tool_list` |
-| `work` | tasks | `task_start`, `task_wait`, `task_follow`, `task_say`, `task_stop` |
+| `staff` | employees | `employee_hire`, `employee_stage`, `right_ask` |
+| `work` | tasks | `task_start`, `task_wait`, `task_follow`, `task_stop` |
 | `approval` | questions | `proposal_mine`, `proposal_decide`, `rule_give` |
-| `duty` | work that comes back | `duty_give`, `duty_arm`, `duty_fire`, `duty_runs` |
+| `duty` | recurring work | `duty_give`, `duty_arm`, `duty_fire`, `duty_runs` |
 | `chat` | conversations | `chat_open`, `chat_say`, `chat_posture` |
-| `workspace` | folders and commands | `workspace_open`, `room_show`, `room_try`, `undo_to` |
-| `change` | what comes out of coding | `change_make`, `change_prove`, `change_ask`, `change_publish` |
-| `audit` | log and money | `audit_search`, `audit_check`, `spend_by_day` |
-| `quality` | checks on the work, trials of a version, scores | made |
-| `shadow` | learning beside a person, for mail | made |
-| `memory` | notes that an employee keeps | made |
+| `workspace` | closed rooms | `workspace_open`, `room_show`, `room_try`, `undo_to` |
+| `change` | code changes | `change_make`, `change_prove`, `change_ask` |
+| `audit` | log & spend | `audit_search`, `audit_check`, `spend_by_day` |
+| `quality` | checks & trials | `verdict_give`, `score_get`, `case_from` |
+| `shadow` | shadowing | `shadow_start`, `shadow_consent`, `case_judge` |
+| `memory` | employee notes | `note_add`, `note_search`, `note_accept` |
 
 An example: **ask the gate, without making the call.** May Mira save a document?
 

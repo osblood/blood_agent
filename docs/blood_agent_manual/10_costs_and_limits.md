@@ -30,6 +30,7 @@ data = [0.22, 0.32, 0.43, 7.0]
 
 What you pay depends on the model that your Hero has behind the role.
 
+<!-- mdbooklet:avoid-break-start -->
 ## The limits
 
 | Limit | Where | What happens |
@@ -39,6 +40,7 @@ What you pay depends on the model that your Hero has behind the role.
 | `max_steps`, `max_minutes` | skill | the task stops |
 | `per_day` | right | the call is refused |
 | `parallel` | persona | more tasks wait |
+<!-- mdbooklet:avoid-break-end -->
 
 | Example | Task | Day | Month |
 |---|---|---|---|

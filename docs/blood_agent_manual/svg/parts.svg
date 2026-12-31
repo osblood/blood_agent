@@ -1,56 +1,56 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace" role="img" aria-label="The parts of blood_agent and who it talks to">
-<defs><marker id="r" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#ff4258"/></marker><marker id="d" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#c9c3bc"/></marker></defs>
-<rect width="960" height="400" fill="#0a0a0a"/>
-<rect x="20" y="56" width="210" height="60" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="34" y="82" font-size="15" fill="#f4f1ee" font-weight="600">hagent</text>
-<text x="34" y="105" font-size="13" fill="#c9c3bc">terminal and scripts</text>
-<rect x="20" y="136" width="210" height="60" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="34" y="162" font-size="15" fill="#f4f1ee" font-weight="600">Agents</text>
-<text x="34" y="185" font-size="13" fill="#c9c3bc">window, in hnav</text>
-<rect x="20" y="216" width="210" height="60" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="34" y="242" font-size="15" fill="#f4f1ee" font-weight="600">An editor</text>
-<text x="34" y="265" font-size="13" fill="#c9c3bc">over ACP</text>
-<rect x="20" y="296" width="210" height="60" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="34" y="322" font-size="15" fill="#f4f1ee" font-weight="600">Other services</text>
-<text x="34" y="345" font-size="13" fill="#c9c3bc">typed calls</text>
-<rect x="20" y="16" width="85" height="24" fill="#ff4258"/>
-<text x="28" y="33" font-size="14" fill="#0a0a0a" font-weight="600">WHO ASKS</text>
-<rect x="330" y="56" width="300" height="300" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
-<text x="344" y="82" font-size="15" fill="#f4f1ee" font-weight="600">blood_agent</text>
-<text x="344" y="105" font-size="13" fill="#c9c3bc">one program, one SQLite file</text>
-<text x="344" y="125" font-size="13" fill="#c9c3bc"></text>
-<text x="344" y="145" font-size="13" fill="#c9c3bc">8 tasks at once, 2 places</text>
-<text x="344" y="165" font-size="13" fill="#c9c3bc">only for people who wait</text>
-<text x="344" y="185" font-size="13" fill="#c9c3bc"></text>
-<text x="344" y="205" font-size="13" fill="#c9c3bc">gate: may this call be made?</text>
-<text x="344" y="225" font-size="13" fill="#c9c3bc">room: walls for a command</text>
-<text x="344" y="245" font-size="13" fill="#c9c3bc">log: a line before and after</text>
-<text x="344" y="265" font-size="13" fill="#c9c3bc"></text>
-<text x="344" y="285" font-size="13" fill="#c9c3bc">listens on one socket, no port</text>
-<rect x="730" y="16" width="128" height="24" fill="#ff4258"/>
-<text x="738" y="33" font-size="14" fill="#0a0a0a" font-weight="600">WHAT IT CALLS</text>
-<rect x="730" y="56" width="210" height="54" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="744" y="82" font-size="15" fill="#f4f1ee" font-weight="600">hero_router</text>
-<text x="744" y="105" font-size="13" fill="#c9c3bc">models, the web</text>
-<polyline points="630,83 728,83" fill="none" stroke="#c9c3bc" stroke-width="2" marker-end="url(#d)"/>
-<rect x="730" y="118" width="210" height="54" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="744" y="144" font-size="15" fill="#f4f1ee" font-weight="600">blood_office</text>
-<text x="744" y="167" font-size="13" fill="#c9c3bc">documents</text>
-<polyline points="630,145 728,145" fill="none" stroke="#c9c3bc" stroke-width="2" marker-end="url(#d)"/>
-<rect x="730" y="180" width="210" height="54" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="744" y="206" font-size="15" fill="#f4f1ee" font-weight="600">blood_communicator</text>
-<text x="744" y="229" font-size="13" fill="#c9c3bc">mail, messages</text>
-<polyline points="630,207 728,207" fill="none" stroke="#c9c3bc" stroke-width="2" marker-end="url(#d)"/>
-<rect x="730" y="242" width="210" height="54" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="744" y="268" font-size="15" fill="#f4f1ee" font-weight="600">hero_reflex</text>
-<text x="744" y="291" font-size="13" fill="#c9c3bc">the clock and flows</text>
-<polyline points="630,269 728,269" fill="none" stroke="#c9c3bc" stroke-width="2" marker-end="url(#d)"/>
-<rect x="730" y="304" width="210" height="54" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="744" y="330" font-size="15" fill="#f4f1ee" font-weight="600">The Forge</text>
-<text x="744" y="353" font-size="13" fill="#c9c3bc">copies, pull requests</text>
-<polyline points="630,331 728,331" fill="none" stroke="#c9c3bc" stroke-width="2" marker-end="url(#d)"/>
-<polyline points="230,86 328,86" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
-<polyline points="230,166 328,166" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
-<polyline points="230,246 328,246" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
-<polyline points="230,326 328,326" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<defs><marker id="r" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#b91c1c"/></marker><marker id="d" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#475569"/></marker></defs>
+<rect width="960" height="400" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2" rx="8"/>
+<rect x="20" y="56" width="210" height="60" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="34" y="82" font-size="15" fill="#0f172a" font-weight="600">hagent</text>
+<text x="34" y="105" font-size="13" fill="#475569">terminal and scripts</text>
+<rect x="20" y="136" width="210" height="60" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="34" y="162" font-size="15" fill="#0f172a" font-weight="600">Agents</text>
+<text x="34" y="185" font-size="13" fill="#475569">window, in hnav</text>
+<rect x="20" y="216" width="210" height="60" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="34" y="242" font-size="15" fill="#0f172a" font-weight="600">An editor</text>
+<text x="34" y="265" font-size="13" fill="#475569">over ACP</text>
+<rect x="20" y="296" width="210" height="60" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="34" y="322" font-size="15" fill="#0f172a" font-weight="600">Other services</text>
+<text x="34" y="345" font-size="13" fill="#475569">typed calls</text>
+<rect x="20" y="16" width="85" height="24" fill="#b91c1c"/>
+<text x="28" y="33" font-size="14" fill="#ffffff" font-weight="600">WHO ASKS</text>
+<rect x="330" y="56" width="300" height="300" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="2"/>
+<text x="344" y="82" font-size="15" fill="#0f172a" font-weight="600">blood_agent</text>
+<text x="344" y="105" font-size="13" fill="#475569">one program, one SQLite file</text>
+<text x="344" y="125" font-size="13" fill="#475569"></text>
+<text x="344" y="145" font-size="13" fill="#475569">8 tasks at once, 2 places</text>
+<text x="344" y="165" font-size="13" fill="#475569">only for people who wait</text>
+<text x="344" y="185" font-size="13" fill="#475569"></text>
+<text x="344" y="205" font-size="13" fill="#475569">gate: may this call be made?</text>
+<text x="344" y="225" font-size="13" fill="#475569">room: walls for a command</text>
+<text x="344" y="245" font-size="13" fill="#475569">log: a line before and after</text>
+<text x="344" y="265" font-size="13" fill="#475569"></text>
+<text x="344" y="285" font-size="13" fill="#475569">listens on one socket, no port</text>
+<rect x="730" y="16" width="128" height="24" fill="#b91c1c"/>
+<text x="738" y="33" font-size="14" fill="#ffffff" font-weight="600">WHAT IT CALLS</text>
+<rect x="730" y="56" width="210" height="54" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="744" y="82" font-size="15" fill="#0f172a" font-weight="600">hero_router</text>
+<text x="744" y="105" font-size="13" fill="#475569">models, the web</text>
+<polyline points="630,83 728,83" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#d)"/>
+<rect x="730" y="118" width="210" height="54" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="744" y="144" font-size="15" fill="#0f172a" font-weight="600">blood_office</text>
+<text x="744" y="167" font-size="13" fill="#475569">documents</text>
+<polyline points="630,145 728,145" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#d)"/>
+<rect x="730" y="180" width="210" height="54" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="744" y="206" font-size="15" fill="#0f172a" font-weight="600">blood_communicator</text>
+<text x="744" y="229" font-size="13" fill="#475569">mail, messages</text>
+<polyline points="630,207 728,207" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#d)"/>
+<rect x="730" y="242" width="210" height="54" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="744" y="268" font-size="15" fill="#0f172a" font-weight="600">hero_reflex</text>
+<text x="744" y="291" font-size="13" fill="#475569">the clock and flows</text>
+<polyline points="630,269 728,269" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#d)"/>
+<rect x="730" y="304" width="210" height="54" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="744" y="330" font-size="15" fill="#0f172a" font-weight="600">The Forge</text>
+<text x="744" y="353" font-size="13" fill="#475569">copies, pull requests</text>
+<polyline points="630,331 728,331" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#d)"/>
+<polyline points="230,86 328,86" fill="none" stroke="#b91c1c" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="230,166 328,166" fill="none" stroke="#b91c1c" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="230,246 328,246" fill="none" stroke="#b91c1c" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="230,326 328,326" fill="none" stroke="#b91c1c" stroke-width="2" marker-end="url(#r)"/>
 </svg>

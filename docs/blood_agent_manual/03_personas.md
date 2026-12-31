@@ -97,3 +97,14 @@ Only an administrator of the Hero loads a persona.
 | it is gone, its work stays to read | `hagent leave Mira` |
 
 `--all` does not let it do these things alone. It still begins by only looking, and then by asking.
+
+## Inspect an employee and adjust stages in `hnav`
+
+From the **Staff** tab in `hnav`, click **Open** on any employee to review everything enforced from its persona in one view:
+
+- **Mission and 30-day score:** counts of tasks rated **Good**, **Wrong**, **In doubt**, or **Changed by a person**.
+- **What it does, and how far it may go:** each skill's current stage versus its `stage_max` ceiling, with inline dropdowns and a required **Why** field to promote or demote a skill without leaving the window.
+- **What it may call:** the exact RPC methods, effect levels, CEL `only_if` conditions, and daily call caps granted to the employee.
+
+<!-- mdbooklet:image width="100%" align="center" caption="Staff → Open for Kim (Coder): mission, 30-day quality score, per-skill stage controls capped at stage_max, and granted RPC rights with CEL rules." -->
+![Employee detail view for Kim showing skills, stage selector, and allowed RPC methods](img/03_employee_kim.png)

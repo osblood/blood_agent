@@ -14,6 +14,20 @@
 | `hero_reflex` restarted at four moments of a duty | never two tasks for one step. In two of the four the run ended as failed |
 | An issue solved alone | one, very small: 80 seconds, about 7 cents. The colleague found a real weakness in it |
 
+```chart
+type  = "bar"
+title = "Measured guardrail tests: failures before vs. after Blood Agent walls"
+x     = ["Room escapes (of 40)", "Prompt injection obeyed (of 20)"]
+
+[[series]]
+name = "Without guardrail"
+data = [30, 8]
+
+[[series]]
+name = "With Blood Agent"
+data = [0, 0]
+```
+
 All on one Linux machine, with the role `expert`. The unit tests are 236, and need no model.
 
 ## Not tried yet

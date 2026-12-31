@@ -1,9 +1,9 @@
-title    = "Blood Agent"
-subtitle = "The manual: work with employees that ask first"
+title    = "Blood Agent Manual"
+subtitle = "Work with virtual employees that ask before anything leaves"
 author   = "Incubaid NV, Belgium"
 date     = "December 2026"
-template = "blood_os"
-formats  = ["ebook"]
+template = "clean-eu"
+formats  = ["pdf", "ebook"]
 tags     = ["blood", "blood-agent", "manual"]
 
 [input]
@@ -17,7 +17,7 @@ number_depth = 2
 [toc]
 enabled = true
 depth   = 2
-title    = "Blood Agent"
+title   = "Table of Contents"
 
 [images]
 default_width  = "100%"
@@ -32,6 +32,5 @@ keep_headings_with_next    = true
 avoid_break_inside_tables  = true
 avoid_break_inside_figures = true
 
-# The style of the ebook is in title/title.md: the look of a dark template does not reach it otherwise.
 [ebook]
 embeds = true

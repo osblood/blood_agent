@@ -2,6 +2,7 @@
 
 **Each command runs in a room. What is not in it does not exist there.** So nobody has to judge whether a command is dangerous, and you do not say yes forty times a day.
 
+<!-- mdbooklet:image width="100%" align="center" caption="What a command inside the bubblewrap room can read, write, and never reach (no home folder, no keys, no service sockets, no network)." -->
 ![What a command can read, write and not reach](svg/room.svg)
 
 The room is made with `bubblewrap`, which uses the walls of the Linux kernel. When the room cannot be made, the command does not run. There is no way without it.

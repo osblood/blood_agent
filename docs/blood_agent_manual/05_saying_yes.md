@@ -2,9 +2,10 @@
 
 **A yes is for one thing: exactly what you saw.** When an employee wants to save over something, or send, the task stops and a question comes to its manager.
 
-![The question of Wim, with the letter as it would be saved](images/agent-you.webp)
+<!-- mdbooklet:image width="100%" align="center" caption="The For you tab in hnav: Wim asks to save choir_letter.docx, showing exact JSON arguments, full document preview, Note field, Change editor, and How it came to this." -->
+![The question of Wim, with the letter as it would be saved](img/01_for_you.png)
 
-On top is who asks and what would be called. Then why it asks, the exact arguments, and the thing itself: here the text of the letter.
+On top is who asks and what would be called. Then why it asks, the exact arguments, and the thing itself: here the text of the letter. In `hnav`, you can also click **Change** to edit the arguments before approving (**Yes, with my changes**), or click **How it came to this** to inspect every step that led up to the request.
 
 ```bash
 hagent mine                      # what waits for you, with what would be sent
@@ -16,6 +17,7 @@ The note goes to the employee. After a no it goes on without that call, and can 
 
 ## What happens behind it
 
+<!-- mdbooklet:image width="100%" align="center" caption="How a proposed side effect moves from the model through the gate, to your decision, and back through the gate before execution." -->
 ![From the wish of a model to the call: the gate, you, and the gate again](svg/one_yes.svg)
 
 - **The arguments are compared just before the call.** Something else than you saw is not sent.

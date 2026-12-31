@@ -2,6 +2,7 @@
 
 **A duty is work that comes back.** One employee, one skill, one flow of `hero_reflex`, and a clock.
 
+<!-- mdbooklet:image width="100%" align="center" caption="A scheduled duty: hero_reflex wakes blood_agent, rights and budgets are checked, the first flow opens an approval question, and a yes starts the follow-up flow." -->
 ![A duty from the clock to the question, and the second flow after a yes](svg/duty.svg)
 
 ## Give one
@@ -50,3 +51,10 @@ The five parts of the clock are minute, hour, day, month and day of the week. Wi
 | `duty_start` | what the clock wakes | ran |
 
 Starting a duty by an event, such as a new mail, is not made.
+
+## Reviewing duties and memory in `hnav`
+
+In `hnav`, open **Staff → Open** on an employee and scroll down to see both **Work that comes back** (every scheduled duty with its cron expression rendered in plain English and its on/off state) and **What it remembers** (the employee's reviewable memory notes, filterable by `fact`, `how`, and `person`, with **Take away** to revoke a note and **Tell it something** to add one directly):
+
+<!-- mdbooklet:image width="100%" align="center" caption="Staff → Open (scrolled) for Kim: scheduled cron duties rendered in plain English under 'Work that comes back', and filterable memory notes under 'What it remembers'." -->
+![Employee detail view showing scheduled duties and editable memory notes in hnav](img/04_employee_duties_memory.png)

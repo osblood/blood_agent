@@ -2,6 +2,7 @@
 
 **One program with everything in it:** the server, the commands, the schemas, the window and six flows. It listens on one socket, `rpc_bin.sock`, and opens no port.
 
+<!-- mdbooklet:image width="100%" align="center" caption="Blood Agent architecture: callers on the left, the single SQLite-backed binary with its gate, room, and log in the center, and downstream Hero services on the right." -->
 ![Who asks Blood Agent, and what it calls](svg/parts.svg)
 
 ## One task
@@ -52,3 +53,5 @@ The generated methods that write a row, such as `proposal_set`, are closed for e
 ## Who acts
 
 **Another service sees the person for whom the work is, and not that an employee did it.** Only the log here knows both. And today a program on your Hero can open a session as any person: `hero_router` asks no proof. So the walls hold for what a *model* wants. They do not hold against a bad program that already runs on your Hero.
+
+For the complete data model and RPC signatures of all 12 domains — rendered directly from `services/blood_agent/oschemas` — see the **Service Schemas** chapter at the end of this manual.

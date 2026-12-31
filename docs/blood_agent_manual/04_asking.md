@@ -35,7 +35,10 @@ This is a step, as `hagent steps` shows it:
      allowed by blood_office.document.document_*
 ```
 
-![Tasks with their answers and costs](images/agent-work.webp)
+In `hnav`, open **Work** and click **Open** on any task (or click **How it came to this** from **Talk** or **For you**) to see the prompt, answer, quality verdict buttons (**Good**, **Wrong**, **Again**, **Make example**), and the step-by-step gate trace with per-step cost:
+
+<!-- mdbooklet:image width="100%" align="center" caption="Work → Open on Task 0001: prompt, cited answer, verdict and regression-example controls, and every model/tool step with its gate decision and cost." -->
+![Task detail view in hnav showing steps, gate decisions, and cost](img/06_work_task.png)
 
 ## From a script
 

@@ -1,35 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" width="960" height="330" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace" role="img" aria-label="How a call waits for the yes of a person">
-<defs><marker id="r" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#ff4258"/></marker><marker id="d" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#c9c3bc"/></marker></defs>
-<rect width="960" height="330" fill="#0a0a0a"/>
-<rect x="20" y="16" width="197" height="24" fill="#ff4258"/>
-<text x="28" y="33" font-size="14" fill="#0a0a0a" font-weight="600">FROM A WISH TO A CALL</text>
-<rect x="20" y="60" width="206" height="124" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="34" y="86" font-size="15" fill="#f4f1ee" font-weight="600">The model</text>
-<text x="34" y="109" font-size="13" fill="#c9c3bc">wants to save</text>
-<text x="34" y="129" font-size="13" fill="#c9c3bc">a letter</text>
-<rect x="258" y="60" width="206" height="124" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
-<text x="272" y="86" font-size="15" fill="#f4f1ee" font-weight="600">The gate</text>
-<text x="272" y="109" font-size="13" fill="#c9c3bc">the right is there,</text>
-<text x="272" y="129" font-size="13" fill="#c9c3bc">but the stage is</text>
-<text x="272" y="149" font-size="13" fill="#c9c3bc">propose: ask</text>
-<polyline points="226,122 256,122" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
-<rect x="496" y="60" width="206" height="124" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
-<text x="510" y="86" font-size="15" fill="#f4f1ee" font-weight="600">You</text>
-<text x="510" y="109" font-size="13" fill="#c9c3bc">see the letter,</text>
-<text x="510" y="129" font-size="13" fill="#c9c3bc">letter by letter,</text>
-<text x="510" y="149" font-size="13" fill="#c9c3bc">and say yes</text>
-<polyline points="464,122 494,122" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
-<rect x="734" y="60" width="206" height="124" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
-<text x="748" y="86" font-size="15" fill="#f4f1ee" font-weight="600">The gate again</text>
-<text x="748" y="109" font-size="13" fill="#c9c3bc">same arguments?</text>
-<text x="748" y="129" font-size="13" fill="#c9c3bc">still allowed?</text>
-<text x="748" y="149" font-size="13" fill="#c9c3bc">else: refused</text>
-<polyline points="702,122 732,122" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
-<polyline points="837,184 837,226" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
-<rect x="496" y="228" width="444" height="72" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="510" y="254" font-size="15" fill="#f4f1ee" font-weight="600">blood_office saves the letter</text>
-<text x="510" y="277" font-size="13" fill="#c9c3bc">one line in the log before, one after</text>
-<rect x="20" y="228" width="444" height="72" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
-<text x="34" y="254" font-size="15" fill="#f4f1ee" font-weight="600">While it waits</text>
-<text x="34" y="277" font-size="13" fill="#c9c3bc">the task lets go and costs nothing. After 48 hours: no</text>
+<defs><marker id="r" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#b91c1c"/></marker><marker id="d" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#475569"/></marker></defs>
+<rect width="960" height="330" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2" rx="8"/>
+<rect x="20" y="16" width="197" height="24" fill="#b91c1c"/>
+<text x="28" y="33" font-size="14" fill="#ffffff" font-weight="600">FROM A WISH TO A CALL</text>
+<rect x="20" y="60" width="206" height="124" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="34" y="86" font-size="15" fill="#0f172a" font-weight="600">The model</text>
+<text x="34" y="109" font-size="13" fill="#475569">wants to save</text>
+<text x="34" y="129" font-size="13" fill="#475569">a letter</text>
+<rect x="258" y="60" width="206" height="124" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="2"/>
+<text x="272" y="86" font-size="15" fill="#0f172a" font-weight="600">The gate</text>
+<text x="272" y="109" font-size="13" fill="#475569">the right is there,</text>
+<text x="272" y="129" font-size="13" fill="#475569">but the stage is</text>
+<text x="272" y="149" font-size="13" fill="#475569">propose: ask</text>
+<polyline points="226,122 256,122" fill="none" stroke="#b91c1c" stroke-width="2" marker-end="url(#r)"/>
+<rect x="496" y="60" width="206" height="124" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="2"/>
+<text x="510" y="86" font-size="15" fill="#0f172a" font-weight="600">You</text>
+<text x="510" y="109" font-size="13" fill="#475569">see the letter,</text>
+<text x="510" y="129" font-size="13" fill="#475569">letter by letter,</text>
+<text x="510" y="149" font-size="13" fill="#475569">and say yes</text>
+<polyline points="464,122 494,122" fill="none" stroke="#b91c1c" stroke-width="2" marker-end="url(#r)"/>
+<rect x="734" y="60" width="206" height="124" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="2"/>
+<text x="748" y="86" font-size="15" fill="#0f172a" font-weight="600">The gate again</text>
+<text x="748" y="109" font-size="13" fill="#475569">same arguments?</text>
+<text x="748" y="129" font-size="13" fill="#475569">still allowed?</text>
+<text x="748" y="149" font-size="13" fill="#475569">else: refused</text>
+<polyline points="702,122 732,122" fill="none" stroke="#b91c1c" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="837,184 837,226" fill="none" stroke="#b91c1c" stroke-width="2" marker-end="url(#r)"/>
+<rect x="496" y="228" width="444" height="72" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="510" y="254" font-size="15" fill="#0f172a" font-weight="600">blood_office saves the letter</text>
+<text x="510" y="277" font-size="13" fill="#475569">one line in the log before, one after</text>
+<rect x="20" y="228" width="444" height="72" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="34" y="254" font-size="15" fill="#0f172a" font-weight="600">While it waits</text>
+<text x="34" y="277" font-size="13" fill="#475569">the task lets go and costs nothing. After 48 hours: no</text>
 </svg>

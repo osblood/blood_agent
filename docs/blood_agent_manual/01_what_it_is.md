@@ -6,6 +6,7 @@ Blood Agent is one service on your Hero, for all work, coding included. The prog
 
 ## Three words
 
+<!-- mdbooklet:image width="100%" align="center" caption="A persona becomes a hired employee, and an employee runs tracked tasks." -->
 ![A persona becomes an employee, and an employee does tasks](svg/three_things.svg)
 
 | Word | What it is |
@@ -15,6 +16,29 @@ Blood Agent is one service on your Hero, for all work, coding included. The prog
 | **Task** | one piece of work, with its steps, its answer and what it cost |
 
 One persona can work for two people, with different rights. A new version of a persona does not change who is at work until you say so.
+
+## How the pieces fit together
+
+```mindmap
+# Blood Agent
+- People & Profiles
+  - Personas (job rules, rights, limits)
+  - Employees (hired instances you manage)
+  - Memory (reviewable notes per employee)
+- Everyday Work
+  - Talk & Ask (one-off questions and chats)
+  - Duties (scheduled recurring flows)
+  - Coding (beside you or alone on an issue)
+- Guardrails in Code
+  - Gate (checks rights, CEL rules, trust stage)
+  - Closed Room (bubblewrap sandbox, no network)
+  - Approvals (human yes on exact arguments)
+  - Audit Log (hash-chained, append-only)
+- Surfaces
+  - Agents happ in hnav (7 views)
+  - hagent CLI (terminal and scripts)
+  - Editor bridge (ACP over stdio)
+```
 
 ## What it is good for
 

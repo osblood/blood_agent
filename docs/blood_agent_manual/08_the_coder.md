@@ -36,6 +36,7 @@ The folder must be the top of a Git repository. Type what you want. While it wor
 
 ## Alone
 
+<!-- mdbooklet:image width="100%" align="center" caption="Seven steps of autonomous coding: from reading a Foundry issue in an isolated copy to proving the fix, peer review, and asking a person before opening a pull request." -->
 ![Seven steps from an issue to the question whether it may be published](svg/coder_alone.svg)
 
 ```bash
@@ -66,3 +67,5 @@ hagent copy-away 0101
 ```
 
 After your yes, exactly that commit goes to a branch `agent/...`, never by force, and a pull request is opened. A change that seems to hold a key is not published. **This last step was tested only with a Forge that we imitate. No pull request was made on the real one yet.** Merging is for people: there is no method for it.
+
+In `hnav`, open the **Changes** tab to inspect every change created by coders, check guarded-file alerts and before/after test proofs, read the unified diff file by file, and click **Ask if it may go out** or **Throw away**.

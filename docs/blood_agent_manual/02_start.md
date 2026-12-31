@@ -1,55 +1,79 @@
-# Start
+# Start in five minutes
 
-**Five minutes to a first answer.** You need a Hero with `hero_proc` and `hero_router`, and a model behind the role `expert` in `hero_router`. For documents also `blood_office`; for duties `hero_reflex`. For a coder, Linux with `bubblewrap` (`/usr/bin/bwrap`).
+**Five minutes from install to a hired employee, a live window, a sourced answer, and your first approval.** You need a Hero with `hero_proc` and `hero_router`, and a model behind the role `expert` in `hero_router`. For documents also `blood_office`; for recurring duties `hero_reflex`; for coding, Linux with `bubblewrap` (`/usr/bin/bwrap`).
 
-## Install
+## 1. Install and start the service
 
 In a checkout of [the repository](https://forge.ourworld.tf/blood_code/blood_agent):
 
 ```bash
-make run          # build, put hagent in ~/hero/bin, and restart the service
-hagent --status   # does it run? 0 yes, 3 no
+make run          # build, install hagent in ~/hero/bin, and restart the service
+hagent --status   # 0 = running, 3 = stopped
 ```
 
-The first time, `make` also fetches the shared libraries next to this checkout, and the language Blood when it is not there.
+The first build also fetches the shared libraries beside this checkout and the Blood compiler if it is not installed yet.
 
-## Hire somebody
+## 2. Load personas and hire your first employees
+
+Load the five starter personas, hire `Mira` (who only reads) and `Kim` (a coder), and promote a skill from `observe` to `propose`:
 
 ```bash
-hagent load examples/personas     # five profiles
-hagent personas                   # which there are
-hagent hire librarian Mira        # you are its manager
+hagent load examples/personas     # five profiles (librarian and coder are ready)
+hagent personas                   # inspect loaded profiles
+hagent hire librarian Mira        # you are Mira's manager
+hagent hire coder Kim --all       # coder with its declared rights
+hagent stage Kim work_along propose "coding together in a repo"
 hagent staff
 ```
 
-`librarian` and `coder` are ready. `bookkeeper`, `mail_assistant` and `market_researcher` are drafts: examples to read and finish. A draft cannot be hired.
+`librarian` and `coder` are `ready`. `bookkeeper`, `mail_assistant`, and `market_researcher` ship as `draft` templates to finish before hiring — a draft cannot be hired.
 
-## Ask
+## 3. Open the Agents window in `hnav`
 
-```bash
-hagent ask Mira "What do my open documents say about the budget?"
-```
-
-You see the steps on the side, then the answer. This is a real one, of 30 December 2026, over a document with one sentence. It took three calls to a model:
-
-```text
-The fence costs 418 euro.
-
-Source: your open document "test_ Garden plan"
-```
-
-`hagent steps 0001` shows afterwards what it did, and which right allowed each call.
-
-## In a window
+Launch the native Blood Agent happ in Hero Navigator:
 
 ```bash
 hnav --app blood_agent/agent
 ```
 
-![Four employees with their work and what they cost](images/agent-staff.webp)
+<!-- mdbooklet:image width="100%" align="center" caption="The Staff tab in hnav: every hired employee, active tasks, pending approvals, daily/monthly spend, and one-click Pause or Stop everybody." -->
+![The Staff tab in the Blood Agent happ showing Mira, Wim, Kim, and Rita](img/02_staff.png)
 
-Four pages: **For you** has the questions, **Staff** who works here, **Work** the tasks with their answers, and **Log** everything that had an effect. Hiring, stages and duties are in the terminal only.
+The window stays organized around seven top-level tabs:
+
+| Tab | What you do there |
+|---|---|
+| **For you** | Review pending actions, inspect the exact payload and preview, edit arguments if needed, and click **Yes, do exactly this** or **No**. |
+| **Staff** | See every employee's state, open tasks, pending approvals, and spend; click **Open** to change trust stages, inspect rights, view duties, and manage memory notes, or **Stop everybody** in an emergency. |
+| **Work** | Browse tasks by state (`done`, `waiting`, `failed`), open any task to trace every model/tool step and gate decision, rate answers (**Good** / **Wrong**), or turn a task into a regression example. |
+| **Talk** | Start and resume multi-turn conversations with any working employee, with inline approval cards when an employee asks to write or send. |
+| **Changes** | Inspect coding changes made in isolated copies: guarded-file warnings, before/after test proofs, unified diffs, and **Ask if it may go out**. |
+| **Shadowing** | Review side-by-side pairs when an employee learns beside you (for example on mail), judge which reply is better, and build evidence toward higher trust stages. |
+| **Log** | Search and filter the hash-chained audit log by effect and outcome (`ok`, `refused`, `sent`). |
+
+## 4. Chat with an employee and inspect an answer
+
+Open **Talk**, pick **New conversation**, choose `Mira`, and ask a question about your Hero or open documents — or ask the same question from the terminal:
+
+```bash
+hagent ask Mira "What is a Hero? Answer in two short sentences and name the source file."
+```
+
+<!-- mdbooklet:image width="100%" align="center" caption="The Talk tab in hnav: Mira answers from her knowledge file with an explicit source citation and a one-click 'How it came to this' audit trail." -->
+![The Talk tab in hnav showing a conversation with Mira and her cited answer](img/05_talk.png)
+
+Click **How it came to this** (or run `hagent steps 0001` in the terminal) to inspect every model call, tool call, gate decision, and dollar cost behind the answer.
+
+## 5. Approve an action and check the log
+
+When an employee at stage `propose` wants to save over a shared file or send something out, the task pauses and appears under **For you** (and in `hagent mine`):
+
+1. Open **For you** in `hnav` to read the exact document or message and its JSON arguments.
+2. Optionally add a note or click **Change** to adjust the arguments, then click **Yes, do exactly this** or **No**.
+3. Open **Log** (or run `hagent log` and `hagent log-check`) to verify that every allowed call and every gate refusal was recorded in the hash-chained audit log.
+
+To schedule recurring work for an employee, configure a duty with `hagent duty` (see [Duties](07_duties.md)) and review its schedule and employee memory notes under **Staff → Open**.
 
 ## Start and stop the service
 
-`hagent --start`, `--stop`, `--restart`, `--logs`, `--health`. It runs under `hero_proc`, with the name `hagent`. After a restart, also after a crash, tasks go on from their last step. Its data is in `~/hero/var/blood_agent`, and only you can read it.
+`hagent --start`, `--stop`, `--restart`, `--logs`, and `--health` control the daemon under `hero_proc` (process name `hagent`). After a restart or crash, tasks resume from their last persisted step without re-running completed side effects. Data lives in `~/hero/var/blood_agent` with owner-only (`700`) permissions.

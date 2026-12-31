@@ -2,7 +2,10 @@
 
 **Everything with an effect has a line before it and a line after it.** Who, for whom, what, and by which right or whose yes. When the line cannot be written, the call is not made.
 
-![The log, with a refusal on the top line](images/agent-log.webp)
+<!-- mdbooklet:image width="100%" align="center" caption="The Log tab in hnav: searchable, filterable by outcome (ok, refused, sent), showing hires, stage promotions, memory notes, duties, and a CEL gate refusal on line 16." -->
+![The Log tab in hnav with search, outcome filter pills, and a CEL refusal on line 16](img/07_audit_log.png)
+
+In `hnav`, the **Log** tab lets you search across entries and filter by outcome (`ok`, `refused`, `sent`). Above, line 16 records a real gate refusal when Wim attempted to save a `.txt` file against a CEL rule that permits only `.docx`.
 
 ```bash
 hagent log            # the newest first

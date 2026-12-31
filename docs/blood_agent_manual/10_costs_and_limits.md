@@ -18,6 +18,16 @@ Real amounts, measured on 30 December 2026 with the role `expert`:
 | a document of one sentence, saved after the yes | $0.0022 |
 | a very small issue solved alone, with proof and review, 80 seconds | about $0.07 |
 
+```chart
+type  = "bar"
+title = "Measured task cost (US cents, role: expert)"
+x     = ["Save letter", "Doc lookup", "500-word explain", "Solve issue + proof"]
+
+[[series]]
+name = "Cost (cents)"
+data = [0.22, 0.32, 0.43, 7.0]
+```
+
 What you pay depends on the model that your Hero has behind the role.
 
 ## The limits

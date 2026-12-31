@@ -2,6 +2,7 @@
 
 **Two questions decide each call. May it do this at all? That is a right. May it do it without asking? That is the stage.**
 
+<!-- mdbooklet:image width="100%" align="center" caption="The six checks the gate runs on every tool call before anything is logged or executed." -->
 ![The questions of the gate, from top to bottom](svg/gate.svg)
 
 ## Rights

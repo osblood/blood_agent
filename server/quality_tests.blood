@@ -75,6 +75,7 @@ test "a judge sees the pages and the work, not how the employee came to it" {
         nothing.input = "{\"query\":\"small halls\"}"
         nothing.decision = "allowed by a right"
         nothing.error = "nothing was found"
+        assert case_for_judge("?", t, [], "x", [], "2027-01-01").contains("Today is 2027-01-01") && !case_for_judge("?", t, [], "x").contains("Today is")
         let more = case_for_judge("?", t, [Kept { step: nothing, message: .None }], "x", [("knowledge/topics.md", "halls in Ghent")])
         assert more.contains("small halls") && more.contains("nothing was found") && more.contains("halls in Ghent") && !read.contains("Where it looked")
         // What it costs belongs to the task.
@@ -260,7 +261,7 @@ priv fn go_on_trying() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Rando
 }
 priv fn try_all(asked: std.sync.Mutex<u64>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
     // There is no layer for services here at all: a trial cannot even ask for one.
-    provide { agent.Model.Careful(asked) } { while agent.quality.one_try()? {} }
+    provide { agent.Model.Careful(asked), agent.Catalog.One } { while agent.quality.one_try()? {} }
 }
 
 test "a version that was made worse fails its trial, and nothing of a trial is left" {

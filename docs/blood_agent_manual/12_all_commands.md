@@ -16,6 +16,7 @@
 | Work | |
 |---|---|
 | `ask NAME TEXT` | with `--skill`, `--usd`, `--shape`, `--in`, `--quiet`, `--json` |
+| `job -- TEXT` | one question of a script, as `hproc` asks it: only the answer comes out. With `--agent NAME`, `--role ROLE`, and `--plan` or `--yolo` with `--in FOLDER` |
 | `talk [FOLDER]` | with `--with NAME`, `--test COMMAND`, `--posture look`, `ask` or `work` |
 | `acp` | the same for an editor |
 | `tasks [NAME]`, `steps TASK`, `watch TASK` | the newest; what it did; live |

@@ -563,7 +563,7 @@ priv fn notes_for(t: Task, days: u32) -> Vec<agent.memory.Note> needs { sql.Db, 
 
 /// The one thing that is missing now.
 priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
-    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+    needs { agent.Model, agent.Catalog, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
     let sid = (t.sid ?? "").clone()
     let steps = all_steps(sid)?
@@ -650,7 +650,7 @@ priv fn with_skill(sid: str, skill: str) -> Option<Task> needs { sql.Db, store.P
 
 /// Works on a running task until it is over, or until we are told to stop.
 pub fn go_on(t: Task)
-    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+    needs { agent.Model, agent.Catalog, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
     let .Some((ready, job)) = prepared(t)? else { return }
     let sid = (ready.sid ?? "").clone()

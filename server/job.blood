@@ -1,0 +1,106 @@
+/// `job`: one question of a program, as the jobs of hproc with `--interpreter ai` ask it. It prints the answer and
+/// nothing else, and its exit code says how it went, as that of `ask`. Told to stop, it takes its task along.
+namespace agent
+
+/// The role of the model when nobody names one.
+priv const JOB_ROLE: str = "pro"
+
+/// How far a job goes. `Chat`: no tools. `Plan`: it looks in a folder. `Yolo`: it works there.
+@derive(std.Copy, std.Eq)
+pub enum JobMode { Chat, Plan, Yolo }
+
+pub struct JobWords { pub mode: JobMode = .Chat, pub who: str = "", pub role: str = "", pub folder: str = "", pub text: str = "" }
+
+/// Reads the words of the command. Everything after `--` is the question, whatever is in it.
+pub fn job_words(args: Vec<str>) -> Result<JobWords, str> {
+    let w = JobWords {}
+    let i: u64 = 1
+    while i < args.len() && args[i] != "--" {
+        let a = args[i].clone()
+        match a {
+            "--chat" => w.mode = .Chat,
+            "--plan" => w.mode = .Plan,
+            "--yolo" => w.mode = .Yolo,
+            "--agent" | "--role" | "--in" => {
+                i += 1
+                if i >= args.len() || args[i] == "--" || store.is_blank(args[i]) { return .Err("$a: it needs a value") }
+                let v = args[i].clone()
+                if a == "--agent" { w.who = v } else if a == "--role" { w.role = v } else { w.folder = v }
+            },
+            _ => return .Err("$a: job does not know this. The question comes after --"),
+        }
+        i += 1
+    }
+    if i + 2 != args.len() || store.is_blank(args[i + 1]) { return .Err("job [--agent NAME] [--role ROLE] [--chat|--plan|--yolo] [--in FOLDER] -- TEXT") }
+    w.text = args[i + 1].clone()
+    if !w.role.is_empty() && (w.mode != .Chat || !w.who.is_empty()) { return .Err("--role: an employee has the model that stands in its persona") }
+    if w.mode != .Chat && w.folder.is_empty() { return .Err("--plan and --yolo work in a folder: say which one with --in (in hproc: --dir)") }
+    .Ok(w)
+}
+
+/// The one who works in folders when nobody was named: the only coder there is.
+pub fn only_coder(all: Vec<agent.staff.EmployeeCard>) -> str fails { rpcbin.Fault } {
+    let some = [c.name.clone() for c in all if c.persona == "coder" && c.state == .Working]
+    if some.len() == 1 { return some[0].clone() }
+    fail store.refused(if some.is_empty() { "nobody here works in folders. Hire one: hagent hire coder NAME --all" } else { "who must do it? --agent with one of these: ${std.text.join(some, ", ")}" })
+}
+
+layer Told.BySignal(watch: std.sys.SignalWatcher): Told needs { std.sys.Signals } {
+    fn told() -> bool { (std.sys.Signals.try_recv(watch) catch { std.sys.IoError { .. } => .None }) is .Some(_) }
+}
+
+/// A question to a model, with no employee: nobody has tools or a memory for it, and hero_router counts what it costs.
+priv fn of_a_model(w: JobWords) -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
+    let peer = command_line.connect("hero_router")?
+    defer { command_line.disconnect(peer) ?? () }
+    let q = models.AiChatArgs { name: if w.role.is_empty() { JOB_ROLE.clone() } else { w.role.clone() }, messages: [models.AiChatMessage { role: "user", tool_call_id: "", content: w.text.clone() }], context_name: .Some("blood_agent/job") }
+    let r = asked(peer, q)?
+    if r.call.status == .Failed || !r.call.error.is_empty() { fail store.refused(if r.call.error.is_empty() { "the model failed" } else { r.call.error.clone() }) }
+    if store.is_blank(r.text) { fail store.refused("the model gave no answer") }
+    command_line.say(r.text)
+    0
+}
+
+priv fn of_an_employee(w: JobWords, watch: std.sys.SignalWatcher) -> u8 needs { std.sys.Signals, std.sys.Net, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
+    let peer = command_line.connect(NAME)?
+    defer { command_line.disconnect(peer) ?? () }
+    provide { Told.BySignal(watch), agent.staff.StaffApi.Remote(peer), agent.chat.ChatApi.Remote(peer), agent.work.WorkApi.Remote(peer), agent.work.WorkRows.Remote(peer) } {
+        let who = if w.who.is_empty() { only_coder(agent.staff.StaffApi.staff_overview()?)? } else { w.who.clone() }
+        done_for(Wish { who, text: w.text.clone(), folder: if w.mode == .Chat { "" } else { whole_path(w.folder) }, posture: if w.mode == .Yolo { .Work } else { .Look } })?
+    }
+}
+
+pub fn job(args: Vec<str>) -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    let w = match job_words(args) { .Ok(x) => x.clone(), .Err(why) => { std.sys.Stdio.eprintln(why); return 2 } }
+    try {
+        if w.mode == .Chat && w.who.is_empty() { return of_a_model(w)? }
+        provide { std.sys.Signals.Live } {
+            let watch = rpcbin.stop_signals()?
+            let r = try of_an_employee(w, watch)
+            std.sys.Signals.close(move watch) ?? ()
+            r?
+        }
+    } catch {
+        rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln(text); 1 },
+        std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("job: $kind"); 1 },
+    }
+}
+
+priv fn wrong_words(args: Vec<str>) -> bool { job_words(args) is .Err(_) }
+
+test "the words of a job" {
+    let .Ok(w) = job_words(["job", "--plan", "--agent", "Kim", "--in", "/a", "--", "--yolo is a word here"]) else { assert false; return }
+    assert w.mode == .Plan && w.who == "Kim" && w.folder == "/a" && w.text == "--yolo is a word here"
+    let .Ok(bare) = job_words(["job", "--", "hello"]) else { assert false; return }
+    assert bare.mode == .Chat && bare.who.is_empty() && bare.role.is_empty()
+    let wrong: Vec<Vec<str>> = [["job"], ["job", "--"], ["job", "--", " "], ["job", "hello"], ["job", "--", "a", "b"], ["job", "--yolo", "--", "a"], ["job", "--agent", "--", "a"], ["job", "--agent", "Kim", "--role", "pro", "--", "a"]]
+    for args in wrong { assert wrong_words(args) }
+}
+
+priv fn card(name: str, persona: str, state: agent.staff.EmployeeState) -> agent.staff.EmployeeCard { agent.staff.EmployeeCard { employee_sid: "", name: name.clone(), title: "", persona: persona.clone(), state, spent_day: 0.0, spent_month: 0.0 } }
+
+test "without a name it is the only coder who works" {
+    assert only_coder([card("Ann", "librarian", .Working), card("Kim", "coder", .Working), card("Old", "coder", .Left)])? == "Kim"
+    assert (try only_coder([card("Ann", "librarian", .Working)])) is .Err(_)
+    assert (try only_coder([card("Kim", "coder", .Working), card("Bo", "coder", .Working)])) is .Err(_)
+}

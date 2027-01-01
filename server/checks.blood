@@ -230,8 +230,10 @@ Look only at the question. Do not use what you know yourself: only what stands h
 priv struct Judged { outcome: agent.quality.Outcome, why: str = "" }
 
 /// What a judge reads: the question, what was asked, the pages, and the work. Not how the employee came to it.
-pub fn case_for_judge(question: str, t: Task, steps: Vec<Kept>, text: str, own: Vec<(str, str)> = []) -> str {
+pub fn case_for_judge(question: str, t: Task, steps: Vec<Kept>, text: str, own: Vec<(str, str)> = [], day: str = "") -> str {
     let out: Vec<str> = ["# The question\n\n$question", "# What was asked\n\n${t.text}"]
+    // We told the employee which day it is. A judge that does not know that takes the date for an invention.
+    if !day.is_empty() { out.push("# What we told the employee ourselves\n\nToday is $day (UTC). That is a fact, and no page has to say it.") }
     let left = PAGES_MOST
     let pages: Vec<str> = []
     for i in t.inputs { if !i.text.is_empty() { let x = agent.cut(i.text, std.num.min(left, PAGE_MOST)); left -= x.len(); pages.push(material("${i.name} ${i.location}", x)) } }
@@ -264,7 +266,7 @@ priv fn by_judge(t: Task, job: Job, steps: Vec<Kept>, c: agent.quality.Check, te
     if agent.audit.no_money(t.spent_usd, t.max_usd, day, month, job.employee.limits) is .Some(why) { return .Some(doubt("nobody judged it: $why")) }
     let own: Vec<(str, str)> = []
     for x in job.version.profile.sources { if x.always && x.kind == "file" { own.push((x.location.clone(), job.version.procedures.lookup(x.location) ?? "")) } }
-    let q = models.AiChatArgs { name: role.clone(), max_tokens: 4000, messages: [system(JUDGE), user(case_for_judge(c.text, t, steps, text, own))] }
+    let q = models.AiChatArgs { name: role.clone(), max_tokens: 4000, messages: [system(JUDGE), user(case_for_judge(c.text, t, steps, text, own, agent.day_of(t.started_at ?? agent.now())))] }
     let .Some(r) = ask(t, job.employee, q, "$JUDGING$role", false, false)? else {
         if (try std.tasks.sleep(std.time.millis(1))) is .Err(_) { return .None }
         if store.find<Task>((t.sid ?? "").clone())? is .Some(now) && now.state == .Running { return .Some(Found { outcome: .Doubt, why: "the judge did not answer", by: role }) }

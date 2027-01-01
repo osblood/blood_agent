@@ -34,6 +34,8 @@ The folder must be the top of a Git repository. Type what you want. While it wor
 
 `hagent acp` speaks ACP, the protocol between editors and coding agents, over standard input and output. It was tested with a small editor of our own, not yet with Zed or the Navigator.
 
+`hero_acp` lists it as **Blood Agent**. Choose the top folder of a Git repository, and hire a coder first: `hagent hire coder Kim --all`.
+
 ## Alone
 
 <!-- mdbooklet:image width="100%" align="center" caption="Seven steps of autonomous coding: from reading a Foundry issue in an isolated copy to proving the fix, peer review, and asking a person before opening a pull request." -->

@@ -40,6 +40,13 @@ pub fn code_for(state: agent.work.TaskState, ok: bool, error: str) -> u8 {
     match state { .Done => if ok { 0 } else { 1 }, .Waiting => 4, .Stopped => if error.starts_with("limit") { 3 } else { 130 }, _ => 1 }
 }
 
+/// What somebody at a command line wants of an employee. `folder`: a whole path, or "" when it needs none.
+pub struct Wish { pub who: str, pub text: str, pub skill: str = "", pub usd: f64 = 0.0, pub shape: str = "", pub folder: str = "", pub posture: agent.chat.Posture = .Work, pub as_json: bool = false, pub quiet: bool = false }
+
+/// Whether the one who started this command wants it to end.
+pub service Told { fn told() -> bool }
+pub layer Told.Never: Told { fn told() -> bool { false } }
+
 /// Gives a task, shows its steps on the side, and prints only the answer as output.
 priv fn ask(args: Vec<str>) -> u8 needs { agent.work.WorkApi, agent.work.WorkRows, agent.chat.ChatApi, std.sys.Stdio, std.sys.Fs } fails { rpcbin.Fault } {
     let rest = args.clone()
@@ -51,13 +58,20 @@ priv fn ask(args: Vec<str>) -> u8 needs { agent.work.WorkApi, agent.work.WorkRow
     let quiet = flag(mut rest, "--quiet") || is_json
     if rest.len() != 3 || rest[2].starts_with("--") { std.sys.Stdio.eprintln("ask NAME TEXT"); return 2 }
     let usd = std.num.parse_f64(most) catch { _ => { std.sys.Stdio.eprintln("--usd: a number"); return 2 } }
-    let req = agent.work.TaskReq { employee: rest[1].clone(), text: rest[2].clone(), skill, answer_shape: shape, max_usd: usd, source: .Person, source_sid: "" }
-    if !folder.is_empty() { req.workspace_sid = agent.chat.ChatApi.chat_open(agent.chat.OpenReq { employee: rest[1].clone(), folder: whole_path(folder), client: "ask", posture: .Work })?.workspace_sid.clone() }
+    provide { Told.Never } { done_for(Wish { who: rest[1].clone(), text: rest[2].clone(), skill, usd, shape, folder: if folder.is_empty() { "" } else { whole_path(folder) }, as_json: is_json, quiet })? }
+}
+
+/// Gives the task, and waits for its end.
+pub fn done_for(w: Wish) -> u8 needs { Told, agent.work.WorkApi, agent.work.WorkRows, agent.chat.ChatApi, std.sys.Stdio } fails { rpcbin.Fault } {
+    let (is_json, quiet) = (w.as_json, w.quiet)
+    let req = agent.work.TaskReq { employee: w.who.clone(), text: w.text.clone(), skill: w.skill.clone(), answer_shape: w.shape.clone(), max_usd: w.usd, source: .Person, source_sid: "" }
+    if !w.folder.is_empty() { req.workspace_sid = agent.chat.ChatApi.chat_open(agent.chat.OpenReq { employee: w.who.clone(), folder: w.folder.clone(), client: "ask", posture: w.posture })?.workspace_sid.clone() }
     let sid = agent.work.WorkApi.task_start(req)?.sid ?? ""
     if !quiet { std.sys.Stdio.eprintln("task $sid") }
     let seen: u32 = 0
     let told = false
     while true {
+        if Told.told() { let _ = agent.work.WorkApi.task_stop(sid)?; std.sys.Stdio.eprintln("stopped"); return 130 }
         let r = agent.work.WorkApi.task_wait(agent.work.TaskWaitReq { task_sid: sid.clone(), wait_ms: 700 })?
         if !quiet { for s in agent.work.WorkApi.task_steps(agent.work.StepsReq { task_sid: sid.clone(), after: seen, limit: 100 })? { std.sys.Stdio.eprintln(line_of(s)); seen = s.nr } }
         let question = if r.state == .Waiting { agent.work.WorkRows.task_get(sid)?.waits_for.clone() } else { "" }
@@ -206,6 +220,7 @@ priv fn own(args: Vec<str>) -> Option<u8>
 }
 
 priv fn call(args: Vec<str>) -> u8 needs { std.sys.Net, std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Process, std.tasks.Tasks } {
+    if args.len() > 0 && args[0] == "job" { return job(args) }
     try {
         let peer = command_line.connect(NAME)?
         defer { command_line.disconnect(peer) ?? () }

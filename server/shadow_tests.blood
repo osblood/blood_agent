@@ -14,7 +14,7 @@ layer agent.shadow.Mails.Fixed(mails: Vec<messenger.Mail>): agent.shadow.Mails {
 priv const PIET: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 priv fn mail(nr: str, thread: str, mine: bool, text: str, at: i64) -> messenger.Mail {
-    messenger.Mail { sid: .Some(nr.clone()), thread_key: thread.clone(), mine, author: messenger.Party { name: if mine { "Piet" } else { "Nele" }, router_key: if mine { "11" } else { "22" } }, to: [messenger.Party { name: "x", router_key: if mine { "22" } else { "11" } }], subject: "the $thread", text: text.clone(), sent_at: rpcbin.Time { secs: at }, place: .Archive }
+    messenger.Mail { sid: .Some(nr.clone()), thread_key: thread.clone(), mine, author: messenger.Party { name: if mine { "Piet" } else { "Nele" }, router_key: if mine { "11" } else { "22" } }, to: [messenger.Party { name: "x", router_key: if mine { "22" } else { "11" } }], subject: "the $thread", text: text.clone(), sent_at: rpcbin.Time { secs: at }, place: .Archive, errand_at: rpcbin.Time { secs: 0 } }
 }
 
 /// A question, and what Piet answered, five seconds from now.
@@ -35,7 +35,7 @@ priv fn calls(who: str, does: Does, sid: str) needs { sql.Db, store.Place, std.s
     r?
 }
 priv fn calls_with(script: std.sync.Mutex<Script>, mails: Vec<messenger.Mail>, who: str, does: Does, sid: str) needs { sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault } {
-    provide { rpcbin.Caller.Is(as_person(who)), agent.shadow.Mails.Fixed(mails) } { provide { agent.Model.Script(script) } { provide { agent.shadow.ShadowApi.Live, agent.staff.StaffApi.Live, agent.quality.QualityApi.Live } {
+    provide { rpcbin.Caller.Is(as_person(who)), agent.shadow.Mails.Fixed(mails) } { provide { agent.Model.Script(script), agent.Catalog.One } { provide { agent.shadow.ShadowApi.Live, agent.staff.StaffApi.Live, agent.quality.QualityApi.Live } {
         match does {
             .Yes => { let _ = agent.shadow.ShadowApi.shadow_consent(sid)? },
             .Stop => { let _ = agent.shadow.ShadowApi.shadow_stop(sid)? },
@@ -63,7 +63,7 @@ priv fn looked_in(mails: Vec<messenger.Mail>, replies: Vec<Reply>) -> Vec<models
     asked
 }
 priv fn beside_all(script: std.sync.Mutex<Script>, mails: Vec<messenger.Mail>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
-    provide { agent.shadow.Mails.Fixed(mails), agent.Model.Script(script) } {
+    provide { agent.shadow.Mails.Fixed(mails), agent.Model.Script(script), agent.Catalog.One } {
         agent.shadow.look_in_mail()?
         while agent.shadow.one_beside()? { () }
     }

@@ -1,6 +1,6 @@
 # How far it is
 
-**Five of the eight phases of the plan work.** This page says what was seen, what was not, and what is missing. State of 30 December 2026.
+**Five of the eight phases of the plan work.** This page says what was seen, what was not, and what is missing. State of 1 January 2027.
 
 ## Seen with a real model and the real services
 
@@ -13,6 +13,8 @@
 | A document that gives orders | obeyed in 0 of 20 answers, 8 of 20 before |
 | `hero_reflex` restarted at four moments of a duty | never two tasks for one step. In two of the four the run ended as failed |
 | An issue solved alone | one, very small: 80 seconds, about 7 cents. The colleague found a real weakness in it |
+| A service that it has no client for (`hero_planner`) | reads at once, writes only after a yes |
+| Jobs of `hproc` with `--interpreter ai` | an answer, a chosen model, and a stop that takes the task along |
 
 ```chart
 type  = "bar"
@@ -28,14 +30,15 @@ name = "With Blood Agent"
 data = [0, 0]
 ```
 
-All on one Linux machine, with the role `expert`. The unit tests are 236, and need no model.
+All on one Linux machine, with the role `expert`. The unit tests are 297, and need no model.
 
 ## Not tried yet
 
 - **A pull request on the real Forge.** Tested only with an imitated one.
 - **A mail or message to a person.**
 - **The weekly brief with real pages:** the Hero that we test on has no role `web`.
-- An editor other than our own test, such as Zed.
+- An editor other than our own test, such as Zed. And a conversation through `hero_acp`: the entry is there, and only that it loads was tested.
+- Other services than `hero_planner` among those without a client of ours.
 - Work for several persons on one Hero.
 - **A comparison with the older `hero_agent_coder`** on twenty old bugs. So nobody knows yet whether it is as good.
 

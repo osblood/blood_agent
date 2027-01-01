@@ -16,6 +16,25 @@ Each step is stored before the next begins. A call that had an effect, and of wh
 
 A call to another service needs a value that only the gate can make. So a check that somebody forgot does not compile.
 
+## From a job of hproc
+
+A job with the interpreter `ai` is a question for `hagent`. Its output is the answer, and its exit code says whether it went well.
+
+```bash
+hproc job submit morning --interpreter ai --exec "Give one good question to begin a meeting with."
+hproc job submit look --interpreter ai --agent --persona Kim --dir ~/hero/code/blood_planner \
+  --exec "Which tests are missing?"
+```
+
+| Options | What happens |
+|---|---|
+| none | a model answers, without tools. `--aiconfig fast` chooses which |
+| `--persona Mira` | that employee does it, with its own model and rights |
+| `--agent` | it looks in `--dir`, a Git repository, and changes nothing |
+| `--yolo` | it also changes files and runs commands there. What leaves the folder still asks a person |
+
+A job that is stopped takes its task along. One that waits for a yes keeps waiting: see `hagent mine`.
+
 ## Call it from another program
 
 Other services and flows use the same methods as `hagent`. A session of a person sees what is theirs.

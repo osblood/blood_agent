@@ -92,6 +92,15 @@ pub enum DeliveryState {
     Refused,
 }
 
+/// What an account outside must still hear. tell=read, star, place or labels changed; sending=asked, and no answer yet
+@derive(rpcbin.Wire, std.Json, std.Copy, std.Eq, std.Show)
+@std.Json(rename_all: "snake_case")
+pub enum Errand {
+    Tell,
+    Send,
+    Sending,
+}
+
 /// One mail, or a draft of one. Those with the same thread_key are one conversation.
 @derive(rpcbin.Wire, std.Json)
 pub struct Mail {
@@ -112,10 +121,18 @@ pub struct Mail {
     pub starred: bool = false,
     pub place: MailPlace,
     pub label_sids: std.Vec<str> = [],
-    /// <their router key>/<sid there>; ""=mine
+    /// <their router key>/<sid there>, or gmail/<address>/<id there>; ""=mine
     pub their_sid: str = "",
     /// mine: one for each Hero it goes to
     pub deliveries: std.Vec<Delivery> = [],
+    /// the account outside it is of; ""=between Heroes
+    pub account_sid: str = "",
+    pub files: std.Vec<MailFile> = [],
+    /// the labels it has there, as we last heard
+    pub outside_labels: std.Vec<str> = [],
+    pub errand: std.Option<Errand> = .None,
+    /// not before
+    pub errand_at: rpcbin.Time,
     /// Given by the server: empty makes a new row.
     pub sid: std.Option<str> = .None,
     /// Seconds since 1970. Set by the server.
@@ -150,6 +167,16 @@ pub struct MailDraftReq {
     pub bcc: std.Vec<Party> = [],
     pub subject: str = "",
     pub text: str = "",
+}
+
+/// A file of a mail from outside. Only what it is called: account_file brings what is in it
+@derive(rpcbin.Wire, std.Json)
+pub struct MailFile {
+    /// its place in the mail
+    pub part: str = "",
+    pub name: str = "",
+    pub mime: str = "",
+    pub size: u64 = 0,
 }
 
 /// A thread as one line of a list
@@ -207,8 +234,8 @@ pub enum MailPlace {
 @derive(rpcbin.Wire, std.Json)
 pub struct Party {
     pub name: str = "",
-    /// their Hero, 64 hex
-    pub router_key: str,
+    /// their Hero, 64 hex; ""=somebody outside: then `name` is `Ann <ann@example.com>`
+    pub router_key: str = "",
 }
 
 /// Somebody in a group
@@ -222,11 +249,11 @@ pub struct ChatMember {
 /// All that was said with one contact, or in one group. Each Hero keeps its own.
 @derive(rpcbin.Wire, std.Json)
 pub struct Conversation {
-    /// ?=a group
+    /// ?=a group, or a chat outside
     pub contact_sid: std.Option<str> = .None,
-    /// 32 hex, the same on every Hero; ""=with one contact
+    /// 32 hex, the same on every Hero; ""=with one contact, or outside
     pub group_key: str = "",
-    /// of a group; ""=with one contact
+    /// of a group and of a chat outside; ""=with one contact
     pub title: str = "",
     /// router key of who made the group
     pub admin_key: str,
@@ -252,6 +279,17 @@ pub struct Conversation {
     pub their_read_at: rpcbin.Time,
     pub muted: bool = false,
     pub pinned: bool = false,
+    /// a chat outside, over this account of the owner; ""=between Heroes
+    pub account_sid: str = "",
+    /// what it is there: user/7, chat/8 or channel/9
+    pub outside_id: str,
+    /// what they want to see beside that
+    pub outside_hash: i64 = 0,
+    /// the newest id there that we have
+    pub outside_top: i64 = 0,
+    pub outside_group: bool = false,
+    /// they must still hear that the owner has read it
+    pub tell_read: bool = false,
     /// Given by the server: empty makes a new row.
     pub sid: std.Option<str> = .None,
     /// Seconds since 1970. Set by the server.
@@ -283,7 +321,7 @@ pub struct Message {
     /// clock of the sender
     pub sent_at: rpcbin.Time,
     pub state: MessageState,
-    /// <their router key>/<sid there>; ""=mine
+    /// <their router key>/<sid there>; or telegram/<user>/<chat>/<id there>; ""=mine
     pub their_sid: str = "",
     /// of a group: <author>/<number> there; ""=not numbered yet, or no group
     pub entry: str = "",
@@ -367,7 +405,7 @@ pub shareable service MailCalls {
 }
 
 /// What each call is known by at a service named `blood_communicator`: a test holds ours against it.
-pub const IDS: [(str, str, str); 11] = [("contacts", "contact_search", "ab0a1a8dfeeb5fef"), ("contacts", "contact_get", "ed0b51046a588512"), ("messages", "conversation_inbox", "ce5ac5d7d2ae3279"), ("messages", "conversation_get", "a17c969d6e03ef62"), ("messages", "message_thread", "c30452380fbd5c74"), ("messages", "message_send", "7fde25299e8ba42f"), ("mail", "mail_box", "df315eb0e4e80a00"), ("mail", "mail_thread", "1f5a14df174e2956"), ("mail", "mail_get", "256256324af0f63a"), ("mail", "mail_draft_save", "cb73c32cc9787d92"), ("mail", "mail_send", "eb38222ec1a711ff")]
+pub const IDS: [(str, str, str); 11] = [("contacts", "contact_search", "ab0a1a8dfeeb5fef"), ("contacts", "contact_get", "ed0b51046a588512"), ("messages", "conversation_inbox", "f7b46d5a7100fb0d"), ("messages", "conversation_get", "734d5f749b13be58"), ("messages", "message_thread", "c30452380fbd5c74"), ("messages", "message_send", "7fde25299e8ba42f"), ("mail", "mail_box", "df315eb0e4e80a00"), ("mail", "mail_thread", "0fee9482faef5463"), ("mail", "mail_get", "af8f2f68c323e062"), ("mail", "mail_draft_save", "19de371c6ff01b07"), ("mail", "mail_send", "138a73d40dcf04f6")]
 
 /// What a model is told of the calls that it may ask for: the method, what it does, and the JSON schema of its arguments.
 pub const TOOLS: [(str, str, str); 8] = [
@@ -377,6 +415,6 @@ pub const TOOLS: [(str, str, str); 8] = [
     ("blood_communicator.messages.message_send", "", "{\"type\":\"object\",\"properties\":{\"req\":{\"description\":\"blood_communicator.messages — custom RPCs\",\"required\":[\"contact_sid\",\"conversation_sid\"],\"type\":\"object\",\"properties\":{\"contact_sid\":{\"description\":\"one of these two\",\"type\":\"string\"},\"conversation_sid\":{\"type\":\"string\"},\"reply_to_sid\":{\"type\":\"string\"},\"text\":{\"default\":\"\",\"description\":\"at most 64 KiB\",\"type\":\"string\"}}}},\"required\":[\"req\"]}"),
     ("blood_communicator.mail.mail_box", "newest first", "{\"type\":\"object\",\"properties\":{\"req\":{\"description\":\"blood_communicator.mail — custom RPCs. All but a draft goes by thread, as people see it\",\"required\":[\"box\",\"label_sid\"],\"type\":\"object\",\"properties\":{\"box\":{\"description\":\"all=all but spam and trash; label and search need the field for it\",\"enum\":[\"inbox\",\"starred\",\"sent\",\"drafts\",\"all\",\"spam\",\"trash\",\"label\",\"search\"],\"type\":\"string\"},\"label_sid\":{\"description\":\"box=label\",\"type\":\"string\"},\"limit\":{\"default\":0,\"description\":\"0=50; max 200\",\"maximum\":4294967295,\"minimum\":0,\"type\":\"integer\"},\"offset\":{\"default\":0,\"maximum\":4294967295,\"minimum\":0,\"type\":\"integer\"},\"query\":{\"default\":\"\",\"description\":\"box=search: words, and from: to: subject: label: in: is:unread is:starred\",\"type\":\"string\"}}}},\"required\":[\"req\"]}"),
     ("blood_communicator.mail.mail_thread", "oldest first, drafts last", "{\"type\":\"object\",\"properties\":{\"thread_key\":{\"type\":\"string\"}},\"required\":[\"thread_key\"]}"),
-    ("blood_communicator.mail.mail_draft_save", "", "{\"type\":\"object\",\"properties\":{\"req\":{\"type\":\"object\",\"properties\":{\"answer_to_sid\":{\"default\":\"\",\"description\":\"a mail: the draft goes in its thread; \\\"\\\"=a thread of its own\",\"type\":\"string\"},\"bcc\":{\"default\":[],\"type\":\"array\",\"items\":{\"description\":\"Somebody who writes or is written to\",\"required\":[\"router_key\"],\"type\":\"object\",\"properties\":{\"name\":{\"default\":\"\",\"type\":\"string\"},\"router_key\":{\"description\":\"their Hero, 64 hex\",\"type\":\"string\"}}}},\"cc\":{\"default\":[],\"type\":\"array\",\"items\":{\"description\":\"Somebody who writes or is written to\",\"required\":[\"router_key\"],\"type\":\"object\",\"properties\":{\"name\":{\"default\":\"\",\"type\":\"string\"},\"router_key\":{\"description\":\"their Hero, 64 hex\",\"type\":\"string\"}}}},\"draft_sid\":{\"default\":\"\",\"description\":\"\\\"\\\"=a new one\",\"type\":\"string\"},\"subject\":{\"default\":\"\",\"type\":\"string\"},\"text\":{\"default\":\"\",\"type\":\"string\"},\"to\":{\"default\":[],\"type\":\"array\",\"items\":{\"description\":\"Somebody who writes or is written to\",\"required\":[\"router_key\"],\"type\":\"object\",\"properties\":{\"name\":{\"default\":\"\",\"type\":\"string\"},\"router_key\":{\"description\":\"their Hero, 64 hex\",\"type\":\"string\"}}}}}}},\"required\":[\"req\"]}"),
+    ("blood_communicator.mail.mail_draft_save", "", "{\"type\":\"object\",\"properties\":{\"req\":{\"type\":\"object\",\"properties\":{\"answer_to_sid\":{\"default\":\"\",\"description\":\"a mail: the draft goes in its thread; \\\"\\\"=a thread of its own\",\"type\":\"string\"},\"bcc\":{\"default\":[],\"type\":\"array\",\"items\":{\"description\":\"Somebody who writes or is written to\",\"type\":\"object\",\"properties\":{\"name\":{\"default\":\"\",\"type\":\"string\"},\"router_key\":{\"default\":\"\",\"description\":\"their Hero, 64 hex; \\\"\\\"=somebody outside: then `name` is `Ann <ann@example.com>`\",\"type\":\"string\"}}}},\"cc\":{\"default\":[],\"type\":\"array\",\"items\":{\"description\":\"Somebody who writes or is written to\",\"type\":\"object\",\"properties\":{\"name\":{\"default\":\"\",\"type\":\"string\"},\"router_key\":{\"default\":\"\",\"description\":\"their Hero, 64 hex; \\\"\\\"=somebody outside: then `name` is `Ann <ann@example.com>`\",\"type\":\"string\"}}}},\"draft_sid\":{\"default\":\"\",\"description\":\"\\\"\\\"=a new one\",\"type\":\"string\"},\"subject\":{\"default\":\"\",\"type\":\"string\"},\"text\":{\"default\":\"\",\"type\":\"string\"},\"to\":{\"default\":[],\"type\":\"array\",\"items\":{\"description\":\"Somebody who writes or is written to\",\"type\":\"object\",\"properties\":{\"name\":{\"default\":\"\",\"type\":\"string\"},\"router_key\":{\"default\":\"\",\"description\":\"their Hero, 64 hex; \\\"\\\"=somebody outside: then `name` is `Ann <ann@example.com>`\",\"type\":\"string\"}}}}}}},\"required\":[\"req\"]}"),
     ("blood_communicator.mail.mail_send", "leaves after 5 seconds", "{\"type\":\"object\",\"properties\":{\"draft_sid\":{\"type\":\"string\"}},\"required\":[\"draft_sid\"]}"),
 ]

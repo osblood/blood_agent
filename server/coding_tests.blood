@@ -123,7 +123,7 @@ priv fn go_code(t: Task, replies: Vec<Reply>) -> Played
 priv fn with_runner(script: std.sync.Mutex<Script>, book: std.sync.Mutex<Vec<str>>)
     needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault }
 {
-    provide { rpcbin.Live.Nobody, agent.Model.Script(script), agent.Others.Book(book) } {
+    provide { rpcbin.Live.Nobody, agent.Model.Script(script), agent.Catalog.One, agent.Others.Book(book) } {
         let r: Result<(), rpcbin.Fault> = scope {
             let one = fork { agent.workspace.run_commands() }
             let r = try taken_and_run()
@@ -135,7 +135,7 @@ priv fn with_runner(script: std.sync.Mutex<Script>, book: std.sync.Mutex<Vec<str
 }
 
 priv fn taken_and_run()
-    needs { agent.Home, agent.Hands, agent.Model, agent.Others, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault }
+    needs { agent.Home, agent.Hands, agent.Model, agent.Catalog, agent.Others, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault }
 {
     let .Some(t) = take(false)? else { fail agent.missing("no task waits") }
     run_one(t)?

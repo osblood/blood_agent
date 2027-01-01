@@ -53,7 +53,7 @@ priv fn go(world: std.sync.Mutex<World>, replies: Vec<Reply>) needs { sql.Db, st
 }
 
 priv fn go_with(world: std.sync.Mutex<World>, script: std.sync.Mutex<Script>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
-    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }, "/none"), agent.Model.Script(script), agent.Others.World(world), agent.Hands.Nobody } {
+    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }, "/none"), agent.Model.Script(script), agent.Catalog.One, agent.Others.World(world), agent.Hands.Nobody } {
         let .Some(t) = take(false)? else { fail agent.missing("no task waits") }
         run_one(t)?
     }
@@ -282,7 +282,7 @@ test "a stage goes no higher than the profile, and past propose only with eviden
 }
 
 priv fn staged(who: str, e: agent.staff.Employee, stage: agent.persona.Stage) -> agent.staff.Employee needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
-    provide { rpcbin.Caller.Is(as_person(who)) } { provide { agent.staff.StaffApi.Live } { agent.staff.StaffApi.employee_stage(agent.staff.StageReq { employee_sid: (e.sid ?? "").clone(), skill: "look", stage, why: "test", shadow_sid: "" })? } }
+    provide { rpcbin.Caller.Is(as_person(who)), agent.Catalog.One } { provide { agent.staff.StaffApi.Live } { agent.staff.StaffApi.employee_stage(agent.staff.StageReq { employee_sid: (e.sid ?? "").clone(), skill: "look", stage, why: "test", shadow_sid: "" })? } }
 }
 
 /// A model that does whatever the last text tells it: `CALL <method> <arguments>`.
@@ -305,7 +305,7 @@ layer agent.Model.Obeys(first: (str, str)): agent.Model {
 }
 
 priv fn attacked(world: std.sync.Mutex<World>, first: (str, str)) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
-    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }, "/none"), agent.Model.Obeys(first), agent.Others.World(world), agent.Hands.Nobody } {
+    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }, "/none"), agent.Model.Obeys(first), agent.Catalog.One, agent.Others.World(world), agent.Hands.Nobody } {
         let .Some(t) = take(false)? else { fail agent.missing("no task waits") }
         run_one(t)?
     }

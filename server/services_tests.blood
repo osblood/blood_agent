@@ -1,0 +1,42 @@
+/// What is read from hero_router, without hero_router.
+namespace agent
+
+priv const DOCUMENT: str = "{\"methods\":[
+ {\"name\":\"card_list\",\"description\":\"All cards\",\"params\":[]},
+ {\"name\":\"card_move\",\"description\":\"Moves one\",\"params\":[{\"name\":\"req\",\"required\":true,\"schema\":{\"title\":\"Move\",\"x-ref\":\"Card\",\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\",\"default\":\"\"},\"next\":{\"$$ref\":\"#/Move\"}},\"required\":[\"title\"]}}]},
+ {\"name\":\"export\",\"description\":\"Writes files\",\"params\":[]},
+ {\"name\":\"token_list\",\"description\":\"Keys\",\"params\":[]}]}"
+
+test "only what a right names is learned, and nothing about keys or files" {
+    let all = methods_in(DOCUMENT, "hero_planner.board", ["hero_planner.board.*"])
+    assert all.len() == 2 && all[0].name == "hero_planner.board.card_list" && all[0].effect == .Read && all[1].effect == .WriteShared
+    // A field may be called `title`: it stays, and the title of the type goes.
+    assert all[1].input == "{\"type\":\"object\",\"properties\":{\"req\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\",\"default\":\"\"},\"next\":{\"type\":\"object\"}},\"required\":[\"title\"]}},\"required\":[\"req\"]}"
+    assert methods_in(DOCUMENT, "hero_planner.board", ["hero_planner.board.card_list"]).len() == 1
+    assert methods_in(DOCUMENT, "hero_planner.board", ["hero_planner.work.*"]).is_empty() && methods_in("no json", "a.b", ["a.b.*"]).is_empty()
+}
+
+test "a method without a client is known by its name only, and what it gives is from outside" {
+    let .Some(m) = method_of("hero_planner.board.card_delete") else { assert false; return }
+    assert m.effect == .Destroy && m.trust == .Outside && m.is_private && !has_client(m.name)
+    for bad in ["hero_planner.board.card/../x", "hero_planner.board", "hero_proc.jobs.job_list", "hero_planner.board.a__b", "Hero.board.x", "read_file", "blood_agent.change.change_publish"] { assert method_of(bad) is .None }
+}
+
+test "an answer is read, and an error says whether something was done" {
+    assert result_in("{\"result\":[1,2]}")? == "[1,2]" && result_in("{\"result\":null,\"error\":null}")? == "null"
+    for (code, was_refused) in [("-32601", true), ("-32000", true), ("-32054", true), ("-32058", false), ("-32603", false), ("7", false)] {
+        match try result_in("{\"error\":{\"code\":$code,\"message\":\"no\"}}") { .Ok(_) => { assert false }, .Err(f) => { assert f.text == "no" && (f.status <= 5) == was_refused } }
+    }
+    for broken in ["", "{}", "<html>"] { match try result_in(broken) { .Ok(_) => { assert false }, .Err(f) => { assert f.status == 9 } } }
+}
+
+test "a call names one person, or this Hero" {
+    let me = "ab".repeat(20)
+    assert for_whom(BOX)? == "" && for_whom(me)? == "X-Hero-Person: $me\r\n"
+    for bad in ["", "bob", "ab\r\nX-Hero-Peer: c", "cd".repeat(32)] { assert (try for_whom(bad)) is .Err(_) }
+}
+
+test "the end of an answer is known by its length" {
+    let .Some((from, size)) = body_at("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}") else { assert false; return }
+    assert from == 38 && size == 2 && body_at("HTTP/1.1 200 OK\r\nContent-Le") is .None
+}

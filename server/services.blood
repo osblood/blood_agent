@@ -1,0 +1,165 @@
+/// Calls to services for which this program has no client. hero_router knows each service of this Hero, turns JSON into
+/// its form, and opens the session: for the person, as with our own clients. Nothing here decides: a call comes with a
+/// [[gate.Passed]], as every other.
+namespace agent
+
+/// More than this no answer may have.
+priv const MOST_ANSWER: u64 = 16_777_216
+/// Longer names a model cannot say.
+priv const MOST_NAME: u64 = 64
+/// How long the catalog may take. Without it a task goes on with the tools that we know ourselves.
+priv const CATALOG_PATIENCE_S: i64 = 20
+
+priv fn part_of(v: std.json.Value, name: str) -> std.json.Value { match v.get_first_view(name) { .Some(x) => x.to_owned(), .None => .Null } }
+priv fn word_of(v: std.json.Value, name: str) -> str { match v.get_first_view(name) { .Some(x) => x.as_str() ?? "", .None => "" } }
+
+/// The line that says for whom a call is. This Hero itself needs none.
+priv fn for_whom(person: str) -> str fails { rpcbin.Fault } {
+    if person == BOX { return "" }
+    // Anything else would be a visitor for hero_router, or a second line.
+    if person.len() != 40 || !std.enc.is_lower_hex(person) { fail store.refused("a person of another Hero cannot have calls made here") }
+    "X-Hero-Person: $person\r\n"
+}
+
+/// Where the body begins and how long it is, when the head is whole.
+priv fn body_at(got: str) -> Option<(u64, u64)> {
+    let end = got.find("\r\n\r\n") catch { NotFound => return .None }
+    for l in got[0..end].clone().split("\r\n") {
+        let at = l.find(":") catch { NotFound => continue }
+        if std.text.lower(l[0..at].clone()) == "content-length" { return .Some((end + 4, std.num.parse_u64(std.text.trim(l[at + 1..l.len()])) catch { std.Malformed { .. } | std.Overflow { .. } => return .None })) }
+    }
+    .None
+}
+
+priv fn cut_off() -> rpcbin.Fault { rpcbin.Fault { status: 9, code: -32059, text: "hero_router gave no whole answer" } }
+
+/// Sends one request and gives the body of the answer.
+priv fn posted(path: str, head: str, body: str) -> str needs { Home, std.sys.Net } fails { rpcbin.Fault } {
+    let socket = Home.router().path.replace("/rpc_bin.sock", "/rpc.sock")
+    // Nothing was sent yet, so surely nothing was done.
+    let fd = provide { std.sys.Unix.Live } { std.sys.Unix.connect(socket) catch { std.sys.IoError { .. } => fail store.refused("hero_router does not answer") } }
+    defer std.sys.Net.close_quiet(move fd)
+    let bytes = std.bytes.of_str(body)
+    let request = "POST $path HTTP/1.1\r\nHost: hero_router\r\nContent-Type: application/json\r\n${head}Content-Length: ${bytes.len()}\r\nConnection: close\r\n\r\n$body"
+    let rx = std.bytes.Bytes.new()
+    try {
+        std.sys.Net.send(fd, std.bytes.of_str(request))?
+        let whole: Option<(u64, u64)> = .None
+        while true {
+            if std.sys.Net.recv(fd, mut rx)? == 0 { break }
+            if rx.len() > MOST_ANSWER { fail rpcbin.Fault { status: 9, code: -32059, text: "the answer is larger than 16 MB" } }
+            if whole is .None { whole = body_at(std.text.from_utf8_lossy(rx.view_of().to_vec())) }
+            if whole is .Some((from, size)) && rx.len() >= from + size { return std.text.from_utf8(rx.view_of()[from..from + size].to_vec()) catch { std.Malformed { .. } => fail cut_off() } }
+        }
+    } catch {
+        std.sys.IoError { .. } => fail cut_off(),
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+    }
+    fail cut_off()
+}
+
+/// What an error of JSON-RPC says about the call. Of these codes we know that nothing was done; of another we do not.
+priv fn fault_of(e: std.json.Value) -> rpcbin.Fault {
+    let code = match e.get_first_view("code") { .Some(c) => c.as_i64() ?? 0, .None => 0 }
+    let is_refusal = code == -32600 || code == -32601 || code == -32602 || code == -32700 || code == -32053 || code == -32054 || (code <= -32000 && code > -32050)
+    rpcbin.Fault { status: if is_refusal { 1 } else { 9 }, code, text: if word_of(e, "message").is_empty() { "an error without a text" } else { word_of(e, "message") } }
+}
+
+/// The result of an answer of JSON-RPC, as JSON.
+pub fn result_in(body: str) -> str fails { rpcbin.Fault } {
+    let v = std.json.Value.parse(body) catch { std.json.Bad { .. } => fail cut_off() }
+    if v.get_first_view("error") is .Some(e) && !e.is_null() { fail fault_of(e.to_owned()) }
+    match v.get_first_view("result") { .Some(r) => r.encode(), .None => fail cut_off() }
+}
+
+/// A door of hero_router: its path, and the lines that say for whom.
+priv struct Door { path: str, head: str = "" }
+
+priv fn asked_json(at: Door, method: str, params: str) -> str needs { Home, std.sys.Net } fails { rpcbin.Fault } {
+    result_in(posted(at.path, at.head, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":${std.json.encode(method)},\"params\":$params}")?)?
+}
+
+/// Makes a call that the gate let through. Its name was looked at in [[method_of]]: nothing in it means something in a path.
+pub fn by_router(name: str, args: str, person: str) -> Answer needs { Home, std.sys.Net, std.tasks.Tasks } fails { rpcbin.Fault } {
+    if method_of(name) is .None { fail store.refused("this program cannot call $name") }
+    if !(std.json.Value.parse(args) ?? std.json.Value.Null).is_object() { fail store.refused("the arguments are not a JSON object") }
+    let parts = name.split(".")
+    let head = for_whom(person)?
+    try { with_timeout(std.time.seconds(CALL_PATIENCE_S)) { Answer { text: asked_json(Door { path: "/local/${parts[0]}/api/${parts[1]}/rpc", head: head.clone() }, parts[2], args)? } } } catch {
+        std.tasks.Timeout => fail late(parts[0], CALL_PATIENCE_S),
+        rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+    }
+}
+
+/// A schema without what a model does not need. `names`: the keys are names of fields, and each of them stays.
+pub fn lean(v: std.json.Value, names: bool) -> str {
+    match v {
+        .Object { keys, .. } => {
+            // A type that holds itself cannot be written out.
+            if !names && v.get_first_view("$$ref") is .Some(_) { return "{\"type\":\"object\"}" }
+            let out: Vec<str> = []
+            for i in 0..keys.len() {
+                let k = keys[i].clone()
+                if !names && (k.starts_with("x-") || k == "title" || k == "format" || k == "examples" || k == "$$schema") { continue }
+                let .Some(x) = v.get_first_view(k) else { continue }
+                // A default and an enum hold values, and not schemas.
+                let text = if !names && (k == "default" || k == "enum" || k == "const" || k == "required") { x.encode() } else { lean(x.to_owned(), !names && k == "properties") }
+                out.push("${std.json.encode(k)}:$text")
+            }
+            "{${std.text.join(out, ",")}}"
+        },
+        .List { .. } => {
+            let out: Vec<str> = []
+            for i in 0..v.len() { if v.at_view(i) is .Some(x) { out.push(lean(x.to_owned(), false)) } }
+            "[${std.text.join(out, ",")}]"
+        },
+        _ => v.encode(),
+    }
+}
+
+/// The methods in the description of a domain that one of these rights names.
+pub fn methods_in(document: str, domain: str, rights: Vec<str>) -> Vec<Method> {
+    let out: Vec<Method> = []
+    let all = part_of(std.json.Value.parse(document) ?? std.json.Value.Null, "methods")
+    for i in 0..all.len() {
+        let .Some(m) = all.at_view(i) else { continue }
+        let name = "$domain.${word_of(m.to_owned(), "name")}"
+        let is_named = false
+        for r in rights { if gate.names(r, name) { is_named = true } }
+        if !is_named || has_client(name) || spoken(name).len() > MOST_NAME { continue }
+        let .Some(known) = method_of(name) else { continue }
+        let fields: Vec<str> = []
+        let must: Vec<str> = []
+        let params = part_of(m.to_owned(), "params")
+        for k in 0..params.len() {
+            let .Some(p) = params.at_view(k) else { continue }
+            let field = std.json.encode(word_of(p.to_owned(), "name"))
+            fields.push("$field:${lean(part_of(p.to_owned(), "schema"), false)}")
+            if p.get_first_view("required") is .Some(x) && (x.as_bool() ?? false) { must.push(field) }
+        }
+        known.input = "{\"type\":\"object\",\"properties\":{${std.text.join(fields, ",")}},\"required\":[${std.text.join(must, ",")}]}"
+        known.text = word_of(m.to_owned(), "description")
+        out.push(known)
+    }
+    out
+}
+
+/// Asks the catalog of hero_router for the domains that these rights name.
+pub fn from_catalog(rights: Vec<str>) -> Vec<Method> needs { Home, std.sys.Net, std.tasks.Tasks } {
+    let domains: Vec<str> = []
+    for r in rights {
+        let parts = r.split(".")
+        if r == gate.PUBLISH || gate.is_never(r) || has_client(r) || parts.len() != 3 || !is_name(parts[0]) || !is_name(parts[1]) { continue }
+        let d = "${parts[0]}.${parts[1]}"
+        if !domains.contains(d) { domains.push(d) }
+    }
+    let out: Vec<Method> = []
+    for d in domains {
+        let parts = d.split(".")
+        let params = "{\"dom\":{\"location\":\"local\",\"service\":${std.json.encode(parts[0])},\"domain\":${std.json.encode(parts[1])}}}"
+        // The document comes as a text in JSON. What cannot be learned now is not offered, and the gate knows it anyway.
+        let text = try { with_timeout(std.time.seconds(CATALOG_PATIENCE_S)) { asked_json(Door { path: "/api/catalog/rpc" }, "catalog_domain_openrpc_expanded", params)? } } catch { std.tasks.Timeout => continue, rpcbin.Fault { .. } => continue }
+        for m in methods_in((std.json.Value.parse(text) ?? std.json.Value.Null).as_str() ?? "", d, rights) { out.push(m.clone()) }
+    }
+    out
+}

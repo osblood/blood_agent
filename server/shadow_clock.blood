@@ -185,7 +185,7 @@ pub fn match_from(text: str, first: bool) -> (Match, str) {
 /// What came of one: `ours` empty is nothing.
 priv struct Made { ours: str = "", model: str = "", says: Match = .Open, why: str = "", usd: f64 = 0.0 }
 
-priv fn made_beside(w: Work) -> Made needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
+priv fn made_beside(w: Work) -> Made needs { agent.Model, agent.Catalog, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
     let v = store.get<agent.persona.PersonaVersion>(w.shadow.version_sid)?
     let c = agent.quality.Case { persona: v.profile.name.clone(), skill: w.shadow.skill.clone(), name: "shadow", text: "Write the answer to this mail. Only the text.", inputs: [agent.work.Item { name: "the thread", kind: "mail", location: "", text: w.one.situation.clone() }], replies: Map.new(), must: [], must_not: [], notes: [] }
     let t = agent.quality.tried(c, v, store.all<agent.quality.Check>()?, w.left)
@@ -233,7 +233,7 @@ priv fn kept(w: Work, m: Made) needs { sql.Db, store.Place, std.sys.Clock } fail
 }
 
 /// Does one. False: there was none.
-pub fn one_beside() -> bool needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
+pub fn one_beside() -> bool needs { agent.Model, agent.Catalog, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
     let next: Option<Work> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { next_one()? } }? } catch {
         rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
         e => fail store.broken(e),
@@ -252,7 +252,7 @@ pub fn one_beside() -> bool needs { agent.Model, sql.Db, store.Place, std.sys.Cl
 priv const LOOK_S: i64 = 15
 
 /// Goes on until it is told to stop. Says each trouble once.
-pub fn keep_shadows() needs { agent.Model, Mails, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+pub fn keep_shadows() needs { agent.Model, agent.Catalog, Mails, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
     let last = ""
     let looked: i64 = 0
     while (try std.tasks.sleep(std.time.seconds(1))) is .Ok(_) {

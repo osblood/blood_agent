@@ -25,7 +25,7 @@ pub fn too_far(rights: Vec<agent.persona.Right>, calls: Vec<str>, after_yes: boo
         let least = match known { .Some(m) => m.effect, .None => gate.Effect.Read }
         let .Some(r) = gate.right_for(agent.rights_of(rights), c, least) else { return .Some("no right covers $c") }
         // Of a method that we do not know, only a right that names it says what it does.
-        if known is .None && r.method.contains("*") { return .Some("no right names $c, and a star is not enough for it") }
+        if !agent.has_client(c) && r.method.contains("*") { return .Some("no right names $c, and a star is not enough for it") }
         if !after_yes && r.effect != .Read && r.effect != .WriteOwn { return .Some("$c has an effect on others. It belongs in a second flow, that starts after a yes (proposal_open)") }
         if r.effect == .Destroy { return .Some("$c cannot be undone: no flow may do it") }
     }

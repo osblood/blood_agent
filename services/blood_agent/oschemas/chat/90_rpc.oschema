@@ -3,6 +3,7 @@ SayReq = {
   employee:         str           # new one: name; ""=the assistant of the person
   text:             str @nonblank
   items:            [work:Item]
+  model:            str           # new one: as in ModelReq; ""=the one of the persona
 }
 
 SayResult = {
@@ -24,6 +25,18 @@ OpenReq = {
   client:   str
 }
 
+ModelReq = {
+  conversation_sid: str
+  model:            str           # a name of chat_models; ""=the one of the persona again
+}
+
+# Which models a person can choose in a conversation
+ChatModels = {
+  own: str                       # the one of the persona; ""=no conversation yet
+  now: str                       # the one that works now
+  can: [str]                     # roles of hero_router that can talk
+}
+
 PostureReq = {
   conversation_sid: str
   posture:          Posture
@@ -35,6 +48,8 @@ service ChatApi {
 
   chat_open(req: OpenReq)              -> Conversation              # the same folder and employee: the last one goes on
   chat_posture(req: PostureReq)        -> Conversation              # from the next step on; only the person
+  chat_model(req: ModelReq)            -> Conversation              # from the next step on; only the person, and never for work that runs alone
+  chat_models(conversation_sid: str)   -> ChatModels @readonly      # ""=before there is one
   chat_say(req: SayReq)                -> SayResult
   chat_read(req: ReadReq)              -> [Message] @readonly       # oldest first
   chat_mine(archived: bool)            -> [Conversation] @readonly  # newest first

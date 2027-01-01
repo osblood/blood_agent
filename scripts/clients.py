@@ -9,7 +9,7 @@ CODE = HERE.parent
 OSCHEMA = CODE / "blood_oschema/target/bin/oschema"
 CLIENTS = {
     "models": ("hero_router/services/hero_router/oschemas", "hero_router", {
-        "aimodels": ["ai_chat", "ai_web_search", "ai_web_fetch"],
+        "aimodels": ["ai_chat", "ai_role_list", "ai_web_search", "ai_web_fetch"],
     }),
     "keys": ("hero_router/services/hero_router/oschemas", "hero_router", {"secrets": ["secret_get_by_key"]}),
     "office": ("blood_office/services/blood_office/oschemas", "blood_office", {

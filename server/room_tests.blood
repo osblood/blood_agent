@@ -28,12 +28,22 @@ pub fn test_place(name: str, repos: Vec<str>) -> Workspace
 /// Our own data folder in the tests. The path has the form that the room asks for.
 pub fn test_home(name: str) -> str needs { std.sys.Fs } { "${std.sys.Fs.resolve(".") ?? ""}/target/test_room/$name/blood_agent" }
 
+/// A machine that cannot make a room, such as the container of a build, cannot run these. Then the test says so and ends.
+pub fn left_out() -> bool needs { std.sys.Process, std.sys.Stdio } {
+    let c = std.sys.command("/usr/bin/bwrap")
+    c.args = ["--unshare-all", "--die-with-parent", "--ro-bind", "/", "/", "/bin/true"]
+    let works = try { std.sys.Process.run_status(c)?.status == .Code(0) } catch { std.sys.IoError { .. } => false }
+    if !works { std.sys.Stdio.eprintln("LEFT OUT: no room can be made on this machine (/usr/bin/bwrap)") }
+    !works
+}
+
 priv fn run(w: Workspace, line: str) -> agent.Ran needs { agent.Home, agent.Hands, std.sys.Fs } fails { rpcbin.Fault } { agent.Hands.run(words_in(walls_of(w), ["sh", "-c", line.clone()])?, 30)? }
 
 priv fn no_peer() -> rpcbin.Peer { rpcbin.Peer { r#service: "", path: "", session: [] } }
 
 test "forty ways out, and none works" {
     provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(test_home("out"), no_peer(), std.sys.Env.var("HOME") ?? "") } {
+        if left_out() { return }
         agent.open_all_rows()?
         let w = test_place("out_repo", [])?
         // Alone in its folder, so that the only new thing beside it would be ours.

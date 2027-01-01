@@ -46,7 +46,7 @@ Other services and flows use the same methods as `hagent`. A session of a person
 | `work` | tasks | `task_start`, `task_wait`, `task_follow`, `task_stop` |
 | `approval` | questions | `proposal_mine`, `proposal_decide`, `rule_give` |
 | `duty` | recurring work | `duty_give`, `duty_arm`, `duty_fire`, `duty_runs` |
-| `chat` | conversations | `chat_open`, `chat_say`, `chat_posture` |
+| `chat` | conversations | `chat_open`, `chat_say`, `chat_posture`, `chat_model`, `chat_models` |
 | `workspace` | closed rooms | `workspace_open`, `room_show`, `room_try`, `undo_to` |
 | `change` | code changes | `change_make`, `change_prove`, `change_ask` |
 | `audit` | log & spend | `audit_search`, `audit_check`, `spend_by_day` |

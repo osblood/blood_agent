@@ -271,3 +271,37 @@ test "to act alone takes fifty good tasks, and one that went wrong is one too ma
         assert stage_now()? == .Act
     }
 }
+
+layer agent.Roles.Two: agent.Roles { fn can_talk() -> Vec<str> fails { rpcbin.Fault } { ["expert", "opus"] } }
+
+/// Ann, or somebody else, chooses a model in this conversation.
+priv fn chosen(who: str, talk: str, model: str) -> agent.chat.Conversation needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } fails { rpcbin.Fault } {
+    provide { rpcbin.Caller.Is(as_person(who)), rpcbin.Live.Nobody, agent.Roles.Two, agent.Hands.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        provide { agent.chat.ChatApi.Live } { agent.chat.ChatApi.chat_model(agent.chat.ModelReq { conversation_sid: talk.clone(), model: model.clone() })? }
+    }
+}
+
+test "a person chooses a model in a conversation: then it asks, its trust stays, and work that runs alone keeps its own" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = raised()?
+        let e = agent.staff.named("Mira")?
+        let own = store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile.model.work.clone()
+        let c = store.put<agent.chat.Conversation>(agent.chat.Conversation { person: "ann", employee_sid: (e.sid ?? "").clone(), title: "t", workspace_sid: "", client: "", last_at: agent.now() })?
+        let talk = (c.sid ?? "").clone()
+        assert (match try chosen("ann", talk, "nonsense") { .Err(f) => f.text.clone(), .Ok(_) => "" }).contains("There is expert, opus")
+        assert (try chosen("bob", talk, "opus")) is .Err(_)
+        assert chosen("ann", talk, "opus")?.model == "opus"
+        let send: Vec<Reply> = [Reply { calls: [(SEND, HELLO)] }, Reply { text: "sent" }]
+        // She is there: the other model works, and a question comes before something leaves.
+        let t = provide { agent.Home.At("/data", rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } { task_of(TaskReq { source_sid: talk.clone(), ..request("greet them") }, "ann")? }
+        t.live = true
+        let (a, _, asked, out) = played_on((store.put<Task>(t)?.sid ?? "").clone(), send)?
+        assert asked[0].name == "opus" && a.state == .Waiting && out.is_empty() && stage_now()? == .ActReport
+        // Nobody is there: its own model, and what that one has shown.
+        let (b, _, alone, went) = played(TaskReq { source_sid: talk.clone(), ..request("greet them too") }, send)?
+        assert alone[0].name == own && b.state == .Done && went.len() == 1
+        // And back.
+        assert chosen("ann", talk, "")?.model.is_empty()
+    }
+}

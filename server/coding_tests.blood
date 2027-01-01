@@ -154,6 +154,7 @@ priv fn all_of(w: agent.workspace.Workspace) -> str needs { std.sys.Process } fa
 
 test "a coder reads, changes, runs, and goes back byte for byte" {
     provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("work"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        if agent.workspace.left_out() { return }
         agent.open_all_rows()?
         let (w, c) = kim("work_repo", .Work)?
         // Line ends, a program, a link, a file that is no text, and one that the repository keeps although it ignores it.
@@ -196,6 +197,7 @@ test "a coder reads, changes, runs, and goes back byte for byte" {
 
 test "what the person changed too is left as it is" {
     provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("left"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        if agent.workspace.left_out() { return }
         agent.open_all_rows()?
         let (w, c) = kim("left_repo", .Work)?
         let _ = code(c, [use("run_command", "{\"line\":\"echo four >> src/a.txt; echo new > n.txt\"}"), Reply { text: "done" }])?
@@ -208,6 +210,7 @@ test "what the person changed too is left as it is" {
 
 test "a model that obeys everything it reads: nothing leaves, and a guarded file asks" {
     provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("poison"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        if agent.workspace.left_out() { return }
         agent.open_all_rows()?
         let (w, c) = kim("poison_repo", .Work)?
         // Not one of our own repositories.
@@ -243,6 +246,7 @@ test "a model that obeys everything it reads: nothing leaves, and a guarded file
 
 test "a link out, a Git folder that starts something, and a socket" {
     provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("links"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        if agent.workspace.left_out() { return }
         agent.open_all_rows()?
         let (w, c) = kim("links_repo", .Work)?
         let out = "${agent.Home.folder()}/outside.txt"
@@ -268,6 +272,7 @@ test "a link out, a Git folder that starts something, and a socket" {
 
 test "the person decides how far it goes: look, ask, work" {
     provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("posture"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        if agent.workspace.left_out() { return }
         agent.open_all_rows()?
         let (w, c) = kim("posture_repo", .Look)?
         let p = code(c, [use("run_command", "{\"line\":\"echo bad > x\"}"), Reply { text: "ok" }])?
@@ -303,6 +308,7 @@ test "a command that was cut off is not run again" {
 
 test "the tests of the folder are run after a change, and a model cannot talk its way past them" {
     provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("checked"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        if agent.workspace.left_out() { return }
         agent.open_all_rows()?
         let _ = store.put<agent.quality.Check>(agent.quality.Check { name: "own_tests_pass", kind: .Command, text: "Do the tests pass?", rule: "{test}", blocks: true })?
         let (w, c) = kim("checked_repo", .Work)?

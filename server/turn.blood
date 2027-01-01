@@ -309,7 +309,7 @@ priv fn do_call(t: Task, job: Job, c: models.AiToolCall, steps: Vec<Kept>) -> Do
         method: method.clone(),
         args: args.clone(),
         known,
-        stage: agent.stage_from(agent.staff.stage_of(e, job.skill)),
+        stage: agent.stage_from(stage_here(t, e, job.skill)?),
         is_outside: t.trust == .Outside,
         advance: agent.approval.rules_for(t.employee_sid, t.skill, method)?,
         consent,
@@ -370,7 +370,7 @@ priv fn by_hand(t: Task, job: Job, c: models.AiToolCall, h: agent.workspace.Hand
     }
     if h.name == "todo" { return .Has { got: noted(t, args)? } }
     let (is_guarded, shows) = agent.workspace.looked_at(w, t.sid ?? "", h.name, args) catch { rpcbin.Fault { text, .. } => return .Has { got: refused(text) } }
-    match gate.judge_hand(gate.HandFacts { hand: h.hand, working: e.state == .Working, stage: agent.stage_from(agent.staff.stage_of(e, job.skill)), posture: posture_for(t)?, is_guarded, has_yes }) {
+    match gate.judge_hand(gate.HandFacts { hand: h.hand, working: e.state == .Working, stage: agent.stage_from(stage_here(t, e, job.skill)?), posture: posture_for(t)?, is_guarded, has_yes }) {
         .No { why } => .Has { got: refused(why) },
         .Asks { why } => {
             let put: Option<(Task, agent.approval.Proposal)> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { put_question(t, c, h.name, why, .WriteOwn, shows)? } }? } catch {
@@ -492,10 +492,18 @@ priv fn has_sent(sid: str) -> bool needs { sql.Db } fails { rpcbin.Fault } {
     false
 }
 
+/// How far it may go in this work. With a model that the person chose, nothing was shown yet: then it asks.
+priv fn stage_here(t: Task, e: agent.staff.Employee, s: agent.persona.Skill) -> agent.persona.Stage needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let stage = agent.staff.stage_of(e, s)
+    if agent.staff.height(stage) > 1 && agent.chat.model_for(t)? is .Some(_) { .Propose } else { stage }
+}
+
 /// What an employee may do alone was shown with one model. When its role has another one now, it asks again, and
 /// before the calls that this one wants to make.
 priv fn same_model(t: Task, job: Job, steps: Vec<Kept>) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     if agent.staff.height(agent.staff.stage_of(job.employee, job.skill)) < 2 { return }
+    // A person chose another one for this talk: [[stage_here]] makes it ask, and its trust stays as it was.
+    if agent.chat.model_for(t)? is .Some(_) { return }
     let now = ""
     for k in steps { if k.message is .Some(m) && m.role == "assistant" { now = k.step.input.clone() } }
     let shown = agent.staff.models_shown(job.employee, job.skill.name)?
@@ -598,22 +606,24 @@ priv fn round(t: Task, job: Job, first: Vec<models.AiChatMessage>) -> Round
     if agent.audit.no_money(t.spent_usd, t.max_usd, day, month, job.employee.limits) is .Some(why) { let _ = end(sid, .Stopped, "", why, .None)?; return .Over }
     if talk.asked >= job.skill.max_steps { let _ = end(sid, .Stopped, "", "limit: ${job.skill.max_steps} calls of the model", .None)?; return .Over }
     let messages = talk.messages.clone()
-    let tools = agent.tools_for(job.employee, job.version, agent.staff.stage_of(job.employee, job.skill), t.trust)
-    if !t.workspace_sid.is_empty() { for x in agent.workspace.tools_of(job.skill.tools, agent.stage_from(agent.staff.stage_of(job.employee, job.skill)), posture_for(t)?) { tools.push(x.clone()) } }
+    let stage = stage_here(t, job.employee, job.skill)?
+    let tools = agent.tools_for(job.employee, job.version, stage, t.trust)
+    if !t.workspace_sid.is_empty() { for x in agent.workspace.tools_of(job.skill.tools, agent.stage_from(stage), posture_for(t)?) { tools.push(x.clone()) } }
     if job.version.profile.memory_days > 0 { tools.push(remember_tool()) }
     let helpers = helpers_of(t, job.version)?
     if !helpers.is_empty() { tools.push(hand_over_tool(helpers)?) }
     let is_last = talk.asked + 1 == job.skill.max_steps
     if is_last && talk.asked > 0 { messages.push(user("This is your last message in this task: no more tools. Answer now with what you have, and say what is missing.")) }
     if !fit(mut messages, TALK_MOST) { let _ = end(sid, .Failed, "", "the task has more text than a model can read at once", .None)?; return .Over }
+    let role = agent.chat.model_for(t)? ?? job.version.profile.model.work.clone()
     let q = models.AiChatArgs {
-        name: job.version.profile.model.work.clone(),
+        name: role.clone(),
         messages,
         tools: [models.AiTool { name: agent.spoken(x.name), description: x.text.clone(), parameters: x.input.clone() } for x in tools],
         tool_choice: if is_last { "none" } else { "auto" },
     }
     // Whether it was kept or not, the next round looks at the steps.
-    let _ = ask(t, job.employee, q, job.version.profile.model.work, true, !is_last)?
+    let _ = ask(t, job.employee, q, role, true, !is_last)?
     .Again
 }
 

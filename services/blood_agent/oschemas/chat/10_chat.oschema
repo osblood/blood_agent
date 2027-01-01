@@ -12,6 +12,7 @@ Conversation = {
   title:        str
   workspace_sid: str @index           # ""=only talk
   posture:      Posture = "work"
+  model:        str                   # a role of hero_router that the person chose; ""=the one of the persona
   client:       str                   # navigator | terminal | acp:<editor>
   last_at:      otime
   archived:     bool @index

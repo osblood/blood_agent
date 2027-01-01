@@ -64,6 +64,8 @@ def main():
             # Another conversation in the meantime shows nothing of this one, and after coming back it goes on.
             press("Send"); wait(r'text "It works on it"'); press("Write a document[^\"]*"); gone('text "It works on it"'); press("What does your[^\"]*")
             wait(r'text "Answer".*\n(.*\n)*?.*text "[^"]*Hero', 60); gone('text "It works on it"'); wait(r'button "Delete"'); picture("talk")
+            # Another model for this conversation, and what answers now is on the screen.
+            press("Model, now \\w+"); ui("ui_click", on=wait(r'^(\w+)\s+\w+ "haiku"')[1]); press("Use this model"); wait("Model, now haiku"); picture("model")
             press("How it came to this"); wait(r'text "Asked"')
         def change():
             press("Changes"); press("Open"); wait("Proof: all good on this commit"); wait("sum_test.sh"); picture("change"); down(r"\$1 \+ \$2|\$\(\(")

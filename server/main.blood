@@ -20,7 +20,7 @@ priv const OWN: str = "
   job [--agent NAME] [--role ROLE] [--chat|--plan|--yolo] [--in FOLDER] -- TEXT    one question of a script, as hproc asks it
         --chat (the usual): an answer without tools, of a model or of the employee NAME; --role: which model, the usual is pro
         --plan: an employee looks in FOLDER and changes nothing;  --yolo: it works there. Without NAME it is your only coder
-  talk [FOLDER] [--with NAME] [--test COMMAND] [--posture look|ask|work]    work together in a folder, from the terminal
+  talk [FOLDER] [--with NAME] [--test COMMAND] [--posture look|ask|work] [--model NAME]    work together in a folder, from the terminal
   acp                      the same for an editor or the Navigator: ACP over standard input and output
   watch TASK               what happens in a task, live: one event a line, as JSON
   copy EMPLOYEE ORG/REPO [BRANCH]   a copy of a repository, to work in alone;  copy-away PLACE
@@ -103,7 +103,7 @@ priv fn is_long(call: str) -> bool { for l in LONG { if l == call { return true 
 priv const LONG: [str; 6] = ["shadow/draft_write", "shadow/shadow_seen", "change/change_make", "change/change_ask", "change/change_publish", "change/change_drop"]
 
 /// What runs for each call. A call that writes is one transaction: all of it, or nothing.
-priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Model, Catalog, agent.shadow.Mails, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Model, Roles, Catalog, agent.shadow.Mails, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
     fn run(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> fails { rpcbin.Fault, rpcbin.Malformed } {
         may_call(methods[index], who)?
         // Git and the Forge take long, and nobody else could write meanwhile. These look after their rows themselves.
@@ -121,7 +121,7 @@ priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Model,
 }
 
 /// Every domain with the layer that does its work: `Rows.Stored` is made by `oschema`, `Api.Live` is ours.
-priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> needs { Home, Model, Catalog, agent.shadow.Mails, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
+priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> needs { Home, Model, Roles, Catalog, agent.shadow.Mails, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
     provide { rpcbin.Caller.Is(who) } {
         provide {
             agent.approval.ApprovalRows.Stored, agent.approval.ApprovalApi.Live,
@@ -140,7 +140,7 @@ priv fn answer(index: u64, who: rpcbin.SessionInfo, params: Vec<u8>) -> Vec<u8> 
     }
 }
 
-priv fn follow_for(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow needs { Home, Model, Catalog, agent.shadow.Mails, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
+priv fn follow_for(index: u64, who: rpcbin.SessionInfo, query: rpcbin.Query) -> rpcbin.Follow needs { Home, Model, Roles, Catalog, agent.shadow.Mails, Hands, Forge, agent.duty.Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault, rpcbin.Malformed } {
     provide { rpcbin.Caller.Is(who) } {
         provide {
             agent.approval.ApprovalRows.Stored, agent.approval.ApprovalApi.Live,
@@ -187,7 +187,7 @@ priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.Sign
 {
     scope {
         let crew = fork { work_all() }
-        let code = provide { Model.Live, agent.shadow.Mails.Live, Catalog.Live, Hands.Real, Forge.Live, agent.duty.Flows.Live } { provide { App(server.methods) } { rpcbin.serve_until_told(server, bus, watch) } }
+        let code = provide { Model.Live, Roles.Live, agent.shadow.Mails.Live, Catalog.Live, Hands.Real, Forge.Live, agent.duty.Flows.Live } { provide { App(server.methods) } { rpcbin.serve_until_told(server, bus, watch) } }
         // A call that is under way is dropped; after the start it is asked again.
         std.tasks.Task.cancel(move crew)
         code
@@ -195,7 +195,7 @@ priv fn with_workers(server: rpcbin.Server, bus: rpcbin.Bus, watch: std.sys.Sign
 }
 
 priv fn work_all() needs { Home, rpcbin.Live, sql.Db, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
-    provide { Model.Live, agent.shadow.Mails.Live, Others.Live, Catalog.Live, Hands.Real, Forge.Live, agent.duty.Flows.Live } {
+    provide { Model.Live, Roles.Live, agent.shadow.Mails.Live, Others.Live, Catalog.Live, Hands.Real, Forge.Live, agent.duty.Flows.Live } {
         scope {
             let clock = fork { agent.approval.keep_time() }
             let duties = fork { agent.duty.keep_duties() }

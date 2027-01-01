@@ -14,11 +14,13 @@ component Talk(people: [string], questions: [blood_agent/approval/Proposal])
     state who: string = ""
     state text: string = ""
     state live: string = ""
+    state model: string = ""
     query mine = blood_agent.chat.chat_mine(archived=false)
         refresh every 20s
     query said = blood_agent.chat.chat_read(req={conversation_sid=open, before=0, limit=100})
         when open != ""
         refresh every 10s
+    query models = blood_agent.chat.chat_models(conversation_sid=open)
     # What runs is in the conversation itself: said by the person, with a task that left no message yet.
     # So it is right too after coming back, and in another conversation.
     let messages = open == "" ? [] : said.?value.orValue([])
@@ -33,13 +35,18 @@ component Talk(people: [string], questions: [blood_agent/approval/Proposal])
         on task.done
             set live = ""
             reload said
-    action send = call blood_agent.chat.chat_say(req={conversation_sid=open, employee=(open == "" ? who : ""), text=text, items=[]})
+    action send = call blood_agent.chat.chat_say(req={conversation_sid=open, employee=(open == "" ? who : ""), text=text, items=[], model=(open == "" ? model : "")})
         on ok
             set open = result.message.conversation_sid
             set live = ""
             set text = ""
             reload said
             reload mine
+        on err: toast danger err.message
+    action choose = call blood_agent.chat.chat_model(req={conversation_sid=open, model=model})
+        on ok
+            reload models
+            toast success "From the next step on"
         on err: toast danger err.message
     action stop = call blood_agent.work.task_stop(task_sid=job)
         confirm "Stop this work? What was sent cannot be taken back."
@@ -68,6 +75,11 @@ component Talk(people: [string], questions: [blood_agent/approval/Proposal])
         Column gap=3 grow=1
             if open == ""
                 Select value<=>who options=people label="With whom"
+            Row gap=2 align=end
+                Select value<=>model options=models.?value.?can.orValue([]) label=(open == "" ? "Model (empty: its own)" : "Model, now " + models.?value.?now.orValue(""))
+                if open != ""
+                    Button "Use this model" disabled=(model == "" || model == models.?value.?now.orValue("") || choose.running)
+                        on click: choose()
             for m in messages key string(m.nr) max 100
                 Card title=(m.speaker == "person" ? "You" : m.speaker == "note" ? "Note" : "Answer")
                     Column gap=2

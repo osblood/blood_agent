@@ -69,13 +69,27 @@ priv fn who_answers(name: str, person: str, with_folder: bool) -> agent.staff.Em
     fail store.refused(if name.is_empty() { "nobody who works for you $what. Hire one: hagent hire coder NAME --all" } else { "$name does not work for you, or is not one who $what" })
 }
 
+/// Refuses a model that is not there, with the names of those that are.
+priv fn must_be_there(model: str) needs { agent.Roles } fails { rpcbin.Fault } {
+    if model.is_empty() { return }
+    let can = agent.Roles.can_talk()?
+    if !can.contains(model) { fail store.refused("model: there is no $model. There is ${std.text.join(can, ", ")}") }
+}
+
+/// The model that the person chose for this work. Only for what they asked in a conversation, while they are there:
+/// work that runs alone keeps the model with which it was hired.
+pub fn model_for(t: agent.work.Task) -> Option<str> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    if t.source != .Person || !t.live || t.source_sid.is_empty() { return .None }
+    match store.find<Conversation>(t.source_sid)? { .Some(c) => if c.model.is_empty() { .None } else { .Some(c.model.clone()) }, .None => .None }
+}
+
 /// The work under way in a conversation, when there is any.
 priv fn now_on(c: Conversation) -> Option<agent.work.Task> needs { sql.Db, store.Place } fails { rpcbin.Fault } {
     for t in store.having<agent.work.Task>([store.word_cell("source_sid", c.sid ?? "")])? { if t.source == .Person && !agent.work.is_over(t.state) { return .Some(t.clone()) } }
     .None
 }
 
-pub layer ChatApi.Live: ChatApi needs { rpcbin.Caller, rpcbin.Live, agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } {
+pub layer ChatApi.Live: ChatApi needs { rpcbin.Caller, rpcbin.Live, agent.Roles, agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } {
     fn chat_open(req: OpenReq) -> Conversation fails { rpcbin.Fault } {
         let me = agent.person()?
         let e = who_answers(req.employee, me, !req.folder.is_empty())?
@@ -104,11 +118,29 @@ pub layer ChatApi.Live: ChatApi needs { rpcbin.Caller, rpcbin.Live, agent.Home, 
         store.put<Conversation>(c)?
     }
 
+    fn chat_model(req: ModelReq) -> Conversation fails { rpcbin.Fault } {
+        let c = mine(req.conversation_sid)?
+        must_be_there(req.model)?
+        let own = store.get<agent.persona.PersonaVersion>(store.get<agent.staff.Employee>(c.employee_sid)?.version_sid)?.profile.model.work.clone()
+        c.model = if req.model == own { "" } else { req.model.clone() }
+        store.put<Conversation>(c)?
+    }
+
+    fn chat_models(conversation_sid: str) -> ChatModels fails { rpcbin.Fault } {
+        let _ = agent.person()?
+        let can = agent.Roles.can_talk()?
+        if conversation_sid.is_empty() { return ChatModels { own: "", now: "", can } }
+        let c = mine(conversation_sid)?
+        let own = store.get<agent.persona.PersonaVersion>(store.get<agent.staff.Employee>(c.employee_sid)?.version_sid)?.profile.model.work.clone()
+        ChatModels { now: if c.model.is_empty() { own.clone() } else { c.model.clone() }, own, can }
+    }
+
     fn chat_say(req: SayReq) -> SayResult fails { rpcbin.Fault } {
         let me = agent.person()?
         let c = if req.conversation_sid.is_empty() {
             let e = who_answers(req.employee, me, false)?
-            store.put<Conversation>(Conversation { person: me.clone(), employee_sid: (e.sid ?? "").clone(), title: agent.cut(req.text, 60), workspace_sid: "", client: "", last_at: agent.now() })?
+            must_be_there(req.model)?
+            store.put<Conversation>(Conversation { person: me.clone(), employee_sid: (e.sid ?? "").clone(), title: agent.cut(req.text, 60), workspace_sid: "", model: req.model.clone(), client: "", last_at: agent.now() })?
         } else { mine(req.conversation_sid)? }
         if c.archived { fail store.refused("the conversation is put away") }
         let sid = (c.sid ?? "").clone()

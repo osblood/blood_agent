@@ -9,7 +9,8 @@ priv fn after(args: Vec<str>, name: str) -> str { for i in 0..args.len() { if ar
 
 priv const KEYS: str = "Type what you want. While it works, what you type goes to it.
 /stop     stop what it does now          /undo [N]  go back; without N the moments
-/look /ask /work    how far it may go    /quit      leave; its work goes on"
+/look /ask /work    how far it may go    /model [NAME]  another model; without NAME which there are
+/quit     leave; its work goes on"
 
 priv fn talk(peer: rpcbin.Peer, come: std.sync.Channel<Come>, args: Vec<str>) -> u8
     needs { agent.chat.ChatApi, agent.work.WorkApi, agent.work.WorkRows, agent.approval.ApprovalApi, agent.workspace.WorkspaceApi, std.sys.Net, std.sys.Stdio, std.sys.Fs, std.tasks.Tasks } fails { rpcbin.Fault }
@@ -17,7 +18,8 @@ priv fn talk(peer: rpcbin.Peer, come: std.sync.Channel<Come>, args: Vec<str>) ->
     let folder = if args.len() > 1 && !args[1].starts_with("--") { args[1].clone() } else { "." }
     let c = agent.chat.ChatApi.chat_open(agent.chat.OpenReq { employee: after(args, "--with"), folder: std.sys.Fs.resolve(folder) ?? folder, r#test: after(args, "--test"), posture: posture_named(after(args, "--posture"))?, client: "terminal" })?
     let sid = (c.sid ?? "").clone()
-    say("${c.title}   (${store.word(c.posture)})\n$KEYS")
+    if !after(args, "--model").is_empty() { c = agent.chat.ChatApi.chat_model(agent.chat.ModelReq { conversation_sid: sid.clone(), model: after(args, "--model") })? }
+    say("${c.title}   (${store.word(c.posture)}${if c.model.is_empty() { "" } else { ", with the model ${c.model}" }})\n$KEYS")
     for m in agent.chat.ChatApi.chat_read(agent.chat.ReadReq { conversation_sid: sid.clone(), before: 0, limit: 6 })? { say("${if m.speaker == .Person { "> " } else { "" }}${m.text}") }
     while true {
         print("\n> ")
@@ -49,6 +51,13 @@ priv fn order(text: str, c: agent.chat.Conversation, task: str) -> bool needs { 
     match parts[0] {
         "/quit" => return true,
         "/look" | "/ask" | "/work" => { let p = posture_named(parts[0].replace("/", ""))?; let _ = agent.chat.ChatApi.chat_posture(agent.chat.PostureReq { conversation_sid: (c.sid ?? "").clone(), posture: p })?; say("from the next step on: ${store.word(p)}") },
+        "/model" => if parts.len() < 2 || store.is_blank(parts[1]) {
+            let m = agent.chat.ChatApi.chat_models(c.sid ?? "")?
+            say("now ${m.now}; its own is ${m.own}. /model NAME, with one of: ${std.text.join(m.can, ", ")}")
+        } else {
+            let now = agent.chat.ChatApi.chat_model(agent.chat.ModelReq { conversation_sid: (c.sid ?? "").clone(), model: parts[1].clone() })?
+            say("from the next step on: ${if now.model.is_empty() { "${parts[1]}, its own" } else { "${now.model}. It asks before others see something, whatever its stage is" }}")
+        },
         "/stop" => if task.is_empty() { say("nothing runs") } else { let _ = agent.work.WorkApi.task_stop(task)? },
         "/undo" => if parts.len() < 2 {
             for p in agent.workspace.WorkspaceApi.undo_list(c.workspace_sid)? { say("${p.nr}  ${p.files} files differ from now  (task ${p.task_sid})") }

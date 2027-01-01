@@ -5,6 +5,27 @@
 <!-- mdbooklet:image width="100%" align="center" caption="Blood Agent architecture: callers on the left, the single SQLite-backed binary with its gate, room, and log in the center, and downstream Hero services on the right." -->
 ![Who asks Blood Agent, and what it calls](svg/parts.svg)
 
+```mindmap
+# Blood Agent
+- People & Profiles
+  - Personas (job rules, rights, limits)
+  - Employees (hired instances you manage)
+  - Memory (reviewable notes per employee)
+- Everyday Work
+  - Talk & Ask (one-off questions and chats)
+  - Duties (scheduled recurring flows)
+  - Coding (beside you or alone on an issue)
+- Guardrails in Code
+  - Gate (checks rights, CEL rules, trust stage)
+  - Closed Room (bubblewrap sandbox, no network)
+  - Approvals (human yes on exact arguments)
+  - Audit Log (hash-chained, append-only)
+- Surfaces
+  - Agents happ in hnav (7 views)
+  - hagent CLI (terminal and scripts)
+  - Editor bridge (ACP over stdio)
+```
+
 ## One task
 
 1. The task is a row. A worker takes it.

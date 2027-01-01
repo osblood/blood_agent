@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace" role="img" aria-label="You give a task. A model says what it wants to do. The gate decides on each call and the room holds each command. What others would see waits for your yes">
+<defs><marker id="r" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#ff4258"/></marker><marker id="d" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8z" fill="#c9c3bc"/></marker></defs>
+<rect width="960" height="560" fill="#0a0a0a"/>
+<rect x="20" y="20" width="136" height="24" fill="#ff4258"/>
+<text x="28" y="37" font-size="14" fill="#0a0a0a" font-weight="600">WHO GIVES WORK</text>
+<rect x="20" y="54" width="290" height="62" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="32" y="79" font-size="15" fill="#f4f1ee" font-weight="600">You</text>
+<text x="32" y="102" font-size="13" fill="#c9c3bc">in the window, or with hagent</text>
+<rect x="335" y="54" width="290" height="62" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="347" y="79" font-size="15" fill="#f4f1ee" font-weight="600">A clock</text>
+<text x="347" y="102" font-size="13" fill="#c9c3bc">a flow of Reflex</text>
+<rect x="650" y="54" width="290" height="62" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="662" y="79" font-size="15" fill="#f4f1ee" font-weight="600">An editor, another app</text>
+<text x="662" y="102" font-size="13" fill="#c9c3bc">over ACP, or a typed call</text>
+<polyline points="230,116 230,164" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="480,116 480,164" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="795,116 795,164" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<rect x="510" y="126" width="68" height="24" fill="#ff4258"/>
+<text x="518" y="143" font-size="14" fill="#0a0a0a" font-weight="600">HAGENT</text>
+<rect x="20" y="166" width="920" height="124" rx="10" fill="none" stroke="#ff4258" stroke-width="2"/>
+<rect x="40" y="184" width="260" height="88" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="52" y="209" font-size="15" fill="#f4f1ee" font-weight="600">A task</text>
+<text x="52" y="232" font-size="13" fill="#c9c3bc">of an employee, with its</text>
+<text x="52" y="252" font-size="13" fill="#c9c3bc">steps and its costs</text>
+<rect x="350" y="184" width="260" height="88" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
+<text x="362" y="209" font-size="15" fill="#f4f1ee" font-weight="600">The gate</text>
+<text x="362" y="232" font-size="13" fill="#c9c3bc">may this call be made?</text>
+<text x="362" y="252" font-size="13" fill="#c9c3bc">yes, no, or ask a person</text>
+<rect x="660" y="184" width="260" height="88" rx="6" fill="#161413" stroke="#ff4258" stroke-width="2"/>
+<text x="672" y="209" font-size="15" fill="#f4f1ee" font-weight="600">The room</text>
+<text x="672" y="232" font-size="13" fill="#c9c3bc">for commands: no network,</text>
+<text x="672" y="252" font-size="13" fill="#c9c3bc">no keys, no home folder</text>
+<polyline points="300,228 348,228" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="300,256 325,256 325,281 635,281 635,228 658,228" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="390,184 390,142 270,142 270,118" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<text x="276" y="136" font-size="13" fill="#c9c3bc">asks you</text>
+<rect x="20" y="326" width="128" height="24" fill="#ff4258"/>
+<text x="28" y="343" font-size="14" fill="#0a0a0a" font-weight="600">WHAT IT CALLS</text>
+<rect x="20" y="360" width="290" height="62" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="32" y="385" font-size="15" fill="#f4f1ee" font-weight="600">A model, by the router</text>
+<text x="32" y="408" font-size="13" fill="#c9c3bc">says what it wants to do</text>
+<rect x="335" y="360" width="290" height="62" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="347" y="385" font-size="15" fill="#f4f1ee" font-weight="600">Your services</text>
+<text x="347" y="408" font-size="13" fill="#c9c3bc">documents, mail, the web</text>
+<rect x="650" y="360" width="290" height="62" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="662" y="385" font-size="15" fill="#f4f1ee" font-weight="600">Commands</text>
+<text x="662" y="408" font-size="13" fill="#c9c3bc">tests, git, a compiler</text>
+<polyline points="165,290 165,358" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="480,290 480,358" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<polyline points="795,290 795,358" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+<rect x="20" y="444" width="85" height="24" fill="#ff4258"/>
+<text x="28" y="461" font-size="14" fill="#0a0a0a" font-weight="600">ITS DATA</text>
+<rect x="20" y="478" width="920" height="62" rx="6" fill="#161413" stroke="#3a3431" stroke-width="1.5"/>
+<text x="32" y="503" font-size="15" fill="#f4f1ee" font-weight="600">One SQLite file</text>
+<text x="32" y="526" font-size="13" fill="#c9c3bc">employees, tasks, questions, and a log of all that had an effect</text>
+<polyline points="325,290 325,476" fill="none" stroke="#ff4258" stroke-width="2" marker-end="url(#r)"/>
+</svg>

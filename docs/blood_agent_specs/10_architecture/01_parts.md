@@ -8,7 +8,7 @@ blood_agent/
 │   ├── service.otoml
 │   ├── oschemas/<domain>/      the contract: 12 domains
 │   ├── flows/<flow>/           duty_start, and the examples
-│   └── happs/staff/            the screens
+│   └── happs2/agent/           the screens
 ├── gate/                       may this call be made? It can do nothing else
 ├── room/                       the walls around a command, as a command line, and the forty ways out
 ├── server/                     the package with `main`

@@ -20,9 +20,10 @@ The folder must be the top of a Git repository. Type what you want. While it wor
 | `/look` | from the next step on it only reads |
 | `/ask` | each change and each command waits for you |
 | `/work` | it goes on in the folder without questions. The standard |
+| `/model`, `/model opus` | which models there are, or another one from the next step on |
 | `/quit` | you leave. Its work goes on |
 
-`hagent talk --posture look` begins with looking. `--with NAME` chooses who, `--test "make test"` says how the work is tested.
+`hagent talk --posture look` begins with looking. `--with NAME` chooses who, `--test "make test"` says how the work is tested, `--model opus` begins with another model.
 
 **Nothing is committed unless you ask.** The changes are in your folder. Ask "make a commit of this" and you get a question with the files.
 
@@ -30,9 +31,19 @@ The folder must be the top of a Git repository. Type what you want. While it wor
 
 **Some files always ask:** `.git`, `.vscode`, `.envrc`, `.github` and others that do something by themselves as soon as somebody opens the folder. A persona adds its own, for example `Makefile`.
 
+## Another model
+
+**You can choose another model for one conversation**, with `/model NAME`, in the screen Talk, or in an editor that shows the list. The names are roles of `hero_router`, such as `opus` or `fast`. The name of its own model brings that one back.
+
+- **Then it asks more.** What it may do without a question was shown with its own model. With another one it asks before something leaves, whatever its stage is. The stage itself stays.
+- **Only while you are there.** Duties, flows, and work that it does alone keep the model of the persona.
+- The limits of money and steps stay the same. A dearer model reaches them sooner.
+
 ## In an editor
 
 `hagent acp` speaks ACP, the protocol between editors and coding agents, over standard input and output. It was tested with a small editor of our own, not yet with Zed or the Navigator.
+
+`hero_acp` lists it as **Blood Agent**. Choose the top folder of a Git repository, and hire a coder first: `hagent hire coder Kim --all`.
 
 ## Alone
 

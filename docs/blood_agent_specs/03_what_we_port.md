@@ -107,7 +107,8 @@ We went through all 281 methods of the two, 216 of hero_agent and 65 of hero_age
 | Who | Changes to |
 |---|---|
 | flows and services that call hero_agent | `task_start`, `task_wait`, `task_follow` |
-| hero_acp, the Navigator, editors | one line: the command `hagent acp` |
+| hero_acp, the Navigator, editors | one line: the command `hagent acp`. In hero_acp it is the entry `hagent` |
+| jobs of hproc with the interpreter `ai` | `hagent job`, since 1 January 2027 |
 | people in a terminal | `hagent talk` in the folder |
 | scripts with `-p` | `hagent ask --json` |
 

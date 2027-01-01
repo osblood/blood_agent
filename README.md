@@ -40,12 +40,13 @@ cd ~/hero/code/blood_planner && hagent talk     # code together, in this folder
 
 ## How far it is
 
-Early. **Phases 1 to 7 of the eight of [the plan](docs/blood_agent_specs/13_the_plan.md) are made:** reading, writing after a yes, coding beside you, duties by the clock, and a coder that solves an issue alone, proves the fix on a clean copy, lets a colleague look, and asks you. Work is checked before it goes out, and a new version of an employee is tried on examples first.
+Early. **All eight phases of [the plan](docs/blood_agent_specs/13_the_plan.md) are made, and not all of it was tried.** What works: reading, writing after a yes, coding beside you, duties by the clock, and a coder that solves an issue alone, proves the fix on a clean copy, lets a colleague look, and asks you. Work is checked before it goes out, a new version of an employee is tried on examples first, and it keeps notes that you can read and take away. Learning from a person is made for mail, and not tried with a real person. [Phase by phase](docs/blood_agent_manual/14_how_far_it_is.md).
 
 - **No pull request was made on the real Forge yet,** and nothing was sent to a person.
 - It was not compared with `hero_agent_coder` yet. It is to replace that and `hero_agent`; it does not read their data.
 - Nobody comes past the stage `propose`. For that it must first work beside a person for 20 cases, and nobody did that yet. A method that is not made says so.
-- The web needs a role `web` in `hero_router`. The weekly brief was not tried with real pages.
+- The web needs a role `web` in `hero_router`. The weekly brief searched it for real, and never wrote one from pages that it found itself.
+- Trials for work with files, so for a coder, are not made.
 
 ## The code
 

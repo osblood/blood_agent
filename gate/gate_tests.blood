@@ -184,3 +184,16 @@ test "the hands: who may look, change and run" {
         assert hand_word(HandFacts { hand: h, working: false, stage: .Act, posture: .Work }) == "no"
     }
 }
+
+test "the doors of a service and everything about keys stay closed" {
+    for m in ["blood_foundry.server.server_list_repositories", "hero_planner.system.system_counts", "blood_x.users.user_list", "blood_foundry.repo.repo_get_sync_keys", "blood_x.y.token_list", "blood_db.kvs.key_get", "hero_router.catalog.catalog_find", "blood_code.job.job_run", "blood_communicator.guest.message_put", "hero_planner.todo.export", "hero_planner.todo.apply"] { assert is_never(m) }
+    for m in ["hero_planner.work.work_mine", "hero_planner.todo.todo_*", "blood_foundry.issues.issue_get", "blood_communicator.calendar.event_list", "blood_business.accounting.report_ledger"] { assert !is_never(m) }
+}
+
+test "a name says what a method does at least" {
+    for m in ["x.y.issue_get", "x.y.card_list_full", "x.y.invite_list", "x.y.comment_list", "x.y.report_ledger", "x.y.work_mine", "x.y.deal_pipeline", "x.y.event_get_in_range", "x.y.mail_counts"] { assert effect_by_name(m) == .Read }
+    for m in ["x.y.card_move", "x.y.todo_complete", "x.y.event_save", "x.y.sync", "x.y.strange", "x.y.get_or_create", "x.y.create_list", "x.y.message_mark_read", "x.y.issue_create"] { assert effect_by_name(m) == .WriteShared }
+    for m in ["x.y.message_send", "x.y.event_invite", "x.y.comment_create", "x.y.book_publish", "x.y.invite_answer"] { assert effect_by_name(m) == .SendOut }
+    for m in ["x.y.pay_run_approve", "x.y.invoice_payment_record", "x.y.contract_version_sign", "x.y.share_issue"] { assert effect_by_name(m) == .Spend }
+    for m in ["x.y.card_delete", "x.y.delete_list", "x.y.mail_erase", "x.y.person_merge", "x.y.pay_run_cancel", "x.y.reset"] { assert effect_by_name(m) == .Destroy }
+}

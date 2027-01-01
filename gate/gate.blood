@@ -87,8 +87,25 @@ pub fn names(right: str, method: str) -> bool {
     if right.ends_with("*") { let head = right[0..right.len() - 1].clone(); method.starts_with(head) && !method[head.len()..method.len()].contains(".") } else { right == method }
 }
 
-/// Whole services and domains that no right can open: who may do what, keys, and what runs programs.
-priv const NEVER: [str; 12] = ["blood_agent.", "hero_agent.", "hero_agent_coder.", "hero_proc.", "hero_reflex.", "hero_system_sal.", "hero_router.secrets.", "hero_router.users.", "hero_router.sessions.", "hero_router.remoting.", "hero_router.signing.", "hero_router.sshkeys."]
+/// Whole services that no right can open: who may do what, keys, raw data, what runs programs, and what leads past us
+/// to another agent. Each has two names as long as a Rust one and one in Blood are both in use.
+priv const NEVER: [str; 30] = [
+    "blood_agent.", "hero_agent.", "hero_agent_coder.", "hero_acp.", "hero_proc.", "blood_proc.", "hero_reflex.", "blood_reflex.", "hero_system_sal.", "blood_system_sal.",
+    "hero_router.", "blood_router.", "hero_db.", "blood_db.", "hero_lab.", "blood_lab.", "hero_code.", "blood_code.", "hero_builder.", "blood_builder.",
+    "hero_build_master.", "blood_buildmaster.", "hero_proxy.", "blood_proxy.", "hero_browser.", "blood_browser.", "hero_mycelium.", "blood_mycelium.", "hero_os.", "heroledger_gateway.",
+]
+
+/// Domains that are closed in each service: how it is run, its raw files and pages, and the doors for other Heroes.
+priv const NEVER_DOMAINS: [str; 16] = ["system", "server", "admin", "http", "vfs", "dav", "mcp", "websync", "secrets", "keys", "users", "sessions", "signing", "peers", "guest", "access"]
+
+/// A method with one of these words is about keys, whatever service it is in.
+priv const KEY_WORDS: [str; 10] = ["secret", "secrets", "token", "tokens", "password", "passwords", "credential", "credentials", "keys", "signing"]
+
+/// These are in each service that stores rows. They read and write files of this Hero, at any path that they are given.
+priv const FILES: [str; 4] = ["export", "seed", "apply", "plan"]
+
+/// What a model may ask hero_router for: the web, and nothing else of it.
+priv const WEB: str = "hero_router.aimodels.ai_web_"
 
 /// The only method for which a right may say that it goes on after text from outside.
 pub const PUBLISH: str = "blood_agent.change.change_publish"
@@ -99,10 +116,44 @@ pub fn is_never(method: str) -> bool {
     if parts.len() != 3 || parts[0].contains("*") || parts[1].contains("*") { return true }
     // The one door that a coder needs: it opens a pull request, and can do nothing else.
     if method == PUBLISH { return false }
+    if method.starts_with(WEB) { return false }
     for n in NEVER { if method.starts_with(n) { return true } }
-    // The generated methods write a row past the rules of the service.
-    for tail in ["_set", "_delete"] { if parts[2].ends_with(tail) && parts[0] == "hero_router" { return true } }
+    for d in NEVER_DOMAINS { if parts[1] == d { return true } }
+    for f in FILES { if parts[2] == f { return true } }
+    for w in parts[2].split("_") { for k in KEY_WORDS { if w == k { return true } } }
     false
+}
+
+priv const DESTROYS: [str; 27] = ["delete", "remove", "drop", "purge", "wipe", "erase", "destroy", "reset", "clear", "prune", "revoke", "forget", "trash", "discard", "cancel", "abort", "merge", "empty", "withdraw", "reverse", "uninstall", "unsend", "shutdown", "close", "leave", "undo", "unregister"]
+priv const SENDS: [str; 21] = ["send", "publish", "invite", "uninvite", "notify", "forward", "reply", "answer", "post", "share", "submit", "ask", "push", "book", "join", "decline", "accept", "respond", "comment", "message", "grant"]
+priv const SPENDS: [str; 16] = ["pay", "buy", "order", "charge", "transfer", "mint", "sign", "approve", "decide", "settle", "confirm", "issue", "paid", "payment", "convert", "sell"]
+/// Words of a method that changes something, and that is not worse than that.
+priv const WRITES: [str; 42] = ["set", "save", "create", "add", "new", "make", "put", "update", "edit", "write", "change", "move", "rename", "copy", "import", "apply", "seed", "upload", "record", "mark", "complete", "reopen", "restore", "start", "stop", "run", "open", "sync", "generate", "build", "rebuild", "install", "load", "register", "enable", "disable", "rank", "link", "draft", "label", "retry", "pull"]
+/// A method of which the last word is one of these gives something and changes nothing.
+priv const GIVES: [str; 12] = ["get", "list", "full", "page", "find", "search", "exists", "count", "counts", "overview", "summary", "history"]
+/// The same, anywhere in the name, when no word in it changes something.
+priv const LOOKS: [str; 24] = ["get", "list", "find", "search", "count", "show", "view", "report", "status", "stats", "timeline", "inbox", "outline", "tree", "markdown", "info", "balance", "pipeline", "positions", "recent", "mine", "range", "check", "read"]
+
+priv fn has_one(words: Vec<str>, of: [str]) -> bool { for w in words { for o in of { if w == o { return true } } }; false }
+
+/// What a method does at least, when all that we know of it is its name. Our methods are called `<thing>_<verb>`. What
+/// says nothing clear changes something: then a person is asked once too often, and never once too little.
+pub fn effect_by_name(method: str) -> Effect {
+    let parts = method.split(".")
+    let words = parts[parts.len() - 1].split("_")
+    let first: Vec<str> = [words[0].clone()]
+    let last: Vec<str> = [words[words.len() - 1].clone()]
+    // `invite_list` gives invites. `delete_list` and `create_list` do something to a list.
+    if has_one(last, GIVES) && !has_one(first, DESTROYS) && !has_one(first, WRITES) { return .Read }
+    // The thing in front is often a word that is a verb too: `invite_save`, `message_edit`, `comment_list`.
+    let rest = if words.len() > 1 && !has_one(first, DESTROYS) { [words[i].clone() for i in 1..words.len()] } else { words.clone() }
+    if has_one(rest, DESTROYS) { return .Destroy }
+    if has_one(rest, SPENDS) { return .Spend }
+    if has_one(rest, SENDS) { return .SendOut }
+    if has_one(words, LOOKS) && !has_one(words, WRITES) && !has_one(words, SENDS) && !has_one(words, SPENDS) { return .Read }
+    // A comment is read by others as soon as it is there.
+    if has_one(first, ["comment", "message", "reply"]) && has_one(rest, ["create", "add", "new", "put", "edit", "save"]) { return .SendOut }
+    .WriteShared
 }
 
 /// The first right that names this method and is meant for so much. A right to read does not open a call that writes,

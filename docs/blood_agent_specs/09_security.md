@@ -36,6 +36,7 @@ For a **flow**, the gate works beforehand. `duty_arm` compares each method in th
 | Bad code in the change | not stopped by a wall: proof, review, and a person who reads. See below |
 | Private data leaves through an address: `https://bad.site/?q=secret` | reading a page counts as sending out, when the task has private data and the address was not in the search results or the assignment. The code of a private repository is private data. A search query can carry something too: that is small, counted per day, and not closed |
 | An employee gives itself more | the methods for staff, stages, approvals, duties and flows can never be a right |
+| A service that we know nothing about does more than its name says | not stopped by us: the persona names each method, and the effect is read from its name, never lower than `write_shared` when that is unclear. What it gives back counts as private and from outside, so each change after it asks. Services that run or guard this Hero are closed, and so are methods that read or write files at any path |
 | It says yes to its own question | `proposal_decide` takes a session of a person, and only the one who is asked |
 | The thing changes after the yes | the hash of the arguments or the document is compared just before the call |
 | Yes to everything, without looking | few questions, about whole things, and never two in one. We count how fast they are answered; always under three seconds means that the question is useless |

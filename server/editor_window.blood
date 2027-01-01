@@ -21,6 +21,11 @@ priv fn modes(now: agent.chat.Posture) -> str {
     "{\"currentModeId\":${q(store.word(now))},\"availableModes\":[{\"id\":\"look\",\"name\":\"Look\",\"description\":\"It only reads\"},{\"id\":\"ask\",\"name\":\"Ask\",\"description\":\"You see each change and each command first\"},{\"id\":\"work\",\"name\":\"Work\",\"description\":\"It changes files and runs commands in its closed room\"}]}"
 }
 
+/// The models that the person can choose here, in the words of the protocol.
+pub fn models_shown(m: agent.chat.ChatModels) -> str {
+    "{\"currentModelId\":${q(m.now)},\"availableModels\":[${std.text.join(["{\"modelId\":${q(x)},\"name\":${q(if x == m.own { "$x (its own)" } else { x.clone() })}}" for x in m.can], ",")}]}"
+}
+
 /// What kind of tool it is, in the words of the protocol.
 pub fn kind_of(tool: str) -> str { match tool { "read_file" | "list_files" | "read_command" | "read_source" | "read_again" => "read", "search_text" | "find_symbol" => "search", "edit_file" | "write_file" | "undo" => "edit", "run_command" | "stop_command" => "execute", "todo" => "think", _ => "other" } }
 
@@ -149,6 +154,11 @@ priv fn answered_by(mut e: Editor, v: std.json.Value) needs { agent.approval.App
     let _ = agent.approval.ApprovalApi.proposal_decide(agent.approval.Decision { proposal_sid: sid, yes: choice == "yes" })?
 }
 
+/// Without the list an editor can still work.
+priv fn models_of(sid: str) -> str needs { agent.chat.ChatApi, std.sys.Stdio } {
+    try { ",\"models\":${models_shown(agent.chat.ChatApi.chat_models(sid)?)}" } catch { rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln("the list of models did not come: $text"); "" } }
+}
+
 priv fn asked(mut e: Editor, id: str, method: str, p: std.json.Value) -> str needs { agent.chat.ChatApi, agent.work.WorkApi, std.sys.Stdio, std.sys.Fs } fails { rpcbin.Fault } {
     let session = text_in(p, "sessionId")
     match method {
@@ -162,13 +172,14 @@ priv fn asked(mut e: Editor, id: str, method: str, p: std.json.Value) -> str nee
                 for m in agent.chat.ChatApi.chat_read(agent.chat.ReadReq { conversation_sid: sid.clone(), before: 0, limit: 100 })? { chunk(session, if m.speaker == .Person { "user_message_chunk" } else { "agent_message_chunk" }, m.text) }
                 // The editor keeps its own name for it, and we go on under that name only when it is ours.
                 if session != sid { fail store.refused("sessionId: this folder has the session $sid") }
-                answer(id, "{\"modes\":${modes(c.posture)}}")
+                answer(id, "{\"modes\":${modes(c.posture)}${models_of(sid)}}")
             } else {
-                answer(id, "{\"sessionId\":${q(sid)},\"modes\":${modes(c.posture)}}")
+                answer(id, "{\"sessionId\":${q(sid)},\"modes\":${modes(c.posture)}${models_of(sid)}}")
                 if part(p, "mcpServers").len() > 0 { chunk(sid, "agent_message_chunk", "The MCP servers of this editor are not used: what an employee may call stands in its rights.\n") }
             }
         },
         "session/set_mode" => { let _ = agent.chat.ChatApi.chat_posture(agent.chat.PostureReq { conversation_sid: session, posture: posture_named(text_in(p, "modeId"))? })?; answer(id, "{}") },
+        "session/set_model" => { let _ = agent.chat.ChatApi.chat_model(agent.chat.ModelReq { conversation_sid: session, model: text_in(p, "modelId") })?; answer(id, "{}") },
         "session/cancel" => for o in e.open { if o.session == session { let _ = agent.work.WorkApi.task_stop(o.task)? } },
         "session/prompt" => {
             let text = prompt_text(part(p, "prompt"))

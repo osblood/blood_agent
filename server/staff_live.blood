@@ -114,7 +114,7 @@ priv fn paused(e: Employee, why: str) -> Employee needs { sql.Db, store.Place, s
     store.put<Employee>(x)?
 }
 
-pub layer StaffApi.Live: StaffApi needs { rpcbin.Caller, sql.Db, store.Place, std.sys.Clock } {
+pub layer StaffApi.Live: StaffApi needs { agent.Catalog, rpcbin.Caller, sql.Db, store.Place, std.sys.Clock } {
     fn employee_hire(req: HireReq) -> Employee fails { rpcbin.Fault } {
         let who = rpcbin.Caller.who()
         let me = agent.person_of(who)?

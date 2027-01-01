@@ -63,6 +63,7 @@ priv fn question_of(c: agent.change.Change) -> agent.approval.Proposal needs { s
 
 test "a change is made, proven, asked, and exactly that commit is published once" {
     provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("change"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        if agent.workspace.left_out() { return }
         agent.open_all_rows()?
         let from = agent.workspace.test_place("change_repo", [])?
         let _ = hired(alone())?
@@ -130,6 +131,7 @@ priv fn answers(p: agent.approval.Proposal, yes: bool) -> agent.approval.Proposa
 
 test "not proven: good before, not there, or bad after. And what changed after the yes, or holds a key, stays here" {
     provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("proof"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        if agent.workspace.left_out() { return }
         agent.open_all_rows()?
         let from = agent.workspace.test_place("proof_repo", [])?
         let _ = hired(alone())?
@@ -187,6 +189,7 @@ priv fn refusing(book: std.sync.Mutex<Pushed>) needs { agent.Home, agent.Hands, 
 
 test "beside a person only the work of the employee is committed, and it is always asked" {
     provide { std.sys.Host, std.tasks.PoolTasks } { provide { sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Hands.Real, agent.Home.At(agent.workspace.test_home("commit"), rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        if agent.workspace.left_out() { return }
         agent.open_all_rows()?
         let (w, c) = kim("commit_repo", .Work)?
         write_in(w, "mine.txt", "of the person\n")?

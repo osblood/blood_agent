@@ -31,6 +31,22 @@ purposes = [
 ]
 
 [[method]]
+name    = "chat_model"
+summary = "Choose which model answers in this conversation."
+purposes = [
+  "use opus in this conversation",
+  "go back to the usual model of my assistant",
+]
+
+[[method]]
+name    = "chat_models"
+summary = "Which models can be chosen in a conversation."
+purposes = [
+  "which models can I talk with",
+  "which model answers me now",
+]
+
+[[method]]
 name    = "chat_read"
 summary = "The messages of one conversation."
 purposes = [

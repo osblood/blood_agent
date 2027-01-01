@@ -20,7 +20,21 @@ A right names a method, what the call does, a condition, and how often a day. **
 
 **Some things can never be a right:** keys and users, starting programs, changing flows, and the staff, stages, questions and log of Blood Agent itself. An employee that could change its own rights would have none.
 
-Today an employee can call 17 methods: search and read the web, documents in `blood_office`, and contacts, messages and mail in `blood_communicator`.
+## Which services
+
+**An employee can use any service of this Hero that its persona names,** such as `hero_planner.todo.todo_list_full`. Nothing is open by itself: `hagent tools NAME` shows what one really gets.
+
+| | Known to Blood Agent | Every other service |
+|---|---|---|
+| Which | 17 methods: the web, `blood_office`, and contacts, messages and mail in `blood_communicator` | what the catalog of `hero_router` lists |
+| What a call does | written down for each method | read from its name: `todo_list_full` reads, `todo_complete` changes, `comment_create` sends out. An unclear name counts as a change that others see |
+| What it gives back | private, or from outside, as it is | **private and from outside**: after it, every change asks a person |
+| What you see before a yes | the document, or who gets it | only the values of the call, not what a number in it points to |
+| A star, as in `hero_planner.todo.*` | the methods with that effect | the same, but not in a duty: that needs the full name |
+
+When a right says less than the name of a method does, the stronger one counts. `read` on `todo_delete` opens nothing.
+
+**Never open, whatever a persona says:** services that run or guard this Hero (such as `hero_proc`, `hero_router`, `hero_db` and the ledger), domains for keys, users, sessions and administration, and the methods `export`, `seed`, `plan` and `apply`, which read and write files at any path.
 
 <!-- mdbooklet:avoid-break-start -->
 ## Stages

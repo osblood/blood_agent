@@ -12,7 +12,14 @@ pub shareable service Others {
     fn shown(method: str, args: str, person: str) -> Vec<agent.work.Item> fails { rpcbin.Fault }
 }
 
-/// What we know of a method that this program can call.
+/// What other services offer. Only to look: who has this can call nothing with it, and a trial has no more.
+pub shareable service Catalog {
+    /// The methods that these rights name in services for which this program has no client, as hero_router knows them
+    /// now. A service that is not there gives none.
+    fn learned(rights: Vec<str>) -> Vec<Method>
+}
+
+/// What we know of a method that can be called.
 pub struct Method {
     pub name: str,
     pub text: str,
@@ -36,7 +43,7 @@ priv const ONLY_READ: [str; 11] = [
     "blood_communicator.contacts.contact_search", "blood_communicator.messages.conversation_inbox", "blood_communicator.messages.message_thread", "blood_communicator.mail.mail_box",
 ]
 
-/// A method that nobody looked at is the worst there is.
+/// A method with a client that nobody looked at is the worst there is.
 priv fn effect_at_least(name: str) -> gate.Effect {
     for (n, e) in DO_MORE { if n == name { return e } }
     for n in ONLY_READ { if n == name { return .Read } }
@@ -55,7 +62,17 @@ pub fn methods() -> Vec<Method> {
     out
 }
 
-pub fn method_of(name: str) -> Option<Method> { for m in methods() { if m.name == name { return .Some(m.clone()) } }; .None }
+/// Whether this program has a client of its own for it, and somebody looked at what it does.
+pub fn has_client(name: str) -> bool { for m in methods() { if m.name == name { return true } }; false }
+
+/// What we know of a method. Of one without a client that is only what its name says, and what it gives counts as
+/// private and from outside: we do not know who wrote it.
+pub fn method_of(name: str) -> Option<Method> {
+    for m in methods() { if m.name == name { return .Some(m.clone()) } }
+    if gate.is_never(name) || name == gate.PUBLISH { return .None }
+    for p in name.split(".") { if !is_name(p) || p.contains("__") { return .None } }
+    .Some(Method { name: name.clone(), text: "", input: "", trust: .Outside, is_private: true, effect: gate.effect_by_name(name) })
+}
 
 /// A name that a model can say: no dots in it.
 pub fn spoken(method: str) -> str { method.replace(".", "__") }
@@ -79,7 +96,7 @@ priv fn field_of(args: str, outer: str, name: str) -> std.json.Value {
 /// Left out, or plainly false.
 priv fn is_no(v: std.json.Value) -> bool { match v { .Null => true, _ => !(v.as_bool() ?? true) } }
 
-/// Everything we know of a call, or nothing when this program cannot make it.
+/// Everything we know of a call, or nothing when it cannot be made.
 pub fn known(method: str, args: str) -> Option<gate.Known> {
     let .Some(m) = method_of(method) else { return .None }
     let effect = m.effect
@@ -98,13 +115,15 @@ pub fn effect_of(e: agent.persona.Effect) -> gate.Effect { match e { .Read => .R
 pub fn rights_of(rights: Vec<agent.persona.Right>) -> Vec<gate.Right> { [gate.Right { method: r.method.clone(), effect: effect_of(r.effect), only_if: r.only_if.clone(), per_day: r.per_day.to_u64(), goes_after_outside: r.after_outside == .Go } for r in rights] }
 
 /// The tools of an employee for one skill, exactly as a model gets them. What the gate would refuse anyway is not shown.
-pub fn tools_for(e: agent.staff.Employee, v: agent.persona.PersonaVersion, stage: agent.persona.Stage, trust: agent.persona.Trust) -> Vec<agent.staff.Tool> {
+pub fn tools_for(e: agent.staff.Employee, v: agent.persona.PersonaVersion, stage: agent.persona.Stage, trust: agent.persona.Trust) -> Vec<agent.staff.Tool> needs { Catalog } {
     let out: Vec<agent.staff.Tool> = []
     let files = [s.location.clone() for s in v.profile.sources if s.kind == "file" && !s.always]
     if !files.is_empty() { out.push(agent.staff.Tool { name: "read_source", text: "Read one of the files that belong to you: ${std.text.join(files, ", ")}", input: "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}", effect: .Read, asks: false }) }
     out.push(agent.staff.Tool { name: "read_again", text: "Read more of the result of an earlier step, when it was cut. `step` is its number, `from` the byte to begin at.", input: "{\"type\":\"object\",\"properties\":{\"step\":{\"type\":\"integer\"},\"from\":{\"type\":\"integer\"}},\"required\":[\"step\"]}", effect: .Read, asks: false })
     let rights = rights_of(e.rights)
-    for m in methods() {
+    let all = methods()
+    for m in Catalog.learned([r.method.clone() for r in rights]) { all.push(m.clone()) }
+    for m in all {
         let f = gate.Facts { working: true, rights: rights.clone(), method: m.name.clone(), args: "{}", known: .Some(gate.Known { effect: m.effect }), stage: stage_from(stage), is_outside: trust == .Outside }
         let o = gate.outlook(f)
         if o == .Refused { continue }
@@ -127,6 +146,7 @@ priv fn shown<T: std.Json>(x: T) -> str { std.json.encode(x) }
 pub layer Others.Live: Others needs { Home, std.sys.Net, std.tasks.Tasks } {
     fn call(passed: gate.Passed, person: str) -> Answer fails { rpcbin.Fault } {
         let name = passed.method()
+        if !has_client(name) { return by_router(name, passed.args(), person)? }
         let parts = name.split(".")
         let peer = open_at(parts[0], person)?
         defer close_at(peer)
@@ -138,6 +158,7 @@ pub layer Others.Live: Others needs { Home, std.sys.Net, std.tasks.Tasks } {
 
     fn shown(method: str, args: str, person: str) -> Vec<agent.work.Item> fails { rpcbin.Fault } {
         let parts = method.split(".")
+        if !has_client(method) { return [] }
         if !points_at(method) && method != "blood_communicator.messages.message_send" { return [] }
         let peer = open_at(parts[0], person)?
         defer close_at(peer)
@@ -147,6 +168,8 @@ pub layer Others.Live: Others needs { Home, std.sys.Net, std.tasks.Tasks } {
         }
     }
 }
+
+pub layer Catalog.Live: Catalog needs { Home, std.sys.Net, std.tasks.Tasks } { fn learned(rights: Vec<str>) -> Vec<Method> { from_catalog(rights) } }
 
 priv fn parties(all: Vec<messenger.Party>) -> str { std.text.join(["${p.name} <${p.router_key}>" for p in all], ", ") }
 

@@ -57,7 +57,7 @@ pub struct Made { pub title: str, pub text: str, pub about: str, pub task_sid: s
 pub fn make(w: agent.workspace.Workspace, m: Made) -> Change needs { agent.Home, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
     agent.workspace.still_there(w)?
     let title = agent.without_keys(std.text.trim(m.title))
-    if title.is_empty() || title.len() > 72 || title.contains("\n") { fail store.refused("title: one line, at most 72 characters") }
+    if title.is_empty() || agent.work.letters(title) > 72 || title.contains("\n") { fail store.refused("title: one line, at most 72 characters") }
     let e = store.get<agent.staff.Employee>(w.employee_sid)?
     let trust = w.trust
     if store.find<agent.work.Task>(m.task_sid)? is .Some(t) { if t.workspace_sid != (w.sid ?? "") { fail store.refused("task_sid: that task works somewhere else") }; trust = agent.work.worst(trust, t.trust) }

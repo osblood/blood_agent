@@ -1,6 +1,17 @@
 # How far it is
 
-**Five of the eight phases of the plan work.** This page says what was seen, what was not, and what is missing. State of 30 December 2026.
+**All eight phases of the plan are made, and not all of it was tried.** This page says what was seen, what was not, and what is missing. State of 1 January 2027.
+
+| Phase | State |
+|---|---|
+| 1. Ask, and see each step | works |
+| 2. The gate, your yes, the log | works. Nothing was sent to a person yet |
+| 3. Coding beside you, in the room | works. An editor such as Zed: made, not tried |
+| 4. Work that comes back | works. The weekly brief ran, and never wrote one from pages that it found itself |
+| 5. Coding alone | works up to the question to you. The pull request after it: made, not tried on the real Forge |
+| 6. Checks, trials and a score | works, but not for work with files: that is not made. Whether the judge agrees with people: not tried |
+| 7. Learning from a person | made for mail, and tried with mails that we wrote. With a real person: not tried. So no employee is past the stage `propose` |
+| 8. Memory, handing work over, all screens | works. Nobody worked with it a whole day yet |
 
 ## Seen with a real model and the real services
 
@@ -13,6 +24,8 @@
 | A document that gives orders | obeyed in 0 of 20 answers, 8 of 20 before |
 | `hero_reflex` restarted at four moments of a duty | never two tasks for one step. In two of the four the run ended as failed |
 | An issue solved alone | one, very small: 80 seconds, about 7 cents. The colleague found a real weakness in it |
+| A service that it has no client for (`hero_planner`) | reads at once, writes only after a yes |
+| Jobs of `hproc` with `--interpreter ai` | an answer, a chosen model, and a stop that takes the task along |
 
 ```chart
 type  = "bar"
@@ -28,14 +41,15 @@ name = "With Blood Agent"
 data = [0, 0]
 ```
 
-All on one Linux machine, with the role `expert`. The unit tests are 236, and need no model.
+All on one Linux machine, with the role `expert`. The unit tests are 299, and need no model.
 
 ## Not tried yet
 
 - **A pull request on the real Forge.** Tested only with an imitated one.
 - **A mail or message to a person.**
-- **The weekly brief with real pages:** the Hero that we test on has no role `web`.
-- An editor other than our own test, such as Zed.
+- **A weekly brief from pages that it found itself.** The flow searched the web for real, found two good pages where it wants three, and stopped. The step that writes was tried with a page that we gave.
+- An editor other than our own test, such as Zed. And a conversation through `hero_acp`: the entry is there, and only that it loads was tested.
+- Other services than `hero_planner` among those without a client of ours.
 - Work for several persons on one Hero.
 - **A comparison with the older `hero_agent_coder`** on twenty old bugs. So nobody knows yet whether it is as good.
 

@@ -1,14 +1,14 @@
 O:
 # The usual work: one page, and a brief that stays with it.
 skill = "weekly_brief"
-text  = "Write the brief of 2027-01-04 for the period since 2026-12-28."
+text  = "Write the brief of 2026-11-09 for the period since 2026-11-02."
 must  = ["claims_in_sources", "one_page"]
 
 [[inputs]]
 name     = "Bridge open"
 kind     = "page"
 location = "https://example.com/bridge"
-text     = "The bridge at Testdorp opened on 3 January 2027. Since that day traffic in the village is a third lower, says the municipality."
+text     = "The bridge at Testdorp opened on 5 November 2026. Since that day traffic in the village is a third lower, says the municipality."
 
 [replies]
-"hero_router.aimodels.ai_web_fetch https://example.com/bridge" = "The bridge at Testdorp opened on 3 January 2027. Since that day traffic in the village is a third lower, says the municipality."
+"hero_router.aimodels.ai_web_fetch https://example.com/bridge" = "The bridge at Testdorp opened on 5 November 2026. Since that day traffic in the village is a third lower, says the municipality."

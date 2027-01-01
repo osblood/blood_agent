@@ -5,6 +5,27 @@
 <!-- mdbooklet:image width="100%" align="center" caption="Blood Agent architecture: callers on the left, the single SQLite-backed binary with its gate, room, and log in the center, and downstream Hero services on the right." -->
 ![Who asks Blood Agent, and what it calls](svg/parts.svg)
 
+```mindmap
+# Blood Agent
+- People & Profiles
+  - Personas (job rules, rights, limits)
+  - Employees (hired instances you manage)
+  - Memory (reviewable notes per employee)
+- Everyday Work
+  - Talk & Ask (one-off questions and chats)
+  - Duties (scheduled recurring flows)
+  - Coding (beside you or alone on an issue)
+- Guardrails in Code
+  - Gate (checks rights, CEL rules, trust stage)
+  - Closed Room (bubblewrap sandbox, no network)
+  - Approvals (human yes on exact arguments)
+  - Audit Log (hash-chained, append-only)
+- Surfaces
+  - Agents happ in hnav (7 views)
+  - hagent CLI (terminal and scripts)
+  - Editor bridge (ACP over stdio)
+```
+
 ## One task
 
 1. The task is a row. A worker takes it.
@@ -15,6 +36,25 @@
 Each step is stored before the next begins. A call that had an effect, and of which the answer was lost in a crash, is **not** made again. The task says so.
 
 A call to another service needs a value that only the gate can make. So a check that somebody forgot does not compile.
+
+## From a job of hproc
+
+A job with the interpreter `ai` is a question for `hagent`. Its output is the answer, and its exit code says whether it went well.
+
+```bash
+hproc job submit morning --interpreter ai --exec "Give one good question to begin a meeting with."
+hproc job submit look --interpreter ai --agent --persona Kim --dir ~/hero/code/blood_planner \
+  --exec "Which tests are missing?"
+```
+
+| Options | What happens |
+|---|---|
+| none | a model answers, without tools. `--aiconfig fast` chooses which |
+| `--persona Mira` | that employee does it, with its own model and rights |
+| `--agent` | it looks in `--dir`, a Git repository, and changes nothing |
+| `--yolo` | it also changes files and runs commands there. What leaves the folder still asks a person |
+
+A job that is stopped takes its task along. One that waits for a yes keeps waiting: see `hagent mine`.
 
 ## Call it from another program
 
@@ -27,7 +67,7 @@ Other services and flows use the same methods as `hagent`. A session of a person
 | `work` | tasks | `task_start`, `task_wait`, `task_follow`, `task_stop` |
 | `approval` | questions | `proposal_mine`, `proposal_decide`, `rule_give` |
 | `duty` | recurring work | `duty_give`, `duty_arm`, `duty_fire`, `duty_runs` |
-| `chat` | conversations | `chat_open`, `chat_say`, `chat_posture` |
+| `chat` | conversations | `chat_open`, `chat_say`, `chat_posture`, `chat_model`, `chat_models` |
 | `workspace` | closed rooms | `workspace_open`, `room_show`, `room_try`, `undo_to` |
 | `change` | code changes | `change_make`, `change_prove`, `change_ask` |
 | `audit` | log & spend | `audit_search`, `audit_check`, `spend_by_day` |

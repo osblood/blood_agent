@@ -60,6 +60,19 @@ if new["modes"]["currentModeId"] != "work":
 if "error" not in call("nonsense", {}):
     fail("a method that is not there")
 
+models = new["models"]
+if models["currentModelId"] not in [m["modelId"] for m in models["availableModels"]] or "error" not in call("session/set_model", {"sessionId": session, "modelId": "test_nothing"}):
+    fail(models)
+call("session/set_model", {"sessionId": session, "modelId": "haiku"})
+if call("session/prompt", {"sessionId": session, "prompt": [{"type": "text", "text": "Say only the word pear."}]}).get("result", {}).get("stopReason") != "end_turn":
+    fail("no answer with another model")
+steps = subprocess.run([sys.argv[1], "tasks"], capture_output=True, text=True).stdout.split(" ")[0]
+if "haiku" not in subprocess.run([sys.argv[1], "steps", steps], capture_output=True, text=True).stdout:
+    fail("the chosen model was not used")
+call("session/set_model", {"sessionId": session, "modelId": models["currentModelId"]})
+updates.clear()
+print("  another model answered, and then its own again")
+
 r = call("session/prompt", {"sessionId": session, "prompt": [{"type": "text", "text": "sh test.sh fails. Find the mistake in add.sh, fix it, and run the test again. Answer in one line."}]})
 if r.get("result", {}).get("stopReason") != "end_turn":
     fail(r)

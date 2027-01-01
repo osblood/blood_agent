@@ -1,6 +1,13 @@
 /// Whether an answer has the form that was asked for: the part of JSON schema that people use for it.
 namespace agent.work
 
+/// How many letters a text has: an é is one, though it has two bytes.
+pub fn letters(s: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..s.len() { if s.byte(i) < 128 || s.byte(i) >= 192 { n += 1 } }
+    n
+}
+
 /// What is wrong, or nothing.
 pub fn misfit(schema: std.json.Value, x: std.json.Value, path: str) -> Option<str> {
     let here = if path.is_empty() { "the answer" } else { path.clone() }
@@ -21,6 +28,7 @@ pub fn misfit(schema: std.json.Value, x: std.json.Value, path: str) -> Option<st
         _ => false,
     }
     if !fits { return .Some("$here must be of type $kind") }
+    if x.as_str() is .Some(text) && schema.get_first_view("maxLength") is .Some(m) && m.as_u64() is .Some(most) && letters(text) > most { return .Some("$here has ${letters(text)} letters, and may have at most $most") }
     if x.is_object() {
         if schema.get_first_view("required") is .Some(need) {
             for i in 0..need.len() { if need.at_view(i) is .Some(k) && x.get_first_view(k.as_str() ?? "") is .None { return .Some("`${k.as_str() ?? ""}` is missing in $here") } }
@@ -64,6 +72,8 @@ test "an answer has the form that was asked for, or we say what is wrong" {
     assert in_shape(shape, "{\"a\": 1, \"b\": [\"x\"]}") is .Ok(_)
     assert in_shape(shape, "```json\n{\"a\": 1}\n```") is .Ok(_)
     for bad in ["no", "[]", "{}", "{\"a\":\"1\"}", "{\"a\":1,\"b\":[\"z\"]}", "{\"a\":1,\"b\":3}"] { assert in_shape(shape, bad) is .Err(_) }
+    let short = "{\"type\":\"string\",\"maxLength\":3}"
+    assert in_shape(short, "\"één\"") is .Ok(_) && in_shape(short, "\"four\"") is .Err(_)
     assert in_shape("{\"type\":\"strange\"}", "1") is .Err(_)
     assert is_shape(shape) && !is_shape("{\"name\":\"x\",\"schema\":$shape}") && !is_shape("{}") && !is_shape("[]")
 }

@@ -113,7 +113,7 @@ priv fn written(t: TryRow, r: Tried) needs { sql.Db } fails { rpcbin.Fault } {
 }
 
 /// Takes and does one try. False: there was none.
-pub fn one_try() -> bool needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
+pub fn one_try() -> bool needs { agent.Model, agent.Catalog, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
     let open = (sql"SELECT COUNT(*) FROM agent_try WHERE state = $OPEN".scalar_opt<i64>() catch { e => fail store.broken(e) }) ?? 0
     if open == 0 { return false }
     let next: Option<(TryRow, TrialRow, f64)> = try { sql.tx_write() { tx => provide { sql.InTx(tx.id()) } { taken()? } }? } catch {
@@ -134,12 +134,12 @@ pub fn one_try() -> bool needs { agent.Model, sql.Db, store.Place, std.sys.Clock
     true
 }
 
-priv fn try_on() needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+priv fn try_on() needs { agent.Model, agent.Catalog, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
     while (try std.tasks.sleep(std.time.millis(500))) is .Ok(_) { try { let _ = one_try()? } catch { rpcbin.Fault { text, .. } => std.sys.Stdio.eprintln("a trial: $text") } }
 }
 
 /// So many tries at once, until it is told to stop.
-pub fn keep_trials(n: u64) needs { agent.Model, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+pub fn keep_trials(n: u64) needs { agent.Model, agent.Catalog, sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
     if n == 0 { return }
     scope {
         let one = fork { try_on() }
@@ -176,10 +176,15 @@ layer rpcbin.Live.Silent: rpcbin.Live {
     fn finish(topic: str, name: str, json: str) { () }
 }
 
+/// The same model, heard by nobody. It writes its live text itself, so a silent `Live` around the trial is not enough.
+layer agent.Model.Unheard: agent.Model needs { agent.Model } {
+    fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault } { agent.Model.ask(args, "")? }
+}
+
 /// Does one example once, in a world of its own.
-pub fn tried(c: Case, v: agent.persona.PersonaVersion, checks: Vec<Check>, most_usd: f64) -> Tried needs { agent.Model, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+pub fn tried(c: Case, v: agent.persona.PersonaVersion, checks: Vec<Check>, most_usd: f64) -> Tried needs { agent.Model, agent.Catalog, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
     try {
-        provide { std.sys.MemFs, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Home.Nowhere, agent.Others.Replies(c.replies), agent.Hands.Tied, rpcbin.Live.Silent } {
+        provide { std.sys.MemFs, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Home.Nowhere, agent.Others.Replies(c.replies), agent.Hands.Tied, rpcbin.Live.Silent, agent.Model.Unheard } {
             agent.open_all_rows()?
             played(c, v, checks, most_usd)?
         }
@@ -233,7 +238,7 @@ priv fn yes_to_all() needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin
 }
 
 priv fn played(c: Case, v: agent.persona.PersonaVersion, checks: Vec<Check>, most_usd: f64) -> Tried
-    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+    needs { agent.Model, agent.Catalog, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
     hired(c, v, checks)?
     let t = agent.work.begin(agent.work.TaskReq { employee: ME, skill: c.skill.clone(), text: c.text.clone(), inputs: c.inputs.clone(), max_usd: most_usd, source: .Person, source_sid: "" }, agent.BOX)?

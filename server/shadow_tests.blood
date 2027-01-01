@@ -14,7 +14,7 @@ layer agent.shadow.Mails.Fixed(mails: Vec<messenger.Mail>): agent.shadow.Mails {
 priv const PIET: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 priv fn mail(nr: str, thread: str, mine: bool, text: str, at: i64) -> messenger.Mail {
-    messenger.Mail { sid: .Some(nr.clone()), thread_key: thread.clone(), mine, author: messenger.Party { name: if mine { "Piet" } else { "Nele" }, router_key: if mine { "11" } else { "22" } }, to: [messenger.Party { name: "x", router_key: if mine { "22" } else { "11" } }], subject: "the $thread", text: text.clone(), sent_at: rpcbin.Time { secs: at }, place: .Archive }
+    messenger.Mail { sid: .Some(nr.clone()), thread_key: thread.clone(), mine, author: messenger.Party { name: if mine { "Piet" } else { "Nele" }, router_key: if mine { "11" } else { "22" } }, to: [messenger.Party { name: "x", router_key: if mine { "22" } else { "11" } }], subject: "the $thread", text: text.clone(), sent_at: rpcbin.Time { secs: at }, place: .Archive, errand_at: rpcbin.Time { secs: 0 } }
 }
 
 /// A question, and what Piet answered, five seconds from now.
@@ -35,7 +35,7 @@ priv fn calls(who: str, does: Does, sid: str) needs { sql.Db, store.Place, std.s
     r?
 }
 priv fn calls_with(script: std.sync.Mutex<Script>, mails: Vec<messenger.Mail>, who: str, does: Does, sid: str) needs { sql.Db, store.Place, std.sys.Clock, std.tasks.Tasks } fails { rpcbin.Fault } {
-    provide { rpcbin.Caller.Is(as_person(who)), agent.shadow.Mails.Fixed(mails) } { provide { agent.Model.Script(script) } { provide { agent.shadow.ShadowApi.Live, agent.staff.StaffApi.Live, agent.quality.QualityApi.Live } {
+    provide { rpcbin.Caller.Is(as_person(who)), agent.shadow.Mails.Fixed(mails) } { provide { agent.Model.Script(script), agent.Catalog.One } { provide { agent.shadow.ShadowApi.Live, agent.staff.StaffApi.Live, agent.quality.QualityApi.Live } {
         match does {
             .Yes => { let _ = agent.shadow.ShadowApi.shadow_consent(sid)? },
             .Stop => { let _ = agent.shadow.ShadowApi.shadow_stop(sid)? },
@@ -63,7 +63,7 @@ priv fn looked_in(mails: Vec<messenger.Mail>, replies: Vec<Reply>) -> Vec<models
     asked
 }
 priv fn beside_all(script: std.sync.Mutex<Script>, mails: Vec<messenger.Mail>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault } {
-    provide { agent.shadow.Mails.Fixed(mails), agent.Model.Script(script) } {
+    provide { agent.shadow.Mails.Fixed(mails), agent.Model.Script(script), agent.Catalog.One } {
         agent.shadow.look_in_mail()?
         while agent.shadow.one_beside()? { () }
     }
@@ -269,5 +269,39 @@ test "to act alone takes fifty good tasks, and one that went wrong is one too ma
         let _ = store.delete<Task>(wrong.sid ?? "")?
         calls("ann", .Raise { to: .Act }, "")?
         assert stage_now()? == .Act
+    }
+}
+
+layer agent.Roles.Two: agent.Roles { fn can_talk() -> Vec<str> fails { rpcbin.Fault } { ["expert", "opus"] } }
+
+/// Ann, or somebody else, chooses a model in this conversation.
+priv fn chosen(who: str, talk: str, model: str) -> agent.chat.Conversation needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } fails { rpcbin.Fault } {
+    provide { rpcbin.Caller.Is(as_person(who)), rpcbin.Live.Nobody, agent.Roles.Two, agent.Hands.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } {
+        provide { agent.chat.ChatApi.Live } { agent.chat.ChatApi.chat_model(agent.chat.ModelReq { conversation_sid: talk.clone(), model: model.clone() })? }
+    }
+}
+
+test "a person chooses a model in a conversation: then it asks, its trust stays, and work that runs alone keeps its own" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let _ = raised()?
+        let e = agent.staff.named("Mira")?
+        let own = store.get<agent.persona.PersonaVersion>(e.version_sid)?.profile.model.work.clone()
+        let c = store.put<agent.chat.Conversation>(agent.chat.Conversation { person: "ann", employee_sid: (e.sid ?? "").clone(), title: "t", workspace_sid: "", client: "", last_at: agent.now() })?
+        let talk = (c.sid ?? "").clone()
+        assert (match try chosen("ann", talk, "nonsense") { .Err(f) => f.text.clone(), .Ok(_) => "" }).contains("There is expert, opus")
+        assert (try chosen("bob", talk, "opus")) is .Err(_)
+        assert chosen("ann", talk, "opus")?.model == "opus"
+        let send: Vec<Reply> = [Reply { calls: [(SEND, HELLO)] }, Reply { text: "sent" }]
+        // She is there: the other model works, and a question comes before something leaves.
+        let t = provide { agent.Home.At("/data", rpcbin.Peer { r#service: "", path: "", session: [] }, "/none") } { task_of(TaskReq { source_sid: talk.clone(), ..request("greet them") }, "ann")? }
+        t.live = true
+        let (a, _, asked, out) = played_on((store.put<Task>(t)?.sid ?? "").clone(), send)?
+        assert asked[0].name == "opus" && a.state == .Waiting && out.is_empty() && stage_now()? == .ActReport
+        // Nobody is there: its own model, and what that one has shown.
+        let (b, _, alone, went) = played(TaskReq { source_sid: talk.clone(), ..request("greet them too") }, send)?
+        assert alone[0].name == own && b.state == .Done && went.len() == 1
+        // And back.
+        assert chosen("ann", talk, "")?.model.is_empty()
     }
 }

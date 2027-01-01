@@ -194,6 +194,16 @@ pub enum AiModelType {
     Web,
 }
 
+/// An alias that has models, i.e. a usable role
+@derive(rpcbin.Wire, std.Json)
+pub struct AiRole {
+    /// alias name
+    pub name: str = "",
+    pub kind: AiModelType,
+    /// in preference order
+    pub models: std.Vec<str> = [],
+}
+
 /// A function the model may call
 @derive(rpcbin.Wire, std.Json)
 pub struct AiTool {
@@ -275,12 +285,13 @@ pub struct AiWebSearchResult {
 @rpcbin.Api(domain: "aimodels")
 pub shareable service AimodelsCalls {
     fn ai_chat(req: AiChatArgs) -> AiChatResult fails { rpcbin.Fault }
+    fn ai_role_list() -> std.Vec<AiRole> fails { rpcbin.Fault }
     fn ai_web_search(req: AiWebSearchArgs) -> AiWebSearchResult fails { rpcbin.Fault }
     fn ai_web_fetch(req: AiWebFetchArgs) -> AiWebFetchResult fails { rpcbin.Fault }
 }
 
 /// What each call is known by at a service named `hero_router`: a test holds ours against it.
-pub const IDS: [(str, str, str); 4] = [("aimodels", "ai_chat", "ad8a36bd9411a467"), ("aimodels", "ai_web_search", "b7b9959482638ca0"), ("aimodels", "ai_web_fetch", "ae94977f84ebd070"), ("aimodels", "ai_chat_follow", "9a932afabf8ecf25")]
+pub const IDS: [(str, str, str); 5] = [("aimodels", "ai_chat", "ad8a36bd9411a467"), ("aimodels", "ai_role_list", "0df16312de79c333"), ("aimodels", "ai_web_search", "b7b9959482638ca0"), ("aimodels", "ai_web_fetch", "ae94977f84ebd070"), ("aimodels", "ai_chat_follow", "9a932afabf8ecf25")]
 
 /// What a model is told of the calls that it may ask for: the method, what it does, and the JSON schema of its arguments.
 pub const TOOLS: [(str, str, str); 2] = [

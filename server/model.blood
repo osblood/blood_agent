@@ -2,9 +2,26 @@
 namespace agent
 
 pub shareable service Model {
-    /// Asks, and says the text as it comes on `topic`. The answer is always whole: a stream that breaks costs nothing.
+    /// Asks, and says the text as it comes on `topic`; on none when that is empty. The answer is always whole: a stream that breaks costs nothing.
     fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault }
 }
+
+/// Which roles of hero_router can talk: a person may choose one of them in a conversation.
+pub shareable service Roles { fn can_talk() -> Vec<str> fails { rpcbin.Fault } }
+
+pub layer Roles.Live: Roles needs { Home, std.sys.Net, std.tasks.Tasks } {
+    fn can_talk() -> Vec<str> fails { rpcbin.Fault } {
+        let peer = open_at("hero_router", BOX)?
+        defer close_at(peer)
+        try { with_timeout(std.time.seconds(20)) { provide { models.AimodelsCalls.Remote(peer) } { talking(models.AimodelsCalls.ai_role_list()?) } } } catch {
+            std.tasks.Timeout => fail late("hero_router", 20),
+            rpcbin.Fault { status, code, text, data } => fail rpcbin.Fault { status, code, text, data },
+        }
+    }
+}
+
+/// Only those that answer with text. The roles of hero_reflex are for its own work.
+pub fn talking(all: Vec<models.AiRole>) -> Vec<str> { [r.name.clone() for r in all if r.kind == .Completion && !r.models.is_empty() && !r.name.starts_with("reflex_")] }
 
 /// A model may think for long. hero_router itself goes to the next one after a minute of silence.
 priv const MODEL_PATIENCE_S: i64 = 900
@@ -15,6 +32,7 @@ pub layer Model.Live: Model needs { Home, rpcbin.Live, std.sys.Net, std.tasks.Ta
     fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault } {
         let peer = open_at("hero_router", BOX)?
         defer close_at(peer)
+        if topic.is_empty() { return asked(peer, args)? }
         let r: Result<models.AiChatResult, rpcbin.Fault> = scope {
             let talk = fork { pass_on(peer, args.call_id, topic) }
             let r = asked(peer, args)
@@ -56,3 +74,9 @@ priv fn passed_on(peer: rpcbin.Peer, call_id: str, topic: str) needs { rpcbin.Li
 }
 
 test "the stream has an id" { assert stream_id().len() == 8 }
+
+priv fn role(name: str, kind: models.AiModelType, has: bool) -> models.AiRole { models.AiRole { name: name.clone(), kind, models: if has { ["a"] } else { [] } } }
+
+test "only roles that answer with text can be chosen" {
+    assert talking([role("pro", .Completion, true), role("tts", .Tts, true), role("none", .Completion, false), role("reflex_flow", .Completion, true)]) == ["pro"]
+}

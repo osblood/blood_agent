@@ -22,6 +22,7 @@ ACP is a protocol between editors and coding agents. The editor starts a program
 | `session/prompt`, updates | `chat_say`, `task_follow` |
 | `session/request_permission` | a proposal with a `conversation_sid`, then `proposal_decide` |
 | `session/set_mode` | `chat_posture`: look, ask, work |
+| `session/set_model` | `chat_model`. `session/new` and `session/load` give the list of `chat_models` |
 | `session/cancel` | `task_stop` |
 
 `hagent acp` holds nothing. It opens a session at `rpc_bin.sock` as the person who started it, and translates. An editor sends its own MCP servers along; they are not used, and the first message says so. **A window that closes gives no answer:** the question stays in "For you".

@@ -23,6 +23,12 @@ layer agent.Others.Book(book: std.sync.Mutex<Vec<str>>): agent.Others {
     fn shown(method: str, args: str, person: str) -> Vec<Item> fails { rpcbin.Fault } { [] }
 }
 
+/// One service without a client, as the catalog would tell of it. What no right names is not asked.
+layer agent.Catalog.One: agent.Catalog {
+    fn learned(rights: Vec<str>) -> Vec<agent.Method> { [agent.Method { name: TODO.clone(), text: "All to do", input: "{\"type\":\"object\",\"properties\":{}}", trust: .Outside, is_private: true, effect: .Read } for r in rights if gate.names(r, TODO)] }
+}
+pub const TODO: str = "hero_planner.todo.todo_list"
+
 /// For tasks without files: nothing may be started.
 layer agent.Hands.Nobody: agent.Hands { fn run(words: Vec<str>, most_s: i64) -> agent.Ran fails { rpcbin.Fault } { fail store.refused("this test starts nothing") } }
 
@@ -115,7 +121,7 @@ pub fn request(text: str) -> TaskReq { TaskReq { employee: "Mira", text: text.cl
 priv fn work_once(script: std.sync.Mutex<Script>, book: std.sync.Mutex<Vec<str>>)
     needs { sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { rpcbin.Fault }
 {
-    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }, "/none"), agent.Model.Script(script), agent.Others.Book(book), agent.Hands.Nobody } {
+    provide { rpcbin.Live.Nobody, agent.Home.At("/data", rpcbin.Peer { r#service: "hero_router", path: "/none", session: [] }, "/none"), agent.Model.Script(script), agent.Catalog.One, agent.Others.Book(book), agent.Hands.Nobody } {
         let .Some(t) = take(false)? else { fail agent.missing("no task waits") }
         run_one(t)?
     }
@@ -346,5 +352,22 @@ test "an empty answer gets one more try" {
         assert one.state == .Done && one.answer == "here"
         let (two, _, _, _) = played(request("look"), [Reply {}, Reply {}, Reply { text: "too late" }])?
         assert two.state == .Failed && two.error == "the model gave no answer"
+    }
+}
+
+test "a service without a client of ours is called when a right names it, and only for what the right allows" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.tasks.PoolTasks, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0) } {
+        agent.open_all_rows()?
+        let e = mira()?
+        e.rights.push(agent.persona.Right { method: "hero_planner.todo.*", effect: .Read, only_if: "", per_day: 0 })
+        let _ = store.put<agent.staff.Employee>(e)?
+        let (t, steps, asked, calls) = played(request("what must I do?"), [Reply { calls: [(TODO, "{}"), ("hero_planner.todo.todo_delete", "{\"sid\":\"1\"}"), ("hero_planner.board.card_list", "{}"), ("hero_proc.jobs.job_list", "{}")] }, Reply { text: "one thing" }])?
+        assert t.state == .Done
+        let offered: Vec<str> = [x.name.clone() for x in asked[0].tools]
+        assert offered.contains(agent.spoken(TODO)) && !offered.contains("hero_planner__todo__todo_delete")
+        assert calls == ["ann $TODO {}"]
+        assert steps[1].decision == "allowed by hero_planner.todo.*" && steps[2].decision.starts_with("refused: the right is for less") && steps[3].decision.starts_with("refused: no right") && steps[4].decision.starts_with("refused: never")
+        // We do not know who wrote what is there.
+        assert t.trust == .Outside
     }
 }

@@ -28,7 +28,7 @@ body = validate bug.body as string
 room = validate place.sid as string
 
 # 2. The coder works in the open loop, in its own copy. It can edit and run everything there, and nothing else.
-work = ask_coder(employee=employee, duty_run=duty_run, name='fix', skill='fix_issue', workspace=room, text='Solve this issue. The command that must be good: ' + test, items=[{name=title, kind='text', location='blood_foundry.issues.' + issue, text=body}], shape='{"type":"object","properties":{"solved":{"type":"boolean"},"title":{"type":"string"},"why":{"type":"string"},"proof":{"type":"string"},"tests":{"type":"array","items":{"type":"string"},"description":"only test files, never a file with the fix"}},"required":["solved","title","why","proof","tests"],"additionalProperties":false}', must=true)
+work = ask_coder(employee=employee, duty_run=duty_run, name='fix', skill='fix_issue', workspace=room, text='Solve this issue. The command that must be good: ' + test, items=[{name=title, kind='text', location='blood_foundry.issues.' + issue, text=body}], shape='{"type":"object","properties":{"solved":{"type":"boolean"},"title":{"type":"string","maxLength":72,"description":"first line of the commit, at most 72 letters"},"why":{"type":"string"},"proof":{"type":"string"},"tests":{"type":"array","items":{"type":"string"},"description":"only test files, never a file with the fix"}},"required":["solved","title","why","proof","tests"],"additionalProperties":false}', must=true)
     timeout 90m
 said = validate work.answer as {solved: bool, title: string, why: string, proof: string, tests: [string]}
 tried = branch

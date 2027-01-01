@@ -29,9 +29,10 @@ priv fn read_lines(to: std.sync.Channel<Come>) needs { std.sys.Stdio } {
 priv fn stream_id() -> Vec<u8> { for m in agent.rpc_methods(agent.NAME) { if m.full == "${agent.NAME}/work/task_follow" { return m.id.clone() } }; [] }
 
 /// `watch TASK`: each event of a task as one line, its name and its JSON, until the task is over.
-pub fn watch(peer: rpcbin.Peer, task: str) -> u8 needs { std.sys.Net, std.sys.Stdio } fails { rpcbin.Fault } {
+pub fn watch(peer: rpcbin.Peer, task: str) -> u8 needs { agent.work.WorkRows, std.sys.Net, std.sys.Stdio } fails { rpcbin.Fault } {
     let l = rpcbin.listen(peer, stream_id(), [("task_sid", task.clone())], "")?
     defer rpcbin.Listening.close(move l)
+    if ended(task)? is .Some(json) { command_line.say("task.done $json"); return 0 }
     while l.next()? is .Some(e) {
         command_line.say("${e.name} ${e.json}")
         if e.name == "task.done" { return 0 }
@@ -39,8 +40,15 @@ pub fn watch(peer: rpcbin.Peer, task: str) -> u8 needs { std.sys.Net, std.sys.St
     1
 }
 
+/// The last event of a task that is over. Its stream says nothing any more. Ask this after the stream is open: a task
+/// that ends in between is then seen here or there.
+priv fn ended(task: str) -> Option<str> needs { agent.work.WorkRows } fails { rpcbin.Fault } {
+    let t = agent.work.WorkRows.task_get(task)?
+    if agent.work.is_over(t.state) { .Some(agent.work.state_json(t)) } else { .None }
+}
+
 /// Says when there is something new in a task, until the task is over or nobody wants to know.
-priv fn follow(peer: rpcbin.Peer, task: str, to: std.sync.Channel<Come>) needs { std.sys.Net, std.tasks.Tasks } {
+priv fn follow(peer: rpcbin.Peer, task: str, to: std.sync.Channel<Come>) needs { agent.work.WorkRows, std.sys.Net, std.tasks.Tasks } {
     while true {
         let is_over = followed(peer, task, to) catch { rpcbin.Fault { .. } => false }
         let _ = to.try_send(Come.Look { task: task.clone() })
@@ -48,10 +56,11 @@ priv fn follow(peer: rpcbin.Peer, task: str, to: std.sync.Channel<Come>) needs {
     }
 }
 
-priv fn followed(peer: rpcbin.Peer, task: str, to: std.sync.Channel<Come>) -> bool needs { std.sys.Net } fails { rpcbin.Fault } {
+priv fn followed(peer: rpcbin.Peer, task: str, to: std.sync.Channel<Come>) -> bool needs { agent.work.WorkRows, std.sys.Net } fails { rpcbin.Fault } {
     let l = rpcbin.listen(peer, stream_id(), [("task_sid", task.clone())], "")?
     defer rpcbin.Listening.close(move l)
     let _ = to.try_send(Come.Look { task: task.clone() })
+    if ended(task)? is .Some(_) { return true }
     while l.next()? is .Some(e) {
         if e.name == "task.text" {
             let t = std.json.decode<TextEvent>(e.json) catch { std.json.Bad { .. } => continue }

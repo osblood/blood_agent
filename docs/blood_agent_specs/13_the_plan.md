@@ -100,7 +100,7 @@ What only the real run found:
 | a question from a flow, and the next flow after a yes | made |
 | hero_reflex restarted at four moments of a run | done for real: never more than one task for a step, and the run always ends. In two of the four it ended as failed, because the call was cut off |
 | this Hero was off | made, with `catch_up` |
-| the weekly brief | the flow runs for real, and stops well with "nothing": **hero_router has no role `web` here, so no page is ever found.** The step that writes was tried with a page that we gave. **The three weeks have not begun** |
+| the weekly brief | the flow runs for real and searches the web since 1 January 2027. In one try it found two good pages where it wants three, and stopped well with "nothing". The step that writes was tried with a page that we gave. **The three weeks have not begun** |
 | a message to a contact after the yes | tried only with a contact that does not exist: the failure is seen. **Nothing was sent to a person** |
 | `duty_try`, `start = event` | not made. They say so |
 | the hash of the document, looked at again after the yes | not for a flow: `send_document` gets the path. The one who said yes sees which |
@@ -144,7 +144,7 @@ Three things that the attacks and the first real run taught us:
 | hire, pause, resume, leave, stop everybody | made, also what the plan put later: a way to stop must be there first |
 | stages, a new version for an employee | not made: with one stage there is nothing to choose |
 | methods that an employee can call | seven that only read: two for the web, five for documents in blood_office |
-| the web | **not tried: hero_router has no role `web` here** |
+| the web | works since 1 January 2027, through OpenRouter: the librarian searched, opened pages and named them in its answer |
 | `parallel`, limits per task, day and month | made. A day is a day in UTC |
 | a session for a person at another service | made, and only tried as this Hero itself: no person is registered on this machine |
 

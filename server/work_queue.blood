@@ -66,7 +66,7 @@ priv fn minutes_of(t: Task) -> i64 needs { sql.Db, store.Place } {
 }
 
 priv fn done_or_why(t: Task) -> str
-    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
+    needs { agent.Model, agent.Catalog, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
 {
     let gone = store.find<agent.workspace.Workspace>(t.workspace_sid) catch { rpcbin.Fault { .. } => .None }
     if !t.workspace_sid.is_empty() && gone is .Some(w) && w.state != .Ready { return "there is no workspace: ${if w.error.is_empty() { store.word(w.state) } else { w.error.clone() }}" }
@@ -75,7 +75,7 @@ priv fn done_or_why(t: Task) -> str
 
 /// One task that was taken, to its end.
 pub fn run_one(t: Task)
-    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
+    needs { agent.Model, agent.Catalog, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live } fails { rpcbin.Fault }
 {
     let minutes = minutes_of(t)
     let why = race { done_or_why(t), watch(t, minutes) }
@@ -85,7 +85,7 @@ pub fn run_one(t: Task)
 
 /// A worker, until it is told to stop.
 pub fn work(only_people: bool)
-    needs { agent.Model, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
+    needs { agent.Model, agent.Catalog, agent.Home, agent.Others, agent.Hands, sql.Db, store.Place, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, rpcbin.Live }
 {
     while (try std.tasks.sleep(std.time.millis(200))) is .Ok(_) {
         try { if take(only_people)? is .Some(t) { run_one(t)? } } catch { rpcbin.Fault { text, .. } => std.sys.Stdio.eprintln("a worker: $text") }

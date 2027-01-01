@@ -231,9 +231,9 @@ first() { runs test_hand | jq -r ".result[0].$1"; }
 has_flow() { [ -n "$(first reflex_run)" ]; }
 wait_for 20 has_flow || fail "the flow was not started: $("$bin" duty test_hand)"
 was=$(first reflex_run)
-# The step that writes the brief. Without a web search here the flow itself never comes so far.
+# The step that writes the brief. The flow itself comes so far only when it finds three good pages. This page is real: its check opens it.
 page='The bridge at test_Dorp opened on 3 January. Traffic in the village fell by a third.'
-given=$(rpc $name work task_start "{\"req\":{\"employee\":\"test_Rita\",\"skill\":\"weekly_brief\",\"text\":\"Write the brief from this page only.\",\"inputs\":[{\"name\":\"page\",\"kind\":\"page\",\"location\":\"https://example.com/a\",\"text\":\"$page\"}],\"source\":\"duty\",\"source_sid\":\"$(first sid)\",\"key\":\"test_write\"}}")
+given=$(rpc $name work task_start "{\"req\":{\"employee\":\"test_Rita\",\"skill\":\"weekly_brief\",\"text\":\"Write the brief from this page only.\",\"inputs\":[{\"name\":\"page\",\"kind\":\"page\",\"location\":\"https://example.com/\",\"text\":\"$page\"}],\"source\":\"duty\",\"source_sid\":\"$(first sid)\",\"key\":\"test_write\"}}")
 brief=$(jq -r '.result.sid // empty' <<<"$given")
 [ -n "$brief" ] || fail "the flow could not give the writing step: $given"
 rpc $name approval proposal_open "{\"req\":{\"duty_run\":\"$(first sid)\",\"title\":\"test_ send\",\"why\":\"a test\",\"shows\":[{\"name\":\"Brief\",\"kind\":\"document\",\"location\":\"test_\",\"text\":\"test_ text\"}],\"change_sid\":\"\",\"flow\":\"blood_agent/flows/send_document\",\"inputs\":\"{\\\"duty_run\\\":\\\"$(first sid)\\\",\\\"contact\\\":\\\"test_nobody\\\",\\\"path\\\":\\\"test_\\\",\\\"today\\\":\\\"2027-01-01\\\"}\",\"hours\":1}}" | jq -e .result >/dev/null || fail "the flow could not ask"
@@ -295,7 +295,8 @@ trial "$here/target/trial_good.txt" 1 test_researcher --repeats 2 --usd 0.5 & on
 is_begun() { [ "$(rpc $name quality trial_get '{"trial_sid":"1"}' | jq -r .result.trial_sid)" = 1 ]; }
 wait_for 30 is_begun || fail "the trial does not begin"
 "$bin" load "$here/integration_test/personas_worse" >/dev/null
-trial "$here/target/trial_worse.txt" 2 test_researcher weekly_brief --repeats 2 --usd 0.5
+# One of a bad version can go well: it hears from the checks what is wrong, and gets one more try. So it is asked more often.
+trial "$here/target/trial_worse.txt" 2 test_researcher weekly_brief --repeats 6 --usd 1.5
 wait "$one"
 grep -q 'at least once: 100%' "$here/target/trial_good.txt" || fail "the good version does not pass: $(cat "$here/target/trial_good.txt")"
 tail -n 1 "$here/target/trial_good.txt"

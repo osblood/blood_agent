@@ -22,4 +22,4 @@ Read in the code of hero_reflex at `3cd8f75` and asked of the program that runs 
 | The time now, in an expression | not there | `today` as an input | no |
 | Start under another identity than this Hero or an administrator | not there | blood_agent starts it, for a person | see [Security](../09_security.md) |
 
-**Not of Reflex, but needed for the first example:** on this machine hero_router has no model for searching the web (`ai_role_list` has no role `web`). The method exists. Without a connection for it, `weekly_brief` fails at its first step.
+**Not of Reflex, but needed for the first example:** hero_router must have a model for searching the web (`ai_role_list` shows the role `web`). With a key of OpenRouter it has one. Without it `weekly_brief` fails at its first step.

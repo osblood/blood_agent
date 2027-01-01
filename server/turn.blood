@@ -20,9 +20,12 @@ priv struct StepEvent { task_sid: str, step: Step }
 @derive(std.Json)
 priv struct StateEvent { task_sid: str, state: TaskState, error: str }
 
+/// What a stream says of the state of a task.
+pub fn state_json(t: Task) -> str { std.json.encode(StateEvent { task_sid: (t.sid ?? "").clone(), state: t.state, error: t.error.clone() }) }
+
 priv fn say_state(t: Task) needs { rpcbin.Live } {
     let sid = (t.sid ?? "").clone()
-    let json = std.json.encode(StateEvent { task_sid: sid.clone(), state: t.state, error: t.error.clone() })
+    let json = state_json(t)
     if is_over(t.state) { rpcbin.Live.finish(topic_of(sid), "task.done", json) } else { rpcbin.Live.publish(topic_of(sid), "task.state", json) }
 }
 

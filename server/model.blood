@@ -2,7 +2,7 @@
 namespace agent
 
 pub shareable service Model {
-    /// Asks, and says the text as it comes on `topic`. The answer is always whole: a stream that breaks costs nothing.
+    /// Asks, and says the text as it comes on `topic`; on none when that is empty. The answer is always whole: a stream that breaks costs nothing.
     fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault }
 }
 
@@ -15,6 +15,7 @@ pub layer Model.Live: Model needs { Home, rpcbin.Live, std.sys.Net, std.tasks.Ta
     fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault } {
         let peer = open_at("hero_router", BOX)?
         defer close_at(peer)
+        if topic.is_empty() { return asked(peer, args)? }
         let r: Result<models.AiChatResult, rpcbin.Fault> = scope {
             let talk = fork { pass_on(peer, args.call_id, topic) }
             let r = asked(peer, args)

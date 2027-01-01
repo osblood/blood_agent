@@ -176,10 +176,15 @@ layer rpcbin.Live.Silent: rpcbin.Live {
     fn finish(topic: str, name: str, json: str) { () }
 }
 
+/// The same model, heard by nobody. It writes its live text itself, so a silent `Live` around the trial is not enough.
+layer agent.Model.Unheard: agent.Model needs { agent.Model } {
+    fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault } { agent.Model.ask(args, "")? }
+}
+
 /// Does one example once, in a world of its own.
 pub fn tried(c: Case, v: agent.persona.PersonaVersion, checks: Vec<Check>, most_usd: f64) -> Tried needs { agent.Model, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
     try {
-        provide { std.sys.MemFs, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Home.Nowhere, agent.Others.Replies(c.replies), agent.Hands.Tied, rpcbin.Live.Silent } {
+        provide { std.sys.MemFs, sql.sqlite.Memory, store.Place.Is(agent.NAME, 0), agent.Home.Nowhere, agent.Others.Replies(c.replies), agent.Hands.Tied, rpcbin.Live.Silent, agent.Model.Unheard } {
             agent.open_all_rows()?
             played(c, v, checks, most_usd)?
         }

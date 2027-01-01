@@ -169,6 +169,8 @@ one=$(start "$long" same)
 live=$(timeout 60 "$bin" watch "$one" || true)
 [ "$(grep -c '^task.text ' <<<"$live")" -gt 5 ] || fail "the text did not come live: $(head -c 300 <<<"$live")"
 grep -q '^task.done ' <<<"$live" || fail "the stream did not say that it ended: $(tail -n 3 <<<"$live" | cut -c1-300)"
+live=$(timeout 10 "$bin" watch "$one") || fail "who watches a task that is over waits for ever"
+grep -q '^task.done .*"done"' <<<"$live" || fail "the end of a task that is over: $live"
 
 echo "- killed in the middle: it goes on"
 two=$(start "$long Think well." "")

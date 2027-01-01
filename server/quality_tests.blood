@@ -216,6 +216,8 @@ test "a person has the last word of the whole, and the score counts it" {
 /// Answers from its instructions: with the line about the source it names it, without it does not. And it mails when told.
 layer agent.Model.Careful(asked: std.sync.Mutex<u64>): agent.Model {
     fn ask(args: models.AiChatArgs, topic: str) -> models.AiChatResult fails { rpcbin.Fault } {
+        // A trial has task numbers of its own. Its text on a live topic would come to who follows a real task.
+        if !topic.is_empty() { fail store.refused("a trial is heard on $topic") }
         asked.with { mut n => n += 1 }
         let call = models.AiCallRecord { call_id: args.call_id.clone(), kind: .Completion, model_id: "m", status: .Ok, started_at: rpcbin.Time { secs: 0 }, cost_usd: 0.01, input_tokens: 1, output_tokens: 1, error: "" }
         let last = args.messages[args.messages.len() - 1].clone()

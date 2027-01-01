@@ -66,7 +66,7 @@ priv fn key_of() -> str needs { Home, std.sys.Net } fails { rpcbin.Fault } {
 
 /// One question to the Forge. Key and body go in through the settings that curl reads from its input, not on its command line.
 priv fn ask_forge(key: str, path: str, body: str) -> (i32, str) needs { std.sys.Process } fails { rpcbin.Fault } {
-    let c = std.sys.command("/usr/bin/sh")
+    let c = std.sys.command("/bin/sh")
     // printf is part of the shell: no other program has the key on its command line.
     c.args = ["-c", "printf 'header = \"Authorization: token %s\"\\nheader = \"Content-Type: application/json\"\\n' \"$$FORGE_KEY\" | { cat; [ -z \"$$FORGE_BODY\" ] || printf 'data-raw = \"%s\"\\n' \"$$FORGE_BODY\"; } | curl -q -sS -m 60 --proto '=https' -w '\\n%{http_code}' -K - -- \"$$1\"", "sh", "$HOST/api/v1$path"]
     c.cwd = "/"

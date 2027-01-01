@@ -7,10 +7,11 @@ pub fn own_of(sid: str) -> str needs { agent.Home } { "${agent.Home.folder()}/wo
 pub fn broken(what: str, kind: std.sys.IoKind) -> rpcbin.Fault { rpcbin.Fault { status: 1, code: -32603, text: "$what: $kind" } }
 
 /// Only for us: outputs and pictures of private files lie here. And a compiler trusts no cache that others can write in.
+/// `chmod` is in `/bin` on Linux and on a Mac; in `/usr/bin` only on Linux.
 pub fn make_own(sid: str) needs { agent.Home, agent.Hands, std.sys.Fs } fails { rpcbin.Fault } {
     let own = own_of(sid)
     for f in ["home/.cache/blood/v1/pkgs", "home/.cargo/registry", "home/.cargo/git", "store", "in", "out"] { std.sys.Fs.make_dir_all("$own/$f") catch { std.sys.IoError { kind, .. } => fail broken("$own/$f", kind) } }
-    let r = agent.Hands.run(["/usr/bin/chmod", "700", own.clone(), "$own/home", "$own/home/.cache", "$own/home/.cache/blood", "$own/home/.cache/blood/v1", "$own/home/.cargo"], 10)?
+    let r = agent.Hands.run(["/bin/chmod", "700", own.clone(), "$own/home", "$own/home/.cache", "$own/home/.cache/blood", "$own/home/.cache/blood/v1", "$own/home/.cargo"], 10)?
     if r.code != 0 { fail rpcbin.Fault { status: 1, code: -32603, text: "$own cannot be closed for others: ${r.err}" } }
 }
 

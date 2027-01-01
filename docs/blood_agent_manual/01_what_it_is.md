@@ -2,6 +2,8 @@
 
 **An employee, not a chatbot.** It has a job, a manager, a budget and a log. You ask it something, it works, and you see each step. When it wants to save or send something that others see, it stops and asks you.
 
+> **Part of Hero OS.** [Hero OS](https://bloodos.twin.tf/hero-os/) is all our apps together: one place to work for people and agents, on a machine that is yours. `hagent` is one of them.
+
 Blood Agent is one service on your Hero, for all work, coding included. The app is `hagent`. The service, its socket and its methods have the name `blood_agent`.
 
 ## Three words

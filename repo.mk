@@ -10,4 +10,4 @@ clients: ## Make the api.blood of models, office and messenger again, from the c
 
 .PHONY: manual
 manual: ## Build the manual for people: ebook/blood-agent-ebook.html
-	@hdocs build docs/blood_agent_manual -f ebook --strict -o ebook
+	@hdocs build docs/blood_agent_manual -f ebook --strict -o ebook --output-name blood-agent

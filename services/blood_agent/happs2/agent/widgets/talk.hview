@@ -38,6 +38,7 @@ component Talk(people: [string], questions: [blood_agent/approval/Proposal])
     action send = call blood_agent.chat.chat_say(req={conversation_sid=open, employee=(open == "" ? who : ""), text=text, items=[], model=(open == "" ? model : "")})
         on ok
             set open = result.message.conversation_sid
+            set model = ""
             set live = ""
             set text = ""
             reload said
@@ -45,6 +46,7 @@ component Talk(people: [string], questions: [blood_agent/approval/Proposal])
         on err: toast danger err.message
     action choose = call blood_agent.chat.chat_model(req={conversation_sid=open, model=model})
         on ok
+            set model = ""
             reload models
             toast success "From the next step on"
         on err: toast danger err.message
@@ -64,6 +66,7 @@ component Talk(people: [string], questions: [blood_agent/approval/Proposal])
             Button "New conversation" full=true tone=(open == "" ? "primary" : "neutral")
                 on click
                     set live = ""
+                    set model = ""
                     set open = ""
             LoadError of=mine title="Could not read the conversations" method="blood_agent.chat.chat_mine" retry=true
                 on retry: reload mine
@@ -71,6 +74,7 @@ component Talk(people: [string], questions: [blood_agent/approval/Proposal])
                 Button (c.title == "" ? "Talk" : c.title) full=true tone=(c.?sid.orValue("") == open ? "primary" : "neutral")
                     on click
                         set live = ""
+                        set model = ""
                         set open = c.?sid.orValue("")
         Column gap=3 grow=1
             if open == ""

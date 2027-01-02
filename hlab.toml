@@ -1,0 +1,17 @@
+# What is in this repo. hlab has the rules: `hlab make` lists what it can do here.
+# blood_agent: it calls hero_router, blood_office and blood_communicator, with clients made from their schemas.
+# The program is hagent (server/): the server and the command line. The service keeps the name blood_agent.
+
+[[program]]
+name = "hagent"
+dir = "server"
+
+[[task]]
+name = "clients"
+line = "Make the api.blood of models, office and messenger again, from the checkouts beside this one"
+run = [["scripts/clients.py"]]
+
+[[task]]
+name = "manual"
+line = "Build the manual for people: ebook/blood-agent-ebook.html"
+run = [["hdocs", "build", "docs/blood_agent_manual", "-f", "ebook", "--strict", "-o", "ebook", "--output-name", "blood-agent"]]

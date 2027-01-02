@@ -1,0 +1,27 @@
+/// Whether this service may sleep: work that goes on though nobody calls, and when it must look by itself.
+namespace agent
+
+priv fn open_rows_of(table: str) -> u64 needs { sql.Db } fails { rpcbin.Fault } {
+    let n = try { match table {
+        "command" => sql"SELECT COUNT(*) FROM agent_command WHERE ended = 0".scalar<i64>()?,
+        "try" => sql"SELECT COUNT(*) FROM agent_try WHERE state < 2".scalar<i64>()?,
+        _ => sql"SELECT COUNT(*) FROM agent_wipe".scalar<i64>()?,
+    } } catch { e => fail store.broken(e) }
+    n.to_u64()
+}
+
+priv fn add(mut r: rpcbin.Resting, n: u64, one: str, more: str) { if n == 1 { r.busy.push("1 $one") } else if n > 1 { r.busy.push("$n $more") } }
+
+pub fn own_rest(mut r: rpcbin.Resting) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    add(mut r, agent.work.at_work()?, "task is worked on", "tasks are worked on")
+    add(mut r, open_rows_of("command")?, "command runs", "commands run")
+    add(mut r, open_rows_of("try")?, "example is tried", "examples are tried")
+    add(mut r, store.having<agent.workspace.Workspace>([store.word_cell("state", "making")])?.len(), "copy is made", "copies are made")
+    add(mut r, agent.change.under_way()?, "change is proven or published", "changes are proven or published")
+    // It looks in that mailbox every few seconds.
+    add(mut r, [s.sid.clone() for s in store.all<agent.shadow.Shadow>()? if agent.shadow.is_on(s)].len(), "mailbox is followed", "mailboxes are followed")
+    if open_rows_of("wipe")? > 0 { r.busy.push("what was forgotten is wiped from the disk") }
+    agent.duty.duty_rest(mut r)?
+    // No answer is a no, and who asked hears that in time.
+    for p in store.having<agent.approval.Proposal>([store.word_cell("state", "open")])? { r.wake_by(std.num.max(p.due_at.secs, now().secs)) }
+}

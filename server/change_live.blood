@@ -143,6 +143,13 @@ pub fn round_of_changes() needs { agent.Home, agent.Hands, agent.Forge, sql.Db, 
     }
 }
 
+/// Changes that the next round does something with: what is asked and has no answer yet waits for a call.
+pub fn under_way() -> u64 needs { sql.Db, store.Place } fails { rpcbin.Fault } {
+    let n = store.having<Change>([store.word_cell("state", "proving")])?.len()
+    for c in store.having<Change>([store.word_cell("state", "asked")])? { if asked_last(c.sid ?? "")? is .Some(p) && p.duty_run.is_empty() && p.state == .Yes { n += 1 } }
+    n
+}
+
 /// A line in the conversation of a person, with a number that no other line has.
 priv fn say(person: str, c: Change, line: str) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
     let e = store.get<agent.staff.Employee>(c.employee_sid)?

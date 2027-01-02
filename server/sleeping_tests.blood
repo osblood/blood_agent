@@ -1,0 +1,28 @@
+namespace agent
+
+priv fn busy() -> Vec<str> needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } { let r = rpcbin.Resting {}; own_rest(mut r)?; r.busy }
+
+test "work that goes on keeps it up, and work that waits for a person does not" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, sql.sqlite.Memory, store.Place.Is(NAME, 0) } {
+        open_all_rows()?
+        let e = agent.work.mira()?
+        assert busy()?.is_empty()
+        let t = provide { Home.Nowhere } { agent.work.begin(agent.work.request("look"), "ann")? }
+        assert busy()? == ["1 task is worked on"]
+        // Nobody works on it while she is paused.
+        let p = e.clone()
+        p.state = .Paused
+        let _ = store.put<agent.staff.Employee>(p)?
+        assert busy()?.is_empty()
+        let w = t.clone()
+        w.state = .Running
+        let _ = store.put<agent.work.Task>(w)?
+        assert busy()? == ["1 task is worked on"]
+        w.state = .Waiting
+        let _ = store.put<agent.work.Task>(w)?
+        assert busy()?.is_empty()
+        let _ = sql"INSERT INTO agent_command (workspace_sid, nr, task_sid, call_id, begun, ended, stop, row) VALUES ('1', 1, '', '', 1, 0, 0, '')".exec()?
+        let _ = sql"INSERT INTO agent_try (trial, case_sid, name, nr, state, passed, why, usd) VALUES (1, '1', '', 1, 1, 0, '', 0), (1, '1', '', 2, 2, 1, '', 0)".exec()?
+        assert busy()? == ["1 command runs", "1 example is tried"]
+    }
+}

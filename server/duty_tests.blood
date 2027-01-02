@@ -124,16 +124,22 @@ test "what a flow may call" {
     for c in ["blood_agent.approval.proposal_decide", "blood_agent.staff.employee_stage", "blood_agent.duty.duty_arm", "blood_agent.change.change_publish"] { assert too_far([r("*", .Destroy)], [c.clone()], false) is .Some(_) }
 }
 
+priv fn rests() -> rpcbin.Resting needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } { let r = rpcbin.Resting {}; duty_rest(mut r)?; r }
+
 priv fn case_1(it: std.sync.Mutex<Reflex>) needs { sql.Db, store.Place, std.sys.Clock, std.sys.Clock.TestControl, std.sys.Fs, std.sys.Stdio } fails { rpcbin.Fault } {
     let d = armed(it) { e => weekly(e) }?
+    // hero_reflex must hear of it first. Then it may sleep, and looks itself when nobody called at that minute.
+    assert rests()?.busy.len() == 1
     turn(it)?
     assert it.with { mut w => w.moments.clone() } == [MONDAY]
+    assert rests()?.busy.is_empty() && rests()?.wake_at == MONDAY + GRACE_S
     // Too early, not a moment of this duty, or said by a person.
     assert (try fires(it, agent.BOX, MONDAY)) is .Err(_)
     go_to(MONDAY + 5)
     assert (try fires(it, agent.BOX, MONDAY - 60)) is .Err(_) && (try fires(it, "ann", MONDAY)) is .Err(_) && (try fires(it, "bob", 0)) is .Err(_)
     let r = fires(it, agent.BOX, MONDAY)?
     assert fires(it, agent.BOX, MONDAY)?.sid == r.sid
+    assert rests()?.busy.contains("1 duty is being done")
     turn(it)?
     turn(it)?
     assert started(it) == 1 && it.with { mut w => w.moments.clone() } == [MONDAY, MONDAY + WEEK]

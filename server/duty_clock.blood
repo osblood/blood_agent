@@ -177,6 +177,18 @@ priv fn wound(c: ClockRow) needs { Flows, sql.Db, store.Place, std.sys.Clock, st
     }
 }
 
+/// What of the duties keeps this service up, and when it looks itself: hero_reflex calls at the right minute, and that wakes
+/// us. Only when that call does not come do we have to be there.
+pub fn duty_rest(mut r: rpcbin.Resting) needs { sql.Db, store.Place, std.sys.Clock } fails { rpcbin.Fault } {
+    let n = std.num.max(store.having<DutyRun>([store.word_cell("state", "running")])?.len(), starts()?.len())
+    if n > 0 { r.busy.push("$n ${if n == 1 { "duty is" } else { "duties are" }} being done") }
+    let now = agent.now().secs
+    let untold = false
+    let clocks: Vec<ClockRow> = sql"SELECT duty_sid, next, told FROM agent_clock".query_as<ClockRow>() catch { e => fail store.broken(e) }
+    for c in clocks { if c.told == 1 { r.wake_by(std.num.max(c.next + GRACE_S, now)) } else { untold = true } }
+    if untold { r.busy.push("hreflex does not know yet when a duty is due") }
+}
+
 /// One round of everything, and what went wrong. Trouble with one does not stop the others.
 pub fn round() -> Vec<str> needs { Flows, rpcbin.Live, sql.Db, store.Place, std.sys.Clock, std.sys.Fs } fails { rpcbin.Fault } {
     let out: Vec<str> = []

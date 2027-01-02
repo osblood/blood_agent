@@ -118,6 +118,11 @@ priv layer App(methods: Vec<rpcbin.Method>): rpcbin.Handler needs { Home, Model,
         may_call(methods[index], who)?
         follow_for(index, who, query)?
     }
+    fn rest() -> rpcbin.Resting {
+        let r = rpcbin.Resting {}
+        own_rest(mut r) catch { rpcbin.Fault { text, .. } => r.busy.push("its rows cannot be read: $text") }
+        r
+    }
 }
 
 /// Every domain with the layer that does its work: `Rows.Stored` is made by `oschema`, `Api.Live` is ours.
@@ -251,16 +256,15 @@ priv fn runners_of(n: u64) needs { Home, Hands, sql.Db, store.Place, std.sys.Fs,
 }
 
 /// The server, with the workers and the task that brings the rows to the disk.
-priv fn run(server: rpcbin.Server) -> u8
+priv fn run(server: rpcbin.Server, watch: std.sys.SignalWatcher) -> u8
     needs { std.os.Libc, Home, sql.Db, sql.sqlite.Sqlite, store.Place, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Poll, std.sys.Stdio, std.sys.Signals, std.sys.Process, std.tasks.Tasks }
-    fails { std.sys.IoError, rpcbin.Fault }
+    fails { rpcbin.Fault }
 {
     agent.workspace.recover_commands()?
     agent.work.recover()?
     agent.quality.recover_trials()?
     agent.shadow.recover_shadows()?
-    let watch = rpcbin.stop_signals()?
-    let code: u8 = scope {
+    scope {
         let disk = fork { store.keep_on_disk() }
         let clean = fork { agent.memory.keep_clean() }
         let code = listen(server, watch)
@@ -268,8 +272,6 @@ priv fn run(server: rpcbin.Server) -> u8
         std.tasks.Task.cancel(move disk)
         code
     }
-    std.sys.Signals.close(move watch) ?? ()
-    code
 }
 
 pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio } fails { rpcbin.Fault } {
@@ -302,6 +304,16 @@ pub fn open_all_rows() needs { sql.Db, store.Place, std.sys.Clock, std.sys.Stdio
 priv fn serve(about: command_line.About) -> u8
     needs { std.os.Libc, std.sys.Signals, std.sys.Env, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
 {
+    // Before the rows are opened and mended: a stop then is a clean one too.
+    let watch = rpcbin.stop_signals() catch { std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("$NAME: $kind"); return 1 } }
+    let code = serve_with(about, watch)
+    std.sys.Signals.close(move watch) ?? ()
+    code
+}
+
+priv fn serve_with(about: command_line.About, watch: std.sys.SignalWatcher) -> u8
+    needs { std.os.Libc, std.sys.Signals, std.sys.Env, std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
+{
     let folder = "${std.sys.Env.var("PATH_VAR") ?? "${std.sys.Env.var("HOME") ?? ""}/hero/var"}/$NAME"
     let file = "$folder/$NAME.sqlite"
     let server = rpcbin.Server { path: rpcbin.socket_of(NAME), router: rpcbin.router(), service: NAME, version: VERSION, commit: about.commit_bytes(), methods: rpc_methods(NAME), carried: about.carried.clone() }
@@ -313,7 +325,7 @@ priv fn serve(about: command_line.About) -> u8
         if std.sys.Process.run_status(mode)?.status != .Code(0) { std.sys.Stdio.eprintln("$folder: others can read it, and that cannot be changed") }
         provide { sql.sqlite.Open(file, readers: 4), store.Place.Is(NAME, 0), Home.At(folder, rpcbin.router(), std.sys.Env.var("HOME") ?? "") } {
             open_all_rows()?
-            run(server)?
+            run(server, watch)?
         }
     } catch {
         rpcbin.Fault { text, .. } => { std.sys.Stdio.eprintln("$file: $text"); 1 },
